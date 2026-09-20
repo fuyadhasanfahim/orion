@@ -8,12 +8,7 @@ import { StepOrganization, type OrganizationValues } from "./step-organization";
 import { StepHotel, type HotelValues } from "./step-hotel";
 import { StepStaff, type StaffInvite } from "./step-staff";
 import { StepComplete } from "./step-complete";
-import {
-  MARKET_COUNTRY,
-  MARKET_CURRENCY,
-  MARKET_TIMEZONE,
-  mockCompleteOnboarding,
-} from "@/lib/mock-auth";
+import { markOnboardingComplete } from "@/lib/onboarding-status";
 
 const STEPS = ["Organization", "Hotel Setup", "Staff", "Complete"];
 
@@ -35,16 +30,9 @@ export function OnboardingFlow() {
 
   async function handleFinish() {
     setFinishing(true);
-    await mockCompleteOnboarding({
-      id: "org-" + Math.random().toString(36).slice(2, 8),
-      name: organization.name,
-      country: MARKET_COUNTRY,
-      city: organization.city,
-      address: organization.address,
-      currency: MARKET_CURRENCY,
-      timezone: MARKET_TIMEZONE,
-      teamSize: hotel.teamSize,
-    });
+    // Organization/hotel setup has no backend yet — this only marks the
+    // onboarding wizard as complete so the user reaches the dashboard.
+    markOnboardingComplete();
     router.push("/");
     router.refresh();
   }

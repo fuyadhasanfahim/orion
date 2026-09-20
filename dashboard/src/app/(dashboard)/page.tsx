@@ -1,13 +1,6 @@
-import { cookies } from "next/headers";
 import { BedDouble, CalendarCheck, Sparkles, Users } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import {
-  MOCK_SESSION_COOKIE,
-  ROLE_LABELS,
-  getRoleCapabilities,
-  parseMockSession,
-} from "@/lib/mock-auth";
+import { getServerSession } from "@/lib/auth/session";
 
 const PLACEHOLDER_STATS = [
   { label: "Occupancy today", value: "—", icon: BedDouble },
@@ -17,10 +10,8 @@ const PLACEHOLDER_STATS = [
 ];
 
 export default async function DashboardOverviewPage() {
-  const cookieStore = await cookies();
-  const session = parseMockSession(cookieStore.get(MOCK_SESSION_COOKIE)?.value);
+  const session = await getServerSession();
   const user = session?.user;
-  const capabilities = user ? getRoleCapabilities(user.role) : null;
 
   return (
     <div className="space-y-6">
@@ -30,10 +21,9 @@ export default async function DashboardOverviewPage() {
             Welcome back{user ? `, ${user.name.split(" ")[0]}` : ""}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Here&rsquo;s what&rsquo;s happening at {session?.organization?.name ?? "your hotel"} today.
+            Here&rsquo;s what&rsquo;s happening at your hotel today.
           </p>
         </div>
-        {user && <Badge variant="outline">{ROLE_LABELS[user.role]}</Badge>}
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -60,11 +50,6 @@ export default async function DashboardOverviewPage() {
             connected. Use the sidebar to explore the rest of the shell.
           </CardDescription>
         </CardHeader>
-        {capabilities?.isPlatformAdmin && (
-          <CardContent className="pt-0">
-            <Badge variant="info">Platform admin capabilities available</Badge>
-          </CardContent>
-        )}
       </Card>
     </div>
   );

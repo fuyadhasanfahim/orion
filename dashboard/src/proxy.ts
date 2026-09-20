@@ -1,23 +1,25 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { MOCK_SESSION_COOKIE, parseMockSession } from "@/lib/mock-auth/mock-session";
+import { getSessionCookie } from "better-auth/cookies";
+import { ONBOARDING_COOKIE, isOnboardingComplete } from "@/lib/onboarding-status";
 
-const AUTH_PATHS = [
-  "/sign-in",
-  "/invitation",
-  "/create-account",
-  "/verify-email",
-  "/onboarding",
-  "/forgot-password",
-];
+// Reachable without a session — these are the pages that get someone *to* a
+// session (sign in, invitation, account creation, its email verification, or
+// password recovery). `/onboarding` is intentionally NOT here: it requires an
+// authenticated user, it's just not a *complete* one yet.
+const PRE_SESSION_PATHS = ["/sign-in", "/invitation", "/create-account", "/verify-email", "/forgot-password"];
 
 // Reachable regardless of auth state — the standalone design-system showcase
 // and the backend-connectivity check used during frontend/backend wiring.
 const PUBLIC_PATHS = ["/foundation", "/dev"];
 
 /**
- * Frontend-only UX simulation, not a security boundary — this exists purely
- * so the mock authentication flow behaves like a real app while there's no
- * backend yet. It reads a plain (non-httpOnly) cookie set by the browser.
+ * Optimistic auth check only — `getSessionCookie` confirms a session cookie
+ * exists and is well-formed, it does not validate it against the database
+ * (that would mean a network round trip to the backend on every navigation).
+ * The protected dashboard layout performs the real, database-backed check
+ * via Better Auth's `get-session` endpoint and redirects if the cookie turns
+ * out to be stale or invalid — this is Better Auth's documented pattern for
+ * a separate-origin backend.
  */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -26,26 +28,29 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const session = parseMockSession(request.cookies.get(MOCK_SESSION_COOKIE)?.value);
-  const isAuthPath = AUTH_PATHS.some((path) => pathname.startsWith(path));
+  const hasSession = Boolean(getSessionCookie(request));
+  const isPreSessionPath = PRE_SESSION_PATHS.some((path) => pathname.startsWith(path));
+  const isOnboardingPath = pathname.startsWith("/onboarding");
 
-  if (!session) {
-    if (isAuthPath) return NextResponse.next();
+  if (!hasSession) {
+    // No real Better Auth session: onboarding is off-limits, same as the
+    // dashboard. `onboarding-status` is a UX cookie, never an auth check.
+    if (isPreSessionPath) return NextResponse.next();
     const url = request.nextUrl.clone();
     url.pathname = "/sign-in";
     return NextResponse.redirect(url);
   }
 
-  if (!session.onboardingComplete) {
-    if (pathname.startsWith("/onboarding") || pathname.startsWith("/verify-email")) {
-      return NextResponse.next();
-    }
+  const onboardingComplete = isOnboardingComplete(request.cookies.get(ONBOARDING_COOKIE)?.value);
+
+  if (!onboardingComplete) {
+    if (isOnboardingPath) return NextResponse.next();
     const url = request.nextUrl.clone();
     url.pathname = "/onboarding";
     return NextResponse.redirect(url);
   }
 
-  if (isAuthPath) {
+  if (isPreSessionPath || isOnboardingPath) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
     return NextResponse.redirect(url);

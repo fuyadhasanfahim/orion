@@ -8,25 +8,17 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Alert } from "@/components/ui/alert";
-import { ROLE_LABELS, mockAcceptInvitation, type MockInvitation } from "@/lib/mock-auth";
+import { ROLE_LABELS, type MockInvitation } from "@/lib/mock-auth";
 
 const DETAIL_ICONS = { organization: Building2, email: Mail, role: ShieldCheck, invitedBy: UserCheck };
 
-export function InvitationCard({ invitation }: { invitation: MockInvitation }) {
+export function InvitationCard({ invitation, token }: { invitation: MockInvitation; token: string }) {
   const router = useRouter();
   const [loading, setLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
 
-  async function handleAccept() {
+  function handleAccept() {
     setLoading(true);
-    setError(null);
-    try {
-      await mockAcceptInvitation();
-      router.push("/create-account");
-    } catch {
-      setError("Couldn't accept the invitation. Please try again.");
-      setLoading(false);
-    }
+    router.push(`/create-account?token=${encodeURIComponent(token)}`);
   }
 
   if (invitation.status === "expired") {
@@ -67,14 +59,9 @@ export function InvitationCard({ invitation }: { invitation: MockInvitation }) {
 
         <Separator />
 
-        {error && <Alert variant="destructive">{error}</Alert>}
-
         <Button fullWidth loading={loading} loadingText="Accepting…" onClick={handleAccept}>
           Accept invitation
         </Button>
-        <p className="text-center text-xs text-muted-foreground">
-          Development mode — this invitation is mock data, no email was sent.
-        </p>
       </CardContent>
     </Card>
   );

@@ -8,50 +8,61 @@ import { Button } from "@/components/ui/button";
 import { OtpInput } from "@/components/ui/otp-input";
 import { Alert } from "@/components/ui/alert";
 import { useCountdown } from "@/hooks/use-countdown";
-import { mockSendOtp, mockVerifyOtp, useMockSession } from "@/lib/mock-auth";
+import { emailOtp } from "@/lib/auth/client";
 
 type Status = "idle" | "verifying" | "invalid" | "success";
 
-export function VerifyEmailForm() {
+export function VerifyEmailForm({ email }: { email: string | null }) {
   const router = useRouter();
-  const email = useMockSession()?.user.email ?? null;
   const [code, setCode] = React.useState("");
   const [status, setStatus] = React.useState<Status>("idle");
+  const [error, setError] = React.useState<string | null>(null);
   const { remaining, isDone, restart } = useCountdown(60);
 
   async function handleVerify(value: string) {
+    if (!email) return;
     setStatus("verifying");
-    const ok = await mockVerifyOtp(value);
-    if (ok) {
-      setStatus("success");
-      setTimeout(() => {
-        router.push("/onboarding");
-        router.refresh();
-      }, 700);
-    } else {
+    const { error: verifyError } = await emailOtp.verifyEmail({ email, otp: value });
+
+    if (verifyError) {
       setStatus("invalid");
+      setError(
+        verifyError.code === "TOO_MANY_ATTEMPTS"
+          ? "Too many attempts — request a new code."
+          : "That code doesn't look right — please try again.",
+      );
+      return;
     }
+
+    setStatus("success");
+    setTimeout(() => {
+      router.push("/onboarding");
+      router.refresh();
+    }, 700);
   }
 
   async function handleResend() {
-    if (!isDone) return;
+    if (!isDone || !email) return;
     restart();
     setCode("");
     setStatus("idle");
-    await mockSendOtp(email ?? "");
+    setError(null);
+    await emailOtp.sendVerificationOtp({ email, type: "email-verification" });
+  }
+
+  if (!email) {
+    return (
+      <Alert variant="destructive" title="Missing email">
+        We couldn&rsquo;t tell which email to verify. Please sign in or create your account again.
+      </Alert>
+    );
   }
 
   return (
     <div className="space-y-6">
-      <Alert variant="info" title="Development mode">
-        No email was sent. Enter any 6 digits to continue.
-      </Alert>
-
-      {email && (
-        <p className="text-sm text-muted-foreground">
-          We sent a code to <span className="font-medium text-foreground">{email}</span>
-        </p>
-      )}
+      <p className="text-sm text-muted-foreground">
+        We sent a code to <span className="font-medium text-foreground">{email}</span>
+      </p>
 
       <AnimatePresence mode="wait">
         {status === "success" ? (
@@ -85,9 +96,9 @@ export function VerifyEmailForm() {
               invalid={status === "invalid"}
               disabled={status === "verifying"}
             />
-            {status === "invalid" && (
+            {status === "invalid" && error && (
               <p role="alert" className="text-sm text-destructive">
-                That code doesn&rsquo;t look right — please try again.
+                {error}
               </p>
             )}
 

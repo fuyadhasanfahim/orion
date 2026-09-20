@@ -12,9 +12,8 @@ import { EmailInput } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { FormField } from "@/components/ui/form-field";
 import { OtpInput } from "@/components/ui/otp-input";
-import { Alert } from "@/components/ui/alert";
 import { useCountdown } from "@/hooks/use-countdown";
-import { mockRequestPasswordReset, mockResetPassword, mockSendOtp, mockVerifyOtp } from "@/lib/mock-auth";
+import { emailOtp } from "@/lib/auth/client";
 
 type Step = "email" | "otp" | "reset" | "success";
 
@@ -46,15 +45,20 @@ export function ForgotPasswordFlow() {
   });
 
   async function handleSendEmail(values: { email: string }) {
-    await mockRequestPasswordReset(values.email);
     setEmail(values.email);
-    await mockSendOtp(values.email);
+    // Generic response regardless of whether the account exists — avoids
+    // account enumeration, matching Better Auth's own OTP endpoint behavior.
+    await emailOtp.requestPasswordReset({ email: values.email });
     setStep("otp");
   }
 
   async function handleVerifyOtp(value: string) {
-    const ok = await mockVerifyOtp(value);
-    if (ok) {
+    const { error } = await emailOtp.checkVerificationOtp({
+      email,
+      otp: value,
+      type: "forget-password",
+    });
+    if (!error) {
       setOtpInvalid(false);
       setStep("reset");
     } else {
@@ -67,11 +71,20 @@ export function ForgotPasswordFlow() {
     restart();
     setCode("");
     setOtpInvalid(false);
-    await mockSendOtp(email);
+    await emailOtp.requestPasswordReset({ email });
   }
 
   async function handleReset(values: z.infer<typeof resetSchema>) {
-    await mockResetPassword(values.password);
+    const { error } = await emailOtp.resetPassword({
+      email,
+      otp: code,
+      password: values.password,
+    });
+    if (error) {
+      setOtpInvalid(true);
+      setStep("otp");
+      return;
+    }
     setStep("success");
   }
 
@@ -109,9 +122,6 @@ export function ForgotPasswordFlow() {
           exit={{ opacity: 0 }}
           className="space-y-5"
         >
-          <Alert variant="info" title="Development mode">
-            No email was sent. Enter any 6 digits to continue.
-          </Alert>
           <p className="text-sm text-muted-foreground">
             Enter the code sent to <span className="font-medium text-foreground">{email}</span>
           </p>

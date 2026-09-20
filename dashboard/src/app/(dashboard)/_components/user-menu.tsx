@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, RotateCcw, Settings, User } from "lucide-react";
+import { LogOut, Settings, User } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import {
   Dropdown,
@@ -12,7 +12,7 @@ import {
   DropdownSeparator,
   DropdownTrigger,
 } from "@/components/ui/dropdown";
-import { ROLE_LABELS, mockSignOut, resetMockAuth, type Role } from "@/lib/mock-auth";
+import { signOut } from "@/lib/auth/client";
 
 function initials(name: string) {
   return name
@@ -23,17 +23,11 @@ function initials(name: string) {
     .join("");
 }
 
-export function UserMenu({ name, email, role }: { name: string; email: string; role: Role }) {
+export function UserMenu({ name, email }: { name: string; email: string }) {
   const router = useRouter();
 
-  function handleSignOut() {
-    mockSignOut();
-    router.push("/sign-in");
-    router.refresh();
-  }
-
-  function handleResetDemo() {
-    resetMockAuth();
+  async function handleSignOut() {
+    await signOut();
     router.push("/sign-in");
     router.refresh();
   }
@@ -56,7 +50,7 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
         <DropdownSeparator />
         <DropdownItem disabled>
           <User />
-          Profile · {ROLE_LABELS[role]}
+          Profile
         </DropdownItem>
         <DropdownItem asChild>
           <Link href="/settings">
@@ -65,10 +59,6 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
           </Link>
         </DropdownItem>
         <DropdownSeparator />
-        <DropdownItem onSelect={handleResetDemo}>
-          <RotateCcw />
-          Reset demo state
-        </DropdownItem>
         <DropdownItem destructive onSelect={handleSignOut}>
           <LogOut />
           Sign out

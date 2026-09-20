@@ -13,7 +13,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { FormField } from "@/components/ui/form-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Alert } from "@/components/ui/alert";
-import { mockSignIn } from "@/lib/mock-auth";
+import { signIn } from "@/lib/auth/client";
 
 const schema = z.object({
   email: z.string().min(1, "Email is required").email("Enter a valid email address"),
@@ -38,13 +38,20 @@ export function SignInForm() {
 
   async function onSubmit(values: FormValues) {
     setSubmitError(null);
-    try {
-      await mockSignIn(values);
+    const { error } = await signIn.email(values);
+
+    if (!error) {
       router.push("/");
       router.refresh();
-    } catch {
-      setSubmitError("Something went wrong signing you in. Please try again.");
+      return;
     }
+
+    if (error.code === "EMAIL_NOT_VERIFIED") {
+      router.push(`/verify-email?email=${encodeURIComponent(values.email)}`);
+      return;
+    }
+
+    setSubmitError(error.message ?? "Something went wrong signing you in. Please try again.");
   }
 
   return (
@@ -78,10 +85,6 @@ export function SignInForm() {
       <Button type="submit" fullWidth loading={isSubmitting} loadingText="Signing in…">
         Sign in
       </Button>
-
-      <p className="text-center text-xs text-muted-foreground">
-        Development mode — any email and password combination signs you in.
-      </p>
     </form>
   );
 }

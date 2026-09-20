@@ -11,7 +11,7 @@ import { Input, EmailInput } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { FormField } from "@/components/ui/form-field";
 import { Alert } from "@/components/ui/alert";
-import { mockCreateAccount, mockPersistAccountSession } from "@/lib/mock-auth";
+import { signUp } from "@/lib/auth/client";
 
 const schema = z
   .object({
@@ -41,13 +41,18 @@ export function CreateAccountForm({ invitedEmail }: { invitedEmail: string }) {
 
   async function onSubmit(values: FormValues) {
     setSubmitError(null);
-    try {
-      const session = await mockCreateAccount(values);
-      mockPersistAccountSession(session);
-      router.push("/verify-email");
-    } catch {
-      setSubmitError("Couldn't create your account. Please try again.");
+    const { error } = await signUp.email({
+      name: values.name,
+      email: values.email,
+      password: values.password,
+    });
+
+    if (error) {
+      setSubmitError(error.message ?? "Couldn't create your account. Please try again.");
+      return;
     }
+
+    router.push(`/verify-email?email=${encodeURIComponent(values.email)}`);
   }
 
   return (

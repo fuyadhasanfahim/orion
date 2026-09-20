@@ -1,23 +1,24 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { MOCK_SESSION_COOKIE, parseMockSession } from "@/lib/mock-auth";
+import { getServerSession } from "@/lib/auth/session";
+import { ONBOARDING_COOKIE, isOnboardingComplete } from "@/lib/onboarding-status";
 import { Sidebar } from "./_components/sidebar";
 import { Header } from "./_components/header";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  // Middleware already enforces this; re-checking here is cheap defense in depth
-  // for a Server Component that renders user data.
-  const cookieStore = await cookies();
-  const session = parseMockSession(cookieStore.get(MOCK_SESSION_COOKIE)?.value);
-
+  // Proxy already enforces this optimistically; this is the real,
+  // database-backed check for a Server Component that renders user data.
+  const session = await getServerSession();
   if (!session) redirect("/sign-in");
-  if (!session.onboardingComplete) redirect("/onboarding");
+
+  const cookieStore = await cookies();
+  if (!isOnboardingComplete(cookieStore.get(ONBOARDING_COOKIE)?.value)) redirect("/onboarding");
 
   return (
     <div className="flex min-h-screen">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header user={session.user} organization={session.organization} />
+        <Header user={session.user} />
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
       </div>
     </div>
