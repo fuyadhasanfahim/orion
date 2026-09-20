@@ -8,6 +8,11 @@ import { ONBOARDING_COOKIE, isOnboardingComplete } from "@/lib/onboarding-status
 // authenticated user, it's just not a *complete* one yet.
 const PRE_SESSION_PATHS = ["/sign-in", "/invitation", "/create-account", "/verify-email", "/forgot-password"];
 
+// The Super Admin app has no hotel to onboard, so it's exempt from the
+// tenant onboarding gate below. Its actual authorization (platformRole)
+// isn't cheap to check here — it's done server-side in its own layout.
+const PLATFORM_PATH = "/platform";
+
 /**
  * Optimistic auth check only — `getSessionCookie` confirms a session cookie
  * exists and is well-formed, it does not validate it against the database
@@ -31,6 +36,10 @@ export function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/sign-in";
     return NextResponse.redirect(url);
+  }
+
+  if (pathname.startsWith(PLATFORM_PATH)) {
+    return NextResponse.next();
   }
 
   const onboardingComplete = isOnboardingComplete(request.cookies.get(ONBOARDING_COOKIE)?.value);

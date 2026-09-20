@@ -1,7 +1,7 @@
 // Development-only seed: creates (or repairs) one Super Admin identity you can
-// sign in with locally. Not RBAC — "Super Admin" here just means "this row's
-// email matches DEV_SUPER_ADMIN_EMAIL"; there is no role column yet. See the
-// task report for why that's the deliberate minimal mechanism.
+// sign in with locally. DEV_SUPER_ADMIN_EMAIL/PASSWORD only identify which
+// row to seed and set its credential password — authorization itself comes
+// from the persisted User.platformRole column, not the email.
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { prisma } from "../lib/prisma.js";
@@ -22,12 +22,13 @@ async function main(): Promise<void> {
 
     const user = await prisma.user.upsert({
         where: { email },
-        update: { emailVerified: true },
+        update: { emailVerified: true, platformRole: "SUPER_ADMIN" },
         create: {
             id: randomUUID(),
             name: "Super Admin (Dev)",
             email,
             emailVerified: true,
+            platformRole: "SUPER_ADMIN",
         },
     });
 

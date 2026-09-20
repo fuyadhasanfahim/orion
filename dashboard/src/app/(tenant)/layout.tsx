@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getServerSession } from "@/lib/auth/session";
 import { ONBOARDING_COOKIE, isOnboardingComplete } from "@/lib/onboarding-status";
-import { Sidebar } from "./_components/sidebar";
+import { TenantSidebar } from "./_components/tenant-sidebar";
 import { Header } from "./_components/header";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -16,7 +16,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <div className="flex min-h-screen">
-      <Sidebar />
+      <TenantSidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header user={session.user} />
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>

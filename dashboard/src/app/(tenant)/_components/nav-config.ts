@@ -11,21 +11,8 @@ import {
   UserCog,
   Users,
   Wallet,
-  type LucideIcon,
 } from "lucide-react";
-
-export interface NavLeaf {
-  label: string;
-  href: string;
-  icon: LucideIcon;
-}
-
-export interface NavGroup {
-  label: string;
-  icon: LucideIcon;
-  href?: string;
-  children?: NavLeaf[];
-}
+import type { NavGroup } from "@/components/layout/nav-types";
 
 export const NAV_ITEMS: NavGroup[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard },

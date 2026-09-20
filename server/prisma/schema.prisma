@@ -7,14 +7,20 @@ datasource db {
     provider = "postgresql"
 }
 
+enum PlatformRole {
+    USER
+    SUPER_ADMIN
+}
+
 model User {
-    id            String    @id
+    id            String       @id
     name          String
     email         String
-    emailVerified Boolean   @default(false)
+    emailVerified Boolean      @default(false)
     image         String?
-    createdAt     DateTime  @default(now())
-    updatedAt     DateTime  @updatedAt
+    platformRole  PlatformRole @default(USER)
+    createdAt     DateTime     @default(now())
+    updatedAt     DateTime     @updatedAt
     accounts      Account[]
 
     @@unique([email])

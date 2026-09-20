@@ -23,6 +23,18 @@ export const auth = betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     trustedOrigins: env.CORS_ORIGIN ? [env.CORS_ORIGIN] : [],
     secondaryStorage: redisSecondaryStorage,
+    user: {
+        additionalFields: {
+            // Platform-level role (not a tenant/organization role). Never
+            // client-settable — `input: false` means signUp/updateUser can't
+            // touch it, so the database column is the only source of truth.
+            platformRole: {
+                type: ["USER", "SUPER_ADMIN"],
+                input: false,
+                defaultValue: "USER",
+            },
+        },
+    },
     verification: {
         // Redis (secondaryStorage) already holds verification values; keeping
         // them out of Postgres too avoids a second copy of short-lived OTP data.
