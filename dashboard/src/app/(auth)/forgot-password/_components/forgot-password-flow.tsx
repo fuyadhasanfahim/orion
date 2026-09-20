@@ -12,10 +12,23 @@ import { EmailInput } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { FormField } from "@/components/ui/form-field";
 import { OtpInput } from "@/components/ui/otp-input";
+import { toast } from "@/components/ui/toast";
 import { useCountdown } from "@/hooks/use-countdown";
 import { emailOtp } from "@/lib/auth/client";
+import {
+  fetchPasswordResetOtpStatus,
+  isPasswordResetOtpRateLimitError,
+  type PasswordResetOtpStatus,
+} from "@/lib/password-reset-otp";
+import { RateLimitInfo } from "./rate-limit-info";
 
 type Step = "email" | "otp" | "reset" | "success";
+
+// Session-only (never localStorage) so a refresh on the OTP step doesn't drop
+// the user back to square one. This is presentation state only — the actual
+// remaining-attempts count is always re-fetched from the server, never
+// trusted from here.
+const OTP_STEP_SESSION_KEY = "orion:forgot-password:otp-step";
 
 const emailSchema = z.object({ email: z.string().email("Enter a valid email address") });
 const resetSchema = z
@@ -28,11 +41,26 @@ const resetSchema = z
     path: ["confirmPassword"],
   });
 
+function readSavedOtpStepEmail(): string | null {
+  try {
+    const raw = sessionStorage.getItem(OTP_STEP_SESSION_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { email?: string };
+    return saved.email ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function ForgotPasswordFlow() {
+  // Starts on "email" (this page is statically prerendered, so there is no
+  // `window`/sessionStorage at that point) and is corrected to "otp" right
+  // after mount if a saved session marker exists — see the effect below.
   const [step, setStep] = React.useState<Step>("email");
-  const [email, setEmail] = React.useState("");
+  const [email, setEmail] = React.useState<string>("");
   const [code, setCode] = React.useState("");
   const [otpInvalid, setOtpInvalid] = React.useState(false);
+  const [rateLimit, setRateLimit] = React.useState<PasswordResetOtpStatus | null>(null);
   const { remaining, isDone, restart } = useCountdown(60);
 
   const emailForm = useForm<{ email: string }>({
@@ -44,11 +72,66 @@ export function ForgotPasswordFlow() {
     defaultValues: { password: "", confirmPassword: "" },
   });
 
+  // One-time sync from an external system (sessionStorage) right after
+  // mount — not a cascading state update, so the state prerendered on the
+  // server (which has no `window`) is corrected exactly once here.
+  React.useEffect(() => {
+    const savedEmail = readSavedOtpStepEmail();
+    if (savedEmail) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setEmail(savedEmail);
+      setStep("otp");
+    }
+  }, []);
+
+  React.useEffect(() => {
+    try {
+      if (step === "otp" && email) {
+        sessionStorage.setItem(OTP_STEP_SESSION_KEY, JSON.stringify({ email }));
+      } else {
+        sessionStorage.removeItem(OTP_STEP_SESSION_KEY);
+      }
+    } catch {
+      // Non-critical UI convenience only.
+    }
+  }, [step, email]);
+
+  // The server (Redis) is the only source of truth for remaining attempts —
+  // fetch it fresh whenever the OTP step is shown, including on restore.
+  React.useEffect(() => {
+    if (step !== "otp" || !email) return;
+    fetchPasswordResetOtpStatus(email)
+      .then(setRateLimit)
+      .catch(() => {
+        // Non-critical metadata — the resend/verify flow itself still works.
+      });
+  }, [step, email]);
+
+  function applyRateLimitError(error: unknown): boolean {
+    if (!isPasswordResetOtpRateLimitError(error)) return false;
+    setRateLimit({
+      limit: error.limit ?? 5,
+      used: error.used ?? 5,
+      remaining: error.remaining ?? 0,
+      retryAt: error.retryAt ?? new Date().toISOString(),
+      timezone: error.timezone ?? "Asia/Dhaka",
+    });
+    toast.error(error.message ?? "You've used all of today's reset codes.");
+    return true;
+  }
+
   async function handleSendEmail(values: { email: string }) {
-    setEmail(values.email);
+    const { error } = await emailOtp.requestPasswordReset({ email: values.email });
+    if (error) {
+      setEmail(values.email);
+      if (applyRateLimitError(error)) return;
+      toast.error(error.message ?? "Couldn't send the reset code. Please try again.");
+      return;
+    }
     // Generic response regardless of whether the account exists — avoids
     // account enumeration, matching Better Auth's own OTP endpoint behavior.
-    await emailOtp.requestPasswordReset({ email: values.email });
+    setEmail(values.email);
+    toast.success("If that email has an account, a reset code is on its way.");
     setStep("otp");
   }
 
@@ -67,11 +150,21 @@ export function ForgotPasswordFlow() {
   }
 
   async function handleResend() {
-    if (!isDone) return;
+    if (!isDone || rateLimit?.remaining === 0) return;
     restart();
     setCode("");
     setOtpInvalid(false);
-    await emailOtp.requestPasswordReset({ email });
+    const { error } = await emailOtp.requestPasswordReset({ email });
+    if (error) {
+      if (applyRateLimitError(error)) return;
+      toast.error(error.message ?? "Couldn't resend the code. Please try again.");
+      return;
+    }
+    fetchPasswordResetOtpStatus(email)
+      .then(setRateLimit)
+      .catch(() => {
+        // Non-critical metadata.
+      });
   }
 
   async function handleReset(values: z.infer<typeof resetSchema>) {
@@ -103,9 +196,20 @@ export function ForgotPasswordFlow() {
           <FormField label="Email" error={emailForm.formState.errors.email?.message} required>
             <EmailInput placeholder="you@hotel.com" prefix={<Mail />} {...emailForm.register("email")} />
           </FormField>
-          <Button type="submit" fullWidth loading={emailForm.formState.isSubmitting} loadingText="Sending…">
+          <Button
+            type="submit"
+            fullWidth
+            disabled={rateLimit?.remaining === 0}
+            loading={emailForm.formState.isSubmitting}
+            loadingText="Sending…"
+          >
             Send reset code
           </Button>
+          {rateLimit && (
+            <div className="flex justify-center">
+              <RateLimitInfo status={rateLimit} />
+            </div>
+          )}
           <p className="text-center text-sm">
             <Link href="/sign-in" className="font-medium text-accent hover:underline">
               Back to sign in
@@ -142,14 +246,23 @@ export function ForgotPasswordFlow() {
           <Button fullWidth disabled={code.length !== 6} onClick={() => handleVerifyOtp(code)}>
             Verify code
           </Button>
-          <div className="text-center text-sm text-muted-foreground">
+          <div className="flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
             {isDone ? (
-              <button type="button" onClick={handleResend} className="font-medium text-accent hover:underline">
-                Resend code
-              </button>
+              rateLimit?.remaining === 0 ? (
+                <span className="font-medium text-muted-foreground/70">Resend code</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  className="font-medium text-accent hover:underline"
+                >
+                  Resend code
+                </button>
+              )
             ) : (
               <span>Resend code in {remaining}s</span>
             )}
+            {rateLimit && <RateLimitInfo status={rateLimit} />}
           </div>
         </motion.div>
       )}

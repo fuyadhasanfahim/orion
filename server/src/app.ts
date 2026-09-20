@@ -10,6 +10,7 @@ import { errorHandler } from "./middlewares/error-handler.js";
 import { invitationRoutes } from "./modules/invitations/invitation.routes.js";
 import { platformRoutes } from "./modules/platform/platform.routes.js";
 import { tenantRoutes } from "./modules/tenant/tenant.routes.js";
+import { passwordResetOtpRoutes } from "./modules/password-reset-otp/password-reset-otp.routes.js";
 
 export function createApp(): Application {
     const app: Application = express();
@@ -31,6 +32,7 @@ export function createApp(): Application {
     app.use("/api/invitations", invitationRoutes);
     app.use("/api/platform", platformRoutes);
     app.use("/api/tenant", tenantRoutes);
+    app.use("/api/password-reset-otp", passwordResetOtpRoutes);
 
     app.use(notFoundHandler);
     app.use(errorHandler);

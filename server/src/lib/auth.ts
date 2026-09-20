@@ -1,10 +1,12 @@
 import { betterAuth } from "better-auth";
 import { emailOTP } from "better-auth/plugins";
+import { createAuthMiddleware, APIError } from "better-auth/api";
 import { prismaAdapter } from "@better-auth/prisma-adapter";
 import { env } from "../config/env.js";
 import { prisma } from "./prisma.js";
 import { redisSecondaryStorage } from "./redis.js";
 import { sendMail } from "./mailer.js";
+import { consumePasswordResetOtpAttempt } from "../modules/password-reset-otp/password-reset-otp.rate-limiter.js";
 
 const OTP_EMAIL_SUBJECT: Record<string, string> = {
     "sign-in": "Your Orion sign-in code",
@@ -50,6 +52,32 @@ export const auth = betterAuth({
         // Without this, verifying the OTP does not create a session — the user
         // would have to sign in again right after verifying their email.
         autoSignInAfterVerification: true,
+    },
+    hooks: {
+        // Guards only the dedicated password-reset OTP request endpoint — a
+        // distinct path from signup-verification / sign-in / invitation OTP
+        // sends, so this can never affect those flows. Better Auth's own
+        // enumeration-safe behavior (always `{ success: true }`) is
+        // untouched; this only rejects *before* that handler runs once the
+        // per-email daily allowance is exhausted.
+        before: createAuthMiddleware(async (ctx) => {
+            if (ctx.path !== "/email-otp/request-password-reset") return;
+            const email = ctx.body?.email;
+            if (typeof email !== "string") return;
+
+            const { allowed, status } = await consumePasswordResetOtpAttempt(email);
+            if (!allowed) {
+                throw new APIError("TOO_MANY_REQUESTS", {
+                    message: `You've used all ${status.limit} password reset codes for today.`,
+                    code: "PASSWORD_RESET_OTP_RATE_LIMITED",
+                    limit: status.limit,
+                    used: status.used,
+                    remaining: status.remaining,
+                    retryAt: status.retryAt,
+                    timezone: status.timezone,
+                });
+            }
+        }),
     },
     plugins: [
         emailOTP({
