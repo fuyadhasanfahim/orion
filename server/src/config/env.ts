@@ -5,6 +5,9 @@ const envSchema = z.object({
     PORT: z.coerce.number().int().positive().default(5000),
     DATABASE_URL: z.url(),
     CORS_ORIGIN: z.url().optional(),
+    REDIS_URL: z.url(),
+    BETTER_AUTH_URL: z.url(),
+    BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
 });
 
 const parsed = envSchema.safeParse(process.env);
