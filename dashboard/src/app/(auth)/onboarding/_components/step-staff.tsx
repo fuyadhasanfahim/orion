@@ -11,7 +11,7 @@ import {
   SelectTrigger,
 } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ROLE_LABELS, STAFF_ROLES, type Role } from "@/lib/mock-auth";
+import { ROLE_LABELS, STAFF_ROLES, type Role } from "@/lib/onboarding-data";
 
 export interface StaffInvite {
   id: string;

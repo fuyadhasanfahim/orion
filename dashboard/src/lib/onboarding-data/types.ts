@@ -10,14 +10,3 @@ export const ROLES = [
 ] as const;
 
 export type Role = (typeof ROLES)[number];
-
-export type InvitationStatus = "pending" | "accepted" | "expired";
-
-export interface MockInvitation {
-  token: string;
-  organizationName: string;
-  email: string;
-  role: Role;
-  invitedBy: string;
-  status: InvitationStatus;
-}

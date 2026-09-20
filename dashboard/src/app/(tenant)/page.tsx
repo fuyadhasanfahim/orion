@@ -1,5 +1,5 @@
 import { BedDouble, CalendarCheck, Sparkles, Users } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { getServerSession } from "@/lib/auth/session";
 
 const PLACEHOLDER_STATS = [
@@ -41,16 +41,6 @@ export default async function DashboardOverviewPage() {
           </Card>
         ))}
       </div>
-
-      <Card variant="subtle">
-        <CardHeader>
-          <CardTitle>This is the dashboard shell</CardTitle>
-          <CardDescription>
-            Real reservation, room and guest data will replace these placeholders once the backend is
-            connected. Use the sidebar to explore the rest of the shell.
-          </CardDescription>
-        </CardHeader>
-      </Card>
     </div>
   );
 }

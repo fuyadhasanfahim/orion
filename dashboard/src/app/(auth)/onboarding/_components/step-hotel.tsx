@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { TEAM_SIZES } from "@/lib/mock-auth";
+import { TEAM_SIZES } from "@/lib/onboarding-data";
 
 export const hotelSchema = z.object({
   teamSize: z.string().min(1, "Select a team size"),

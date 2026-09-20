@@ -1,4 +1,4 @@
-import type { MockInvitation, Role } from "./types";
+import type { Role } from "./types";
 
 export const ROLE_LABELS: Record<Role, string> = {
   SUPER_ADMIN: "Super Admin",
@@ -9,16 +9,6 @@ export const ROLE_LABELS: Record<Role, string> = {
   HOUSEKEEPER: "Housekeeper",
   ACCOUNTANT: "Accountant",
   MAINTENANCE: "Maintenance",
-};
-
-/** The one standing invitation for this mock flow — Orion is invitation-only. */
-export const MOCK_INVITATION: MockInvitation = {
-  token: "mock-invite-aurelia-001",
-  organizationName: "The Aurelia Hotel",
-  email: "amara.chen@aurelia-hotel.com",
-  role: "MANAGER",
-  invitedBy: "Diego Ruiz (Owner)",
-  status: "pending",
 };
 
 /**

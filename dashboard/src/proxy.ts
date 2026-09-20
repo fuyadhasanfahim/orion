@@ -8,10 +8,6 @@ import { ONBOARDING_COOKIE, isOnboardingComplete } from "@/lib/onboarding-status
 // authenticated user, it's just not a *complete* one yet.
 const PRE_SESSION_PATHS = ["/sign-in", "/invitation", "/create-account", "/verify-email", "/forgot-password"];
 
-// Reachable regardless of auth state — the standalone design-system showcase
-// and the backend-connectivity check used during frontend/backend wiring.
-const PUBLIC_PATHS = ["/foundation", "/dev"];
-
 /**
  * Optimistic auth check only — `getSessionCookie` confirms a session cookie
  * exists and is well-formed, it does not validate it against the database
@@ -23,10 +19,6 @@ const PUBLIC_PATHS = ["/foundation", "/dev"];
  */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-
-  if (PUBLIC_PATHS.some((path) => pathname.startsWith(path))) {
-    return NextResponse.next();
-  }
 
   const hasSession = Boolean(getSessionCookie(request));
   const isPreSessionPath = PRE_SESSION_PATHS.some((path) => pathname.startsWith(path));

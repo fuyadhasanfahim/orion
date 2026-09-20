@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/ui/form-field";
 import { Combobox } from "@/components/ui/combobox";
-import { BANGLADESH_CITIES, MARKET_COUNTRY } from "@/lib/mock-auth";
+import { BANGLADESH_CITIES, MARKET_COUNTRY } from "@/lib/onboarding-data";
 
 const CITY_OPTIONS = BANGLADESH_CITIES.map((city) => ({ value: city, label: city }));
 
