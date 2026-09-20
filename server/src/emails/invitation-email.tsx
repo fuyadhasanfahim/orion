@@ -12,14 +12,35 @@ import {
     Text,
 } from "@react-email/components";
 import { render } from "@react-email/render";
+import type { InvitationType } from "../modules/invitations/invitation.types.js";
 
 interface InvitationEmailProps {
     email: string;
     invitationUrl: string;
     expiresAt: Date;
+    type: InvitationType;
 }
 
-function InvitationEmail({ email, invitationUrl, expiresAt }: InvitationEmailProps) {
+const COPY: Record<InvitationType, { preview: string; heading: string; body: string }> = {
+    PLATFORM_OWNER: {
+        preview: "You've been invited to join Orion as a hotel owner",
+        heading: "You've been invited to Orion",
+        body: "You have been invited to join Orion as a hotel owner. Accept the invitation below to create your account and set up your hotel.",
+    },
+    TENANT_MEMBER: {
+        preview: "You're invited to join Orion",
+        heading: "Orion",
+        body: "You've been invited to join Orion. Accept it to create your account.",
+    },
+    LEGACY: {
+        preview: "You're invited to join Orion",
+        heading: "Orion",
+        body: "You've been invited to join Orion. Accept it to create your account.",
+    },
+};
+
+function InvitationEmail({ email, invitationUrl, expiresAt, type }: InvitationEmailProps) {
+    const copy = COPY[type];
     const expiresLabel = expiresAt.toLocaleString("en-US", {
         dateStyle: "medium",
         timeStyle: "short",
@@ -29,7 +50,7 @@ function InvitationEmail({ email, invitationUrl, expiresAt }: InvitationEmailPro
     return (
         <Html>
             <Head />
-            <Preview>You&apos;re invited to join Orion</Preview>
+            <Preview>{copy.preview}</Preview>
             <Body
                 style={{ backgroundColor: "#f4f4f5", fontFamily: "Helvetica, Arial, sans-serif" }}
             >
@@ -42,13 +63,10 @@ function InvitationEmail({ email, invitationUrl, expiresAt }: InvitationEmailPro
                         maxWidth: "480px",
                     }}
                 >
-                    <Heading style={{ fontSize: "20px", color: "#18181b" }}>Orion</Heading>
-                    <Text style={{ fontSize: "16px", color: "#18181b" }}>
-                        You&apos;ve been invited to join Orion.
-                    </Text>
+                    <Heading style={{ fontSize: "20px", color: "#18181b" }}>{copy.heading}</Heading>
+                    <Text style={{ fontSize: "16px", color: "#18181b" }}>{copy.body}</Text>
                     <Text style={{ fontSize: "14px", color: "#52525b" }}>
-                        This invitation was sent to <strong>{email}</strong>. Accept it to create
-                        your account.
+                        This invitation was sent to <strong>{email}</strong>.
                     </Text>
                     <Section style={{ textAlign: "center", margin: "28px 0" }}>
                         <Button

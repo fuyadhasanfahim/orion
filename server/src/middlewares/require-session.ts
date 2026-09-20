@@ -4,7 +4,7 @@ import { auth } from "../lib/auth.js";
 import { AppError } from "../core/errors.js";
 
 export interface AuthedRequest extends Request {
-    session: { userId: string; userEmail: string };
+    session: { userId: string; userEmail: string; userName: string; platformRole: string };
 }
 
 export async function requireSession(
@@ -19,6 +19,12 @@ export async function requireSession(
         return;
     }
 
-    (req as AuthedRequest).session = { userId: session.user.id, userEmail: session.user.email };
+    const user = session.user as typeof session.user & { platformRole?: string };
+    (req as AuthedRequest).session = {
+        userId: user.id,
+        userEmail: user.email,
+        userName: user.name,
+        platformRole: user.platformRole ?? "USER",
+    };
     next();
 }

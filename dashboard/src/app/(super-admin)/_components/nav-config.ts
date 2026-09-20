@@ -11,17 +11,17 @@ import {
 } from "lucide-react";
 import type { NavGroup } from "@/components/layout/nav-types";
 
-// Only "Overview" is a real route today. Everything else previews the
-// platform IA the next steps will build out — rendered disabled, not as
-// dead links or fake "coming soon" pages.
+// "Overview", "Organizations", and "Invitations" are real routes today.
+// Everything else previews the platform IA the next steps will build out —
+// rendered disabled, not as dead links or fake "coming soon" pages.
 export const NAV_ITEMS: NavGroup[] = [
   { label: "Overview", href: "/platform", icon: LayoutDashboard },
   {
     label: "Platform",
     icon: Building2,
     children: [
-      { label: "Organizations", href: "/platform/organizations", icon: Building2, disabled: true },
-      { label: "Invitations", href: "/platform/invitations", icon: Mail, disabled: true },
+      { label: "Organizations", href: "/platform/organizations", icon: Building2 },
+      { label: "Invitations", href: "/platform/invitations", icon: Mail },
       { label: "Users", href: "/platform/users", icon: Users, disabled: true },
     ],
   },

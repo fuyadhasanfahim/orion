@@ -40,7 +40,12 @@ export default async function InvitationPage({
         description="Orion is invitation-only. Review the details below to continue."
       />
       {result.valid ? (
-        <InvitationCard email={result.email} expiresAt={result.expiresAt} token={token as string} />
+        <InvitationCard
+          email={result.email}
+          expiresAt={result.expiresAt}
+          token={token as string}
+          type={result.type}
+        />
       ) : (
         <Alert variant="destructive" title={REASON_COPY[result.reason].title}>
           {REASON_COPY[result.reason].description}

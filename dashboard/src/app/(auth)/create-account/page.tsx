@@ -23,9 +23,12 @@ export default async function CreateAccountPage({
     );
   }
 
+  const description =
+    invitation.type === "PLATFORM_OWNER" ? "You're creating your hotel owner account on Orion." : "You're joining Orion.";
+
   return (
     <div>
-      <AuthHeader title="Create your account" description="You're joining Orion." />
+      <AuthHeader title="Create your account" description={description} />
       <CreateAccountForm invitedEmail={invitation.email} token={token as string} />
     </div>
   );

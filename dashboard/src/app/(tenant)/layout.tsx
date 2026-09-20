@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
 import { getServerSession } from "@/lib/auth/session";
-import { ONBOARDING_COOKIE, isOnboardingComplete } from "@/lib/onboarding-status";
+import { getTenantContext } from "@/lib/tenant/context";
 import { TenantSidebar } from "./_components/tenant-sidebar";
 import { Header } from "./_components/header";
 
@@ -11,14 +10,24 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const session = await getServerSession();
   if (!session) redirect("/sign-in");
 
-  const cookieStore = await cookies();
-  if (!isOnboardingComplete(cookieStore.get(ONBOARDING_COOKIE)?.value)) redirect("/onboarding");
+  // The real tenant authorization gate: a resolved OrganizationMembership +
+  // Organization from the database, not the onboarding cookie (that's a UX
+  // convenience only — see @/lib/onboarding-status). No membership means
+  // this account hasn't completed (or isn't eligible for) hotel setup yet.
+  //
+  // A Super Admin has no membership by design — for them, a null tenant
+  // means no organization is currently selected for viewing, so they belong
+  // back at the organization picker, not the hotel-owner onboarding flow.
+  const tenant = await getTenantContext();
+  if (!tenant) {
+    redirect(session.user.platformRole === "SUPER_ADMIN" ? "/platform/organizations" : "/onboarding");
+  }
 
   return (
     <div className="flex min-h-screen">
       <TenantSidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header user={session.user} />
+        <Header user={session.user} organization={tenant.organization} access={tenant.access} />
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
       </div>
     </div>

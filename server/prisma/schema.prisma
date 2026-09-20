@@ -22,6 +22,7 @@ model User {
     createdAt     DateTime     @default(now())
     updatedAt     DateTime     @updatedAt
     accounts      Account[]
+    memberships   OrganizationMembership[]
 
     @@unique([email])
     @@map("user")
@@ -54,10 +55,21 @@ enum InvitationStatus {
     REVOKED
 }
 
+enum InvitationType {
+    /// Super Admin inviting a new hotel owner (no organization exists yet).
+    PLATFORM_OWNER
+    /// Hotel owner/admin inviting staff into an existing organization. Not
+    /// implemented yet — reserved for a future step.
+    TENANT_MEMBER
+    /// Pre-dates the type discriminator. Never created going forward.
+    LEGACY
+}
+
 model Invitation {
     id          String           @id @default(cuid())
     email       String
     tokenHash   String           @unique
+    type        InvitationType   @default(LEGACY)
     status      InvitationStatus @default(PENDING)
     invitedBy   String?
     expiresAt   DateTime
@@ -66,7 +78,51 @@ model Invitation {
     updatedAt   DateTime         @updatedAt
 
     @@index([email, status])
+    @@index([type, status])
     @@map("invitation")
+}
+
+enum TenantRole {
+    OWNER
+    ADMIN
+    MANAGER
+    RECEPTIONIST
+    HOUSEKEEPER
+    ACCOUNTANT
+    MAINTENANCE
+}
+
+model Organization {
+    id        String   @id @default(cuid())
+    name      String
+    slug      String   @unique
+    country   String   @default("Bangladesh")
+    currency  String   @default("BDT")
+    timezone  String   @default("Asia/Dhaka")
+    city      String
+    address   String
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    memberships OrganizationMembership[]
+
+    @@map("organization")
+}
+
+model OrganizationMembership {
+    id             String       @id @default(cuid())
+    organizationId String
+    userId         String
+    role           TenantRole
+    organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+    createdAt      DateTime     @default(now())
+    updatedAt      DateTime     @updatedAt
+
+    @@unique([userId, organizationId])
+    @@index([organizationId])
+    @@index([userId])
+    @@map("organization_membership")
 }
 
 model Verification {

@@ -12,7 +12,9 @@ export async function sendInvitationHandler(
     try {
         const { email } = sendInvitationSchema.parse(req.body);
         const { userId } = (req as AuthedRequest).session;
-        await sendInvitation(email, userId);
+        // Reached via the tenant "Invite user" form — reserved for staff
+        // invitations. TENANT_MEMBER acceptance isn't implemented yet.
+        await sendInvitation(email, userId, "TENANT_MEMBER");
         res.status(201).json({ message: "Invitation sent" });
     } catch (err) {
         next(err);

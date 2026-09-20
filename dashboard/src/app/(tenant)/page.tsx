@@ -1,6 +1,7 @@
 import { BedDouble, CalendarCheck, Sparkles, Users } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { getServerSession } from "@/lib/auth/session";
+import { getTenantContext } from "@/lib/tenant/context";
 
 const PLACEHOLDER_STATS = [
   { label: "Occupancy today", value: "—", icon: BedDouble },
@@ -11,6 +12,7 @@ const PLACEHOLDER_STATS = [
 
 export default async function DashboardOverviewPage() {
   const session = await getServerSession();
+  const tenant = await getTenantContext();
   const user = session?.user;
 
   return (
@@ -21,7 +23,7 @@ export default async function DashboardOverviewPage() {
             Welcome back{user ? `, ${user.name.split(" ")[0]}` : ""}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Here&rsquo;s what&rsquo;s happening at your hotel today.
+            Here&rsquo;s what&rsquo;s happening at {tenant ? tenant.organization.name : "your hotel"} today.
           </p>
         </div>
       </div>

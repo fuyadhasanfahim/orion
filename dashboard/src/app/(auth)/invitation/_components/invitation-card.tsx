@@ -2,20 +2,23 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, Mail } from "lucide-react";
+import { Calendar, Mail, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import type { InvitationType } from "@/lib/invitation";
 
 export function InvitationCard({
   email,
   expiresAt,
   token,
+  type,
 }: {
   email: string;
   expiresAt: string;
   token: string;
+  type: InvitationType;
 }) {
   const router = useRouter();
   const [loading, setLoading] = React.useState(false);
@@ -48,6 +51,17 @@ export function InvitationCard({
               <p className="truncate text-sm font-medium text-foreground">{email}</p>
             </div>
           </div>
+          {type === "PLATFORM_OWNER" && (
+            <div className="flex items-center gap-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <ShieldCheck className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Role</p>
+                <p className="truncate text-sm font-medium text-foreground">Hotel Owner</p>
+              </div>
+            </div>
+          )}
         </div>
 
         <p className="text-xs text-muted-foreground">

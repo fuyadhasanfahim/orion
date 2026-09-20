@@ -8,6 +8,8 @@ import { requestLogger } from "./middlewares/request-logger.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { invitationRoutes } from "./modules/invitations/invitation.routes.js";
+import { platformRoutes } from "./modules/platform/platform.routes.js";
+import { tenantRoutes } from "./modules/tenant/tenant.routes.js";
 
 export function createApp(): Application {
     const app: Application = express();
@@ -27,6 +29,8 @@ export function createApp(): Application {
     });
 
     app.use("/api/invitations", invitationRoutes);
+    app.use("/api/platform", platformRoutes);
+    app.use("/api/tenant", tenantRoutes);
 
     app.use(notFoundHandler);
     app.use(errorHandler);

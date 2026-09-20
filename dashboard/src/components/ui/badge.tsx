@@ -46,6 +46,7 @@ const STATUS_VARIANT: Record<string, BadgeProps["variant"]> = {
   available: "success",
   confirmed: "success",
   active: "success",
+  accepted: "success",
   occupied: "info",
   reserved: "info",
   pending: "warning",
@@ -53,6 +54,7 @@ const STATUS_VARIANT: Record<string, BadgeProps["variant"]> = {
   maintenance: "warning",
   cancelled: "destructive",
   expired: "destructive",
+  revoked: "destructive",
 };
 
 export function StatusBadge({

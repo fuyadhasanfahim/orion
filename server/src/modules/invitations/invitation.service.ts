@@ -5,7 +5,7 @@ import { sendMail } from "../../lib/mailer.js";
 import { renderInvitationEmail } from "../../emails/invitation-email.js";
 import { env } from "../../config/env.js";
 import { AppError } from "../../core/errors.js";
-import type { InvitationValidation } from "./invitation.types.js";
+import type { InvitationType, InvitationValidation } from "./invitation.types.js";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -17,7 +17,11 @@ function cooldownKey(email: string): string {
     return `invitation:cooldown:${email}`;
 }
 
-export async function sendInvitation(email: string, invitedBy: string): Promise<void> {
+export async function sendInvitation(
+    email: string,
+    invitedBy: string,
+    type: InvitationType,
+): Promise<void> {
     const onCooldown = await redis.get(cooldownKey(email));
     if (onCooldown) {
         throw new AppError(
@@ -32,20 +36,24 @@ export async function sendInvitation(email: string, invitedBy: string): Promise<
 
     await prisma.$transaction(async (tx) => {
         await tx.invitation.updateMany({
-            where: { email, status: "PENDING" },
+            where: { email, type, status: "PENDING" },
             data: { status: "REVOKED" },
         });
         await tx.invitation.create({
-            data: { email, tokenHash, invitedBy, expiresAt },
+            data: { email, tokenHash, type, invitedBy, expiresAt },
         });
     });
 
     await redis.set(cooldownKey(email), "1", "EX", RESEND_COOLDOWN_SECONDS);
 
     const invitationUrl = `${env.FRONTEND_URL}/invitation?token=${encodeURIComponent(token)}`;
-    const html = await renderInvitationEmail({ email, invitationUrl, expiresAt });
+    const html = await renderInvitationEmail({ email, invitationUrl, expiresAt, type });
+    const subject =
+        type === "PLATFORM_OWNER"
+            ? "You're invited to Orion as a hotel owner"
+            : "You're invited to Orion";
 
-    await sendMail({ to: email, subject: "You're invited to Orion", html });
+    await sendMail({ to: email, subject, html });
 }
 
 export async function validateInvitation(token: string): Promise<InvitationValidation> {
@@ -67,7 +75,12 @@ export async function validateInvitation(token: string): Promise<InvitationValid
         return { valid: false, reason: "expired" };
     }
 
-    return { valid: true, email: invitation.email, expiresAt: invitation.expiresAt.toISOString() };
+    return {
+        valid: true,
+        email: invitation.email,
+        expiresAt: invitation.expiresAt.toISOString(),
+        type: invitation.type,
+    };
 }
 
 export async function acceptInvitation(token: string, acceptedByEmail: string): Promise<void> {
@@ -80,6 +93,11 @@ export async function acceptInvitation(token: string, acceptedByEmail: string): 
     }
     if (invitation.email !== acceptedByEmail) {
         throw new AppError(400, "This invitation was issued for a different email address");
+    }
+    if (invitation.type === "PLATFORM_OWNER") {
+        // Platform owner invitations are only accepted atomically alongside
+        // organization + membership creation — see the platform module.
+        throw new AppError(400, "This invitation must be completed through hotel onboarding");
     }
 
     // Guard against a double-accept race: only flips PENDING -> ACCEPTED once.

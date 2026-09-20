@@ -10,10 +10,19 @@ import { Alert } from "@/components/ui/alert";
 import { useCountdown } from "@/hooks/use-countdown";
 import { emailOtp } from "@/lib/auth/client";
 import { api } from "@/lib/api";
+import type { InvitationType } from "@/lib/invitation";
 
 type Status = "idle" | "verifying" | "invalid" | "success";
 
-export function VerifyEmailForm({ email, token }: { email: string | null; token: string | null }) {
+export function VerifyEmailForm({
+  email,
+  token,
+  invitationType,
+}: {
+  email: string | null;
+  token: string | null;
+  invitationType: InvitationType | null;
+}) {
   const router = useRouter();
   const [code, setCode] = React.useState("");
   const [status, setStatus] = React.useState<Status>("idle");
@@ -35,17 +44,22 @@ export function VerifyEmailForm({ email, token }: { email: string | null; token:
       return;
     }
 
-    if (token) {
+    const isOwnerInvitation = token && invitationType === "PLATFORM_OWNER";
+
+    if (token && !isOwnerInvitation) {
       // Best-effort: the real account/session already exists at this point via
       // Better Auth. If marking the invitation ACCEPTED fails (e.g. a
       // duplicate tab beat this one to it), the user can still proceed —
       // the invitation record is bookkeeping, not the source of authorization.
       await api.post(`/api/invitations/${encodeURIComponent(token)}/accept`).catch(() => undefined);
     }
+    // Owner invitations are deliberately NOT marked accepted here — that
+    // only happens atomically with organization + membership creation
+    // during the hotel setup step next.
 
     setStatus("success");
     setTimeout(() => {
-      router.push("/onboarding");
+      router.push(isOwnerInvitation ? `/onboarding?token=${encodeURIComponent(token)}` : "/onboarding");
       router.refresh();
     }, 700);
   }
