@@ -10,8 +10,9 @@ const AUTH_PATHS = [
   "/forgot-password",
 ];
 
-// Reachable regardless of auth state — the standalone design-system showcase.
-const PUBLIC_PATHS = ["/foundation"];
+// Reachable regardless of auth state — the standalone design-system showcase
+// and the backend-connectivity check used during frontend/backend wiring.
+const PUBLIC_PATHS = ["/foundation", "/dev"];
 
 /**
  * Frontend-only UX simulation, not a security boundary — this exists purely

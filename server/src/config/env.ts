@@ -8,6 +8,8 @@ const envSchema = z.object({
     REDIS_URL: z.url(),
     BETTER_AUTH_URL: z.url(),
     BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
+    MAILER_EMAIL: z.email(),
+    MAILER_PASSWORD: z.string().min(1),
 });
 
 const parsed = envSchema.safeParse(process.env);
