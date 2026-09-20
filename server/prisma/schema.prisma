@@ -41,6 +41,28 @@ model Account {
     @@map("account")
 }
 
+enum InvitationStatus {
+    PENDING
+    ACCEPTED
+    EXPIRED
+    REVOKED
+}
+
+model Invitation {
+    id          String           @id @default(cuid())
+    email       String
+    tokenHash   String           @unique
+    status      InvitationStatus @default(PENDING)
+    invitedBy   String?
+    expiresAt   DateTime
+    acceptedAt  DateTime?
+    createdAt   DateTime         @default(now())
+    updatedAt   DateTime         @updatedAt
+
+    @@index([email, status])
+    @@map("invitation")
+}
+
 model Verification {
     id         String   @id
     identifier String

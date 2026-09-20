@@ -7,13 +7,13 @@ export const metadata: Metadata = { title: "Verify email — Orion" };
 export default async function VerifyEmailPage({
   searchParams,
 }: {
-  searchParams: Promise<{ email?: string }>;
+  searchParams: Promise<{ email?: string; token?: string }>;
 }) {
-  const { email } = await searchParams;
+  const { email, token } = await searchParams;
   return (
     <div>
       <AuthHeader title="Verify your email" description="Enter the 6-digit code to continue." />
-      <VerifyEmailForm email={email ?? null} />
+      <VerifyEmailForm email={email ?? null} token={token ?? null} />
     </div>
   );
 }

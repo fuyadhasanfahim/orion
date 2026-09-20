@@ -1,12 +1,18 @@
-// Placeholder invitation lookup. This is NOT part of Better Auth — Better
-// Auth has no generic invitation concept outside its organization plugin,
-// which is out of scope until the Organization/Hotel backend task. There is
-// no invitation database model yet, so this only validates that a token is
-// present in the URL and returns the existing mock invitation data. Replace
-// this with a real lookup once invitations are persisted.
-import { MOCK_INVITATION, type MockInvitation } from "@/lib/mock-auth";
+import { api, ApiError } from "@/lib/api";
 
-export async function getInvitationByToken(token: string | undefined): Promise<MockInvitation | null> {
-  if (!token) return null;
-  return MOCK_INVITATION;
+export type InvitationValidation =
+  | { valid: true; email: string; expiresAt: string }
+  | { valid: false; reason: "invalid" | "expired" | "revoked" | "accepted" };
+
+export async function validateInvitationToken(
+  token: string | undefined,
+): Promise<InvitationValidation> {
+  if (!token) return { valid: false, reason: "invalid" };
+
+  try {
+    return await api.get<InvitationValidation>(`/api/invitations/${encodeURIComponent(token)}`);
+  } catch (err) {
+    if (err instanceof ApiError) return { valid: false, reason: "invalid" };
+    throw err;
+  }
 }

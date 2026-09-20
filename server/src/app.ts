@@ -7,6 +7,7 @@ import { auth } from "./lib/auth.js";
 import { requestLogger } from "./middlewares/request-logger.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
 import { errorHandler } from "./middlewares/error-handler.js";
+import { invitationRoutes } from "./modules/invitations/invitation.routes.js";
 
 export function createApp(): Application {
     const app: Application = express();
@@ -24,6 +25,8 @@ export function createApp(): Application {
     app.get("/health", (_req: Request, res: Response) => {
         res.status(200).json({ status: "ok", uptime: process.uptime() });
     });
+
+    app.use("/api/invitations", invitationRoutes);
 
     app.use(notFoundHandler);
     app.use(errorHandler);

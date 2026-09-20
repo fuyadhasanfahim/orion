@@ -27,7 +27,13 @@ const schema = z
 
 type FormValues = z.infer<typeof schema>;
 
-export function CreateAccountForm({ invitedEmail }: { invitedEmail: string }) {
+export function CreateAccountForm({
+  invitedEmail,
+  token,
+}: {
+  invitedEmail: string;
+  token: string;
+}) {
   const router = useRouter();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const {
@@ -52,7 +58,9 @@ export function CreateAccountForm({ invitedEmail }: { invitedEmail: string }) {
       return;
     }
 
-    router.push(`/verify-email?email=${encodeURIComponent(values.email)}`);
+    router.push(
+      `/verify-email?email=${encodeURIComponent(values.email)}&token=${encodeURIComponent(token)}`,
+    );
   }
 
   return (

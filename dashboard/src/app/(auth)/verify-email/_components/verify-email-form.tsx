@@ -9,10 +9,11 @@ import { OtpInput } from "@/components/ui/otp-input";
 import { Alert } from "@/components/ui/alert";
 import { useCountdown } from "@/hooks/use-countdown";
 import { emailOtp } from "@/lib/auth/client";
+import { api } from "@/lib/api";
 
 type Status = "idle" | "verifying" | "invalid" | "success";
 
-export function VerifyEmailForm({ email }: { email: string | null }) {
+export function VerifyEmailForm({ email, token }: { email: string | null; token: string | null }) {
   const router = useRouter();
   const [code, setCode] = React.useState("");
   const [status, setStatus] = React.useState<Status>("idle");
@@ -32,6 +33,14 @@ export function VerifyEmailForm({ email }: { email: string | null }) {
           : "That code doesn't look right — please try again.",
       );
       return;
+    }
+
+    if (token) {
+      // Best-effort: the real account/session already exists at this point via
+      // Better Auth. If marking the invitation ACCEPTED fails (e.g. a
+      // duplicate tab beat this one to it), the user can still proceed —
+      // the invitation record is bookkeeping, not the source of authorization.
+      await api.post(`/api/invitations/${encodeURIComponent(token)}/accept`).catch(() => undefined);
     }
 
     setStatus("success");

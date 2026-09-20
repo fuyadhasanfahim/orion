@@ -1,6 +1,9 @@
-import { UserCog } from "lucide-react";
-import { ComingSoon } from "../_components/coming-soon";
+import { InviteUserForm } from "./_components/invite-user-form";
 
 export default function StaffPage() {
-  return <ComingSoon title="Staff" icon={UserCog} />;
+  return (
+    <div className="space-y-6">
+      <InviteUserForm />
+    </div>
+  );
 }
