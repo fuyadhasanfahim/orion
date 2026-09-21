@@ -9,18 +9,24 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { ConfirmModal } from "@/components/ui/modal";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { formatBDT } from "@/lib/format-currency";
+import type { TenantContext } from "@/lib/tenant/context";
+import { hasTenantRole } from "@/lib/tenant/access";
 import { ROOMS_QUERY_KEY } from "./rooms-query";
 import { RoomFormDialog } from "./room-form-dialog";
-import { ROOM_STATUS_LABEL, ROOM_STATUS_VARIANT } from "./room-status";
+import { RoomStatusControl } from "./room-status-control";
 import type { RoomListItem } from "./types";
 
-export function RoomsTable() {
+// Mirrors the server's INVENTORY_MUTATION_ROLES (require-tenant-context.ts)
+// — UI hint only, the backend re-checks every request.
+const ROOM_STATUS_MUTATION_ROLES = ["OWNER", "ADMIN", "MANAGER"];
+
+export function RoomsTable({ access }: { access: TenantContext["access"] }) {
   const queryClient = useQueryClient();
+  const canEditStatus = hasTenantRole(access, ROOM_STATUS_MUTATION_ROLES);
   const [editing, setEditing] = React.useState<{ open: boolean; room: RoomListItem | null }>({
     open: false,
     room: null,
@@ -111,9 +117,7 @@ export function RoomsTable() {
               <TableCell>{room.roomType.capacity} guests</TableCell>
               <TableCell>{formatBDT(room.roomType.basePrice)}</TableCell>
               <TableCell>
-                <Badge variant={ROOM_STATUS_VARIANT[room.status]} dot>
-                  {ROOM_STATUS_LABEL[room.status]}
-                </Badge>
+                <RoomStatusControl room={room} canEdit={canEditStatus} />
               </TableCell>
               <TableCell>
                 <div className="flex items-center justify-end gap-2">

@@ -3,10 +3,11 @@
 import * as React from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { TenantContext } from "@/lib/tenant/context";
 import { RoomFormDialog } from "./room-form-dialog";
 import { RoomsTable } from "./rooms-table";
 
-export function RoomsPageClient() {
+export function RoomsPageClient({ access }: { access: TenantContext["access"] }) {
   const [addOpen, setAddOpen] = React.useState(false);
 
   return (
@@ -21,7 +22,7 @@ export function RoomsPageClient() {
         </Button>
       </div>
 
-      <RoomsTable />
+      <RoomsTable access={access} />
 
       <RoomFormDialog open={addOpen} room={null} onOpenChange={setAddOpen} />
     </div>

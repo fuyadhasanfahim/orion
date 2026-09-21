@@ -1,0 +1,124 @@
+"use client";
+
+import * as React from "react";
+import { ChevronDown } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Badge, badgeVariants } from "@/components/ui/badge";
+import { Dropdown, DropdownTrigger, DropdownContent, DropdownItem } from "@/components/ui/dropdown";
+import { Spinner } from "@/components/ui/spinner";
+import { ConfirmModal } from "@/components/ui/modal";
+import { toast } from "@/components/ui/toast";
+import { api, ApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { RESERVATIONS_QUERY_KEY } from "./reservations-query";
+import { RESERVATION_STATUS_LABEL, RESERVATION_STATUS_VARIANT } from "./reservation-status";
+import {
+  LIFECYCLE_ACTIONS_BY_STATUS,
+  LIFECYCLE_ACTION_LABEL,
+  LIFECYCLE_CONFIRM_COPY,
+  DESTRUCTIVE_LIFECYCLE_ACTIONS,
+  type LifecycleAction,
+} from "./reservation-lifecycle";
+import type { ReservationListItem } from "./types";
+
+/**
+ * Status badge that doubles as the reservation's lifecycle control: clicking
+ * it opens a menu of only the actions valid for the current status
+ * (reservation.service.ts's LIFECYCLE_TRANSITIONS remains authoritative —
+ * this only decides what's worth offering). Cancel/No-show route through the
+ * existing ConfirmModal since they're business-significant; the rest apply
+ * immediately. Read-only users, and reservations with no valid next action,
+ * get the plain non-interactive badge instead.
+ */
+export function ReservationStatusControl({
+  reservation,
+  canEdit,
+}: {
+  reservation: ReservationListItem;
+  canEdit: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [pendingAction, setPendingAction] = React.useState<LifecycleAction | null>(null);
+  const [confirmAction, setConfirmAction] = React.useState<LifecycleAction | null>(null);
+
+  const badge = (
+    <Badge variant={RESERVATION_STATUS_VARIANT[reservation.status]} dot>
+      {RESERVATION_STATUS_LABEL[reservation.status]}
+    </Badge>
+  );
+
+  const actions = LIFECYCLE_ACTIONS_BY_STATUS[reservation.status];
+  if (!canEdit || actions.length === 0) return badge;
+
+  async function runAction(action: LifecycleAction) {
+    setPendingAction(action);
+    try {
+      await api.post(`/api/reservations/${reservation.id}/${action}`);
+      toast.success("Reservation updated.");
+      setConfirmAction(null);
+      await queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY });
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "Couldn't update this reservation. Please try again.";
+      toast.error(message);
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  const busy = pendingAction !== null;
+
+  return (
+    <>
+      <Dropdown>
+        <DropdownTrigger
+          disabled={busy}
+          className={cn(
+            badgeVariants({ variant: RESERVATION_STATUS_VARIANT[reservation.status] }),
+            "cursor-pointer outline-none transition-opacity hover:opacity-80",
+            "focus-visible:ring-2 focus-visible:ring-ring",
+            "disabled:cursor-not-allowed disabled:opacity-50",
+          )}
+          aria-label={`Change status for ${reservation.guestName}'s reservation (currently ${RESERVATION_STATUS_LABEL[reservation.status]})`}
+        >
+          {busy ? (
+            <Spinner size="sm" className="size-3" />
+          ) : (
+            <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+          )}
+          {RESERVATION_STATUS_LABEL[reservation.status]}
+          <ChevronDown className="size-3" aria-hidden="true" />
+        </DropdownTrigger>
+        <DropdownContent align="start">
+          {actions.map((action) => (
+            <DropdownItem
+              key={action}
+              destructive={DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action)}
+              disabled={busy}
+              onSelect={() => {
+                if (DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action)) {
+                  setConfirmAction(action);
+                } else {
+                  void runAction(action);
+                }
+              }}
+            >
+              {LIFECYCLE_ACTION_LABEL[action]}
+            </DropdownItem>
+          ))}
+        </DropdownContent>
+      </Dropdown>
+
+      <ConfirmModal
+        open={confirmAction !== null}
+        onOpenChange={(open) => !open && setConfirmAction(null)}
+        title={confirmAction ? LIFECYCLE_CONFIRM_COPY[confirmAction]!.title : ""}
+        description={confirmAction ? LIFECYCLE_CONFIRM_COPY[confirmAction]!.description : undefined}
+        confirmText={confirmAction ? LIFECYCLE_ACTION_LABEL[confirmAction] : "Confirm"}
+        destructive
+        loading={confirmAction !== null && pendingAction === confirmAction}
+        onConfirm={() => confirmAction && runAction(confirmAction)}
+      />
+    </>
+  );
+}

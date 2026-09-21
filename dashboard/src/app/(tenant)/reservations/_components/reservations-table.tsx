@@ -1,59 +1,43 @@
 "use client";
 
 import * as React from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck, Eye, Pencil, XCircle } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { CalendarCheck, Eye, Pencil } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { ConfirmModal } from "@/components/ui/modal";
-import { toast } from "@/components/ui/toast";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { formatBDT } from "@/lib/format-currency";
 import { formatCalendarDate } from "@/lib/format-date";
+import type { TenantContext } from "@/lib/tenant/context";
+import { hasTenantRole } from "@/lib/tenant/access";
 import { RESERVATIONS_QUERY_KEY } from "./reservations-query";
 import { ReservationFormDialog } from "./reservation-form-dialog";
 import { ReservationDetailDialog } from "./reservation-detail-dialog";
-import { RESERVATION_STATUS_LABEL, RESERVATION_STATUS_VARIANT } from "./reservation-status";
+import { ReservationStatusControl } from "./reservation-status-control";
 import type { ReservationListItem } from "./types";
 
 const CANCELLABLE_STATUSES = new Set(["PENDING", "CONFIRMED"]);
 
-export function ReservationsTable() {
-  const queryClient = useQueryClient();
+// Mirrors the server's RESERVATION_MUTATION_ROLES (require-tenant-context.ts)
+// — UI hint only, the backend re-checks every request.
+const RESERVATION_STATUS_MUTATION_ROLES = ["OWNER", "ADMIN", "MANAGER", "RECEPTIONIST"];
+
+export function ReservationsTable({ access }: { access: TenantContext["access"] }) {
+  const canEditStatus = hasTenantRole(access, RESERVATION_STATUS_MUTATION_ROLES);
   const [editing, setEditing] = React.useState<{ open: boolean; reservation: ReservationListItem | null }>({
     open: false,
     reservation: null,
   });
   const [viewingId, setViewingId] = React.useState<string | null>(null);
-  const [cancelling, setCancelling] = React.useState<ReservationListItem | null>(null);
-  const [cancelLoading, setCancelLoading] = React.useState(false);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: RESERVATIONS_QUERY_KEY,
     queryFn: () => api.get<{ reservations: ReservationListItem[] }>("/api/reservations"),
   });
-
-  async function handleCancel() {
-    if (!cancelling) return;
-    setCancelLoading(true);
-    try {
-      await api.post(`/api/reservations/${cancelling.id}/cancel`);
-      toast.success("Reservation cancelled.");
-      setCancelling(null);
-      await queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY });
-    } catch (err) {
-      const message =
-        err instanceof ApiError ? err.message : "Couldn't cancel this reservation. Please try again.";
-      toast.error(message);
-    } finally {
-      setCancelLoading(false);
-    }
-  }
 
   if (isLoading) {
     return (
@@ -122,9 +106,7 @@ export function ReservationsTable() {
                 <TableCell>{formatCalendarDate(reservation.checkOutDate)}</TableCell>
                 <TableCell>{reservation.totalNights}</TableCell>
                 <TableCell>
-                  <Badge variant={RESERVATION_STATUS_VARIANT[reservation.status]} dot>
-                    {RESERVATION_STATUS_LABEL[reservation.status]}
-                  </Badge>
+                  <ReservationStatusControl reservation={reservation} canEdit={canEditStatus} />
                 </TableCell>
                 <TableCell>{formatBDT(reservation.totalAmount)}</TableCell>
                 <TableCell>
@@ -138,24 +120,14 @@ export function ReservationsTable() {
                       View
                     </Button>
                     {editable && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          icon={<Pencil />}
-                          onClick={() => setEditing({ open: true, reservation })}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          icon={<XCircle />}
-                          onClick={() => setCancelling(reservation)}
-                        >
-                          Cancel
-                        </Button>
-                      </>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={<Pencil />}
+                        onClick={() => setEditing({ open: true, reservation })}
+                      >
+                        Edit
+                      </Button>
                     )}
                   </div>
                 </TableCell>
@@ -175,19 +147,6 @@ export function ReservationsTable() {
         open={viewingId !== null}
         reservationId={viewingId}
         onOpenChange={(open) => !open && setViewingId(null)}
-      />
-
-      <ConfirmModal
-        open={cancelling !== null}
-        onOpenChange={(open) => !open && setCancelling(null)}
-        title="Cancel reservation"
-        description={
-          cancelling ? `Cancel ${cancelling.guestName}'s reservation for Room ${cancelling.roomNumber}?` : undefined
-        }
-        confirmText="Cancel Reservation"
-        destructive
-        loading={cancelLoading}
-        onConfirm={handleCancel}
       />
     </>
   );
