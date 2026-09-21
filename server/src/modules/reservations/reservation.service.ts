@@ -2,8 +2,9 @@ import { Prisma } from "../../generated/prisma/client.js";
 import type { ReservationStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
+import { normalizeBangladeshPhone } from "../../lib/phone.js";
 import type { CreateReservationInput, UpdateReservationInput } from "./reservation.schema.js";
-import type { ReservationDetail } from "./reservation.types.js";
+import type { GuestSummary, ReservationDetail } from "./reservation.types.js";
 
 // Only these statuses represent an active booking that occupies the room.
 // Reused everywhere availability is decided (create, update, future
@@ -16,6 +17,7 @@ const WITH_ROOM = {
     room: {
         select: { id: true, roomNumber: true, roomType: { select: { id: true, name: true } } },
     },
+    guest: { select: { id: true, name: true, phone: true, email: true } },
 };
 
 type ReservationWithRoom = Prisma.ReservationGetPayload<{ include: typeof WITH_ROOM }>;
@@ -40,6 +42,7 @@ function toDetail(reservation: ReservationWithRoom): ReservationDetail {
         roomId: reservation.room.id,
         roomNumber: reservation.room.roomNumber,
         roomType: reservation.room.roomType,
+        guest: reservation.guest,
         guestName: reservation.guestName,
         guestEmail: reservation.guestEmail,
         guestPhone: reservation.guestPhone,
@@ -112,6 +115,40 @@ async function assertRoomAvailable(
     }
 }
 
+// Finds or creates the Guest for this (organization, normalized phone),
+// always refreshing the name and — only when a non-empty email was
+// actually supplied — the email. Postgres's native ON CONFLICT (what
+// Prisma's upsert compiles to here) makes this atomic: concurrent requests
+// for the same brand-new phone can't create two Guest rows, the
+// `@@unique([organizationId, phone])` constraint arbitrates it the same way
+// the Room-row lock arbitrates double-booking above.
+async function upsertGuest(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    phone: string,
+    name: string,
+    email: string | undefined,
+): Promise<GuestSummary> {
+    return tx.guest.upsert({
+        where: { organizationId_phone: { organizationId, phone } },
+        create: { organizationId, phone, name, email: email ?? null },
+        update: { name, ...(email !== undefined ? { email } : {}) },
+        select: { id: true, name: true, phone: true, email: true },
+    });
+}
+
+export async function findGuestByPhone(
+    organizationId: string,
+    rawPhone: string,
+): Promise<GuestSummary | null> {
+    const phone = normalizeBangladeshPhone(rawPhone);
+    if (!phone) return null;
+    return prisma.guest.findUnique({
+        where: { organizationId_phone: { organizationId, phone } },
+        select: { id: true, name: true, phone: true, email: true },
+    });
+}
+
 export async function createReservation(
     organizationId: string,
     input: CreateReservationInput,
@@ -130,12 +167,21 @@ export async function createReservation(
 
         await assertRoomAvailable(tx, room.id, room.roomNumber, checkInDate, checkOutDate);
 
+        const guest = await upsertGuest(
+            tx,
+            organizationId,
+            input.guestPhone,
+            input.guestName,
+            input.guestEmail,
+        );
+
         const reservation = await tx.reservation.create({
             data: {
                 organizationId,
                 roomId: room.id,
+                guestId: guest.id,
                 guestName: input.guestName,
-                guestEmail: input.guestEmail,
+                guestEmail: input.guestEmail ?? null,
                 guestPhone: input.guestPhone,
                 checkInDate,
                 checkOutDate,
@@ -205,10 +251,33 @@ export async function updateReservation(
 
         const data: Prisma.ReservationUpdateInput = { checkInDate, checkOutDate };
         if (input.roomId !== undefined) data.room = { connect: { id: targetRoom.id } };
-        if (input.guestName !== undefined) data.guestName = input.guestName;
-        if (input.guestEmail !== undefined) data.guestEmail = input.guestEmail;
-        if (input.guestPhone !== undefined) data.guestPhone = input.guestPhone;
         if (input.notes !== undefined) data.notes = input.notes;
+
+        // Guest fields all resolve through the same find-or-create as
+        // creation, keyed on the (possibly unchanged) phone — this is what
+        // relinks the reservation to a different Guest when the phone
+        // changes, and what keeps name/email edits in sync with the Guest
+        // record otherwise. Never touches Guest at all when none of these
+        // three fields were part of the request.
+        const guestFieldsChanged =
+            input.guestName !== undefined ||
+            input.guestEmail !== undefined ||
+            input.guestPhone !== undefined;
+        if (guestFieldsChanged) {
+            const phone = input.guestPhone ?? existing.guestPhone;
+            const name = input.guestName ?? existing.guestName;
+            const email = input.guestEmail !== undefined ? input.guestEmail : undefined;
+
+            const guest = await upsertGuest(tx, organizationId, phone, name, email);
+
+            data.guest = { connect: { id: guest.id } };
+            data.guestName = name;
+            data.guestPhone = phone;
+            // Follow the resolved Guest's actual email when the request
+            // didn't specify one — matters when the phone changed and the
+            // snapshot must not keep carrying the *previous* guest's email.
+            data.guestEmail = input.guestEmail !== undefined ? input.guestEmail : guest.email;
+        }
 
         const updated = await tx.reservation.update({ where: { id }, data, include: WITH_ROOM });
         return toDetail(updated);

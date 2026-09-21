@@ -1,17 +1,19 @@
 "use client";
 
 import * as React from "react";
+import { addDays } from "date-fns";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { User, Mail, Phone, BedDouble } from "lucide-react";
+import { BadgeCheck, BedDouble, Mail, Phone, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Alert } from "@/components/ui/alert";
+import { DatePicker, parseDateValue, toDateValue } from "@/components/ui/date-picker";
 import {
   Dialog,
   DialogContent,
@@ -26,13 +28,14 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { formatBDT } from "@/lib/format-currency";
 import { RESERVATIONS_QUERY_KEY, ROOM_OPTIONS_QUERY_KEY } from "./reservations-query";
-import type { ReservationListItem, RoomOption } from "./types";
+import type { GuestSummary, ReservationListItem, RoomOption } from "./types";
 
 const schema = z
   .object({
     roomId: z.string().min(1, "Select a room"),
     guestName: z.string().trim().min(1, "Enter the guest's name").max(200),
-    guestEmail: z.string().trim().min(1, "Enter the guest's email").email("Enter a valid email"),
+    // Optional — server validates format when present, empty just means "no email".
+    guestEmail: z.string().trim().max(200).optional(),
     guestPhone: z.string().trim().min(1, "Enter the guest's phone number").max(30),
     checkInDate: z.string().min(1, "Select a check-in date"),
     checkOutDate: z.string().min(1, "Select a check-out date"),
@@ -55,6 +58,13 @@ const EMPTY_VALUES: FormValues = {
   notes: "",
 };
 
+// A phone needs to look roughly complete before it's worth a lookup —
+// avoids firing a request on every keystroke while still being generous
+// about exact formatting (spaces, dashes, +880 vs 0...).
+function looksLikeCompletePhone(value: string): boolean {
+  return value.replace(/\D/g, "").length >= 11;
+}
+
 export function ReservationFormDialog({
   open,
   onOpenChange,
@@ -71,9 +81,13 @@ export function ReservationFormDialog({
     control,
     handleSubmit,
     reset,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: EMPTY_VALUES });
   const roomId = useWatch({ control, name: "roomId" });
+  const checkInDate = useWatch({ control, name: "checkInDate" });
+  const guestPhone = useWatch({ control, name: "guestPhone" });
 
   const { data: roomsData, isLoading: roomsLoading } = useQuery({
     queryKey: ROOM_OPTIONS_QUERY_KEY,
@@ -83,6 +97,42 @@ export function ReservationFormDialog({
   const rooms = roomsData?.rooms ?? [];
   const selectedRoom = rooms.find((r) => r.id === roomId);
 
+  // Check-out must be strictly after check-in — the calendar simply can't
+  // select an invalid date, rather than letting the user submit one and
+  // bouncing off a server error.
+  const minCheckOutDate = React.useMemo(() => {
+    const parsed = parseDateValue(checkInDate || undefined);
+    return parsed ? toDateValue(addDays(parsed, 1)) : undefined;
+  }, [checkInDate]);
+
+  // Debounce the phone before looking it up — the guest either already
+  // exists in this organization or doesn't, so one lightweight lookup per
+  // pause in typing is enough; no need for a full autocomplete.
+  const [debouncedPhone, setDebouncedPhone] = React.useState("");
+  React.useEffect(() => {
+    const next = looksLikeCompletePhone(guestPhone) ? guestPhone : "";
+    const delay = next ? 400 : 0;
+    const timer = setTimeout(() => setDebouncedPhone(next), delay);
+    return () => clearTimeout(timer);
+  }, [guestPhone]);
+
+  const { data: guestLookupData } = useQuery({
+    queryKey: ["reservations", "guests", "lookup", debouncedPhone],
+    queryFn: () =>
+      api.get<{ guest: GuestSummary | null }>(
+        `/api/reservations/guests/lookup?phone=${encodeURIComponent(debouncedPhone)}`,
+      ),
+    enabled: open && debouncedPhone.length > 0,
+  });
+  const existingGuest = guestLookupData?.guest ?? null;
+
+  // Only fills in blanks — never overwrites what the user already typed.
+  React.useEffect(() => {
+    if (!existingGuest) return;
+    if (!getValues("guestName")) setValue("guestName", existingGuest.name);
+    if (!getValues("guestEmail")) setValue("guestEmail", existingGuest.email ?? "");
+  }, [existingGuest, getValues, setValue]);
+
   React.useEffect(() => {
     if (!open) return;
     reset(
@@ -90,7 +140,7 @@ export function ReservationFormDialog({
         ? {
             roomId: reservation.roomId,
             guestName: reservation.guestName,
-            guestEmail: reservation.guestEmail,
+            guestEmail: reservation.guestEmail ?? "",
             guestPhone: reservation.guestPhone,
             checkInDate: reservation.checkInDate,
             checkOutDate: reservation.checkOutDate,
@@ -147,7 +197,14 @@ export function ReservationFormDialog({
                 <Input placeholder="John Doe" prefix={<User />} {...register("guestName")} />
               </FormField>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <FormField label="Guest Email" error={errors.guestEmail?.message} required>
+                <FormField label="Guest Phone" error={errors.guestPhone?.message} required>
+                  <Input
+                    placeholder="01XXXXXXXXX"
+                    prefix={<Phone />}
+                    {...register("guestPhone")}
+                  />
+                </FormField>
+                <FormField label="Guest Email" error={errors.guestEmail?.message} optional>
                   <Input
                     type="email"
                     placeholder="john@example.com"
@@ -155,14 +212,13 @@ export function ReservationFormDialog({
                     {...register("guestEmail")}
                   />
                 </FormField>
-                <FormField label="Guest Phone" error={errors.guestPhone?.message} required>
-                  <Input
-                    placeholder="+8801XXXXXXXXX"
-                    prefix={<Phone />}
-                    {...register("guestPhone")}
-                  />
-                </FormField>
               </div>
+              {existingGuest && (
+                <p className="flex items-center gap-1.5 text-xs text-success">
+                  <BadgeCheck className="size-3.5" />
+                  Existing guest — name and email filled in from their last visit.
+                </p>
+              )}
 
               <FormField label="Room" error={errors.roomId?.message} required>
                 <Controller
@@ -196,10 +252,31 @@ export function ReservationFormDialog({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField label="Check-in" error={errors.checkInDate?.message} required>
-                  <Input type="date" {...register("checkInDate")} />
+                  <Controller
+                    control={control}
+                    name="checkInDate"
+                    render={({ field }) => (
+                      <DatePicker
+                        value={field.value}
+                        onChange={field.onChange}
+                        placeholder="Select date"
+                      />
+                    )}
+                  />
                 </FormField>
                 <FormField label="Check-out" error={errors.checkOutDate?.message} required>
-                  <Input type="date" {...register("checkOutDate")} />
+                  <Controller
+                    control={control}
+                    name="checkOutDate"
+                    render={({ field }) => (
+                      <DatePicker
+                        value={field.value}
+                        onChange={field.onChange}
+                        minDate={minCheckOutDate}
+                        placeholder="Select date"
+                      />
+                    )}
+                  />
                 </FormField>
               </div>
 

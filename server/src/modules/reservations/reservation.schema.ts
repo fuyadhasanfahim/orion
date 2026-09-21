@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeBangladeshPhone } from "../../lib/phone.js";
 
 const CALENDAR_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -15,11 +16,36 @@ const calendarDateSchema = z
     .regex(CALENDAR_DATE_REGEX, "Use YYYY-MM-DD")
     .refine(isValidCalendarDate, "Enter a valid date");
 
+// The guest's phone is the primary identifier (see lib/phone.ts) — this
+// normalizes it once at the API boundary so every downstream consumer
+// (service, Guest lookup) always works with the same canonical form.
+const guestPhoneSchema = z
+    .string()
+    .trim()
+    .min(1, "Enter the guest's phone number")
+    .transform((value, ctx) => {
+        const normalized = normalizeBangladeshPhone(value);
+        if (!normalized) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Enter a valid Bangladesh phone number",
+            });
+            return z.NEVER;
+        }
+        return normalized;
+    });
+
+// Optional: blank input means "no email", not a validation error.
+const guestEmailSchema = z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().trim().email("Enter a valid email").optional(),
+);
+
 const baseReservationFields = z.object({
     roomId: z.string().trim().min(1, "Select a room"),
     guestName: z.string().trim().min(1, "Enter the guest's name").max(200),
-    guestEmail: z.string().trim().min(1, "Enter the guest's email").email("Enter a valid email"),
-    guestPhone: z.string().trim().min(1, "Enter the guest's phone number").max(30),
+    guestEmail: guestEmailSchema,
+    guestPhone: guestPhoneSchema,
     checkInDate: calendarDateSchema,
     checkOutDate: calendarDateSchema,
     notes: z.string().trim().max(2000).optional(),
@@ -34,6 +60,13 @@ export const updateReservationSchema = baseReservationFields.partial();
 
 export const reservationIdParamSchema = z.object({
     id: z.string().min(1, "Missing reservation id"),
+});
+
+// Deliberately not the strict guestPhoneSchema: this backs a live "does this
+// guest already exist" lookup while the user is still typing, so an
+// unrecognizable phone should resolve to "no match" rather than a 422.
+export const guestLookupQuerySchema = z.object({
+    phone: z.string().trim().min(1, "Missing phone"),
 });
 
 export type CreateReservationInput = z.infer<typeof createReservationSchema>;

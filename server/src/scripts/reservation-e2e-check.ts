@@ -1,8 +1,9 @@
 // Runnable self-check for the reservation foundation: availability overlap
 // rules, double-booking concurrency safety, rate snapshotting, status
-// transitions, and tenant isolation. Creates its own temporary
-// organization/room/reservation rows and deletes them all on exit — never
-// leaves fixtures behind. Run with:
+// transitions, tenant isolation, and the Guest domain (find-or-create by
+// phone, normalization, relinking on phone change). Creates its own
+// temporary organization/room/guest/reservation rows and deletes them all
+// on exit — never leaves fixtures behind. Run with:
 //   npm run check:reservations
 import assert from "node:assert/strict";
 import { prisma } from "../lib/prisma.js";
@@ -11,7 +12,13 @@ import {
     getReservation,
     updateReservation,
     cancelReservation,
+    findGuestByPhone,
 } from "../modules/reservations/reservation.service.js";
+import {
+    createReservationSchema,
+    updateReservationSchema,
+} from "../modules/reservations/reservation.schema.js";
+import { normalizeBangladeshPhone } from "../lib/phone.js";
 import { AppError } from "../core/errors.js";
 
 async function main() {
@@ -251,11 +258,272 @@ async function main() {
         assert.ok(orgBReservation.id);
         console.log("✓ tenant isolation");
 
+        // --- Phone normalization (direct) ---
+        assert.equal(normalizeBangladeshPhone("01712345678"), "+8801712345678");
+        assert.equal(normalizeBangladeshPhone("+8801712345678"), "+8801712345678");
+        assert.equal(normalizeBangladeshPhone("8801712345678"), "+8801712345678");
+        assert.equal(normalizeBangladeshPhone("017-1234-5678"), "+8801712345678");
+        assert.equal(normalizeBangladeshPhone("012345"), null, "too short must be rejected");
+        assert.equal(
+            normalizeBangladeshPhone("02712345678"),
+            null,
+            "non-mobile prefix must be rejected",
+        );
+        console.log("✓ phone normalization");
+
+        // --- Schema-level validation (missing phone / bad date / checkout <= checkin) ---
+        const guestRoom = await prisma.room.create({
+            data: {
+                organizationId: orgA.id,
+                roomTypeId: roomType.id,
+                roomNumber: "GUEST",
+                floor: 5,
+            },
+        });
+        const withoutPhone = createReservationSchema.safeParse({
+            roomId: guestRoom.id,
+            guestName: "No Phone Guest",
+            checkInDate: "2026-10-05",
+            checkOutDate: "2026-10-08",
+        });
+        assert.equal(withoutPhone.success, false, "reservation without phone must be rejected");
+
+        const withoutEmail = createReservationSchema.safeParse({
+            roomId: guestRoom.id,
+            guestName: "No Email Guest",
+            guestPhone: "01711111111",
+            checkInDate: "2026-10-05",
+            checkOutDate: "2026-10-08",
+        });
+        assert.equal(withoutEmail.success, true, "reservation without email must be accepted");
+
+        const badDate = createReservationSchema.safeParse({
+            roomId: guestRoom.id,
+            guestName: "Bad Date Guest",
+            guestPhone: "01711111111",
+            checkInDate: "2026-13-40",
+            checkOutDate: "2026-10-08",
+        });
+        assert.equal(badDate.success, false, "invalid date must be rejected");
+
+        const equalDates = createReservationSchema.safeParse({
+            roomId: guestRoom.id,
+            guestName: "Equal Dates Guest",
+            guestPhone: "01711111111",
+            checkInDate: "2026-10-05",
+            checkOutDate: "2026-10-05",
+        });
+        assert.equal(equalDates.success, false, "checkout equal to checkin must be rejected");
+        console.log("✓ schema validation (phone required, email optional, dates)");
+
+        // Both helpers route through the zod schema the same way the real
+        // controller does — the service itself trusts its input is already
+        // normalized, so calling it directly (as most of this script does
+        // for brevity) would silently skip phone normalization.
+        function book(organizationId: string, input: unknown) {
+            return createReservation(organizationId, createReservationSchema.parse(input));
+        }
+        function rebook(organizationId: string, id: string, input: unknown) {
+            return updateReservation(organizationId, id, updateReservationSchema.parse(input));
+        }
+
+        // --- Guest find-or-create ---
+        assert.equal(withoutEmail.success, true);
+        if (withoutEmail.success) {
+            const noEmailReservation = await createReservation(orgA.id, withoutEmail.data);
+            assert.equal(noEmailReservation.guest.email, null);
+        }
+
+        const newPhoneReservation = await book(orgA.id, {
+            roomId: guestRoom.id,
+            guestName: "Returning Guest",
+            guestEmail: "returning@example.com",
+            guestPhone: "01722222222",
+            checkInDate: "2026-11-05",
+            checkOutDate: "2026-11-06",
+        });
+        assert.equal(
+            newPhoneReservation.guest.phone,
+            "+8801722222222",
+            "guest phone must be normalized",
+        );
+        const guestCountAfterFirst = await prisma.guest.count({
+            where: { organizationId: orgA.id, phone: "+8801722222222" },
+        });
+        assert.equal(
+            guestCountAfterFirst,
+            1,
+            "first booking with a new phone must create exactly one Guest",
+        );
+
+        // Same phone, different formatting, different stay — must reuse the same Guest.
+        const secondRoom = await prisma.room.create({
+            data: {
+                organizationId: orgA.id,
+                roomTypeId: roomType.id,
+                roomNumber: "GUEST2",
+                floor: 5,
+            },
+        });
+        const secondStayReservation = await book(orgA.id, {
+            roomId: secondRoom.id,
+            guestName: "Returning Guest",
+            guestEmail: "returning@example.com",
+            guestPhone: "+880 1722-222222", // same number as above, differently formatted
+            checkInDate: "2026-11-10",
+            checkOutDate: "2026-11-12",
+        });
+        assert.equal(
+            secondStayReservation.guest.id,
+            newPhoneReservation.guest.id,
+            "same phone in the same org must reuse the same Guest",
+        );
+        const guestCountAfterSecond = await prisma.guest.count({
+            where: { organizationId: orgA.id, phone: "+8801722222222" },
+        });
+        assert.equal(
+            guestCountAfterSecond,
+            1,
+            "reusing an existing phone must not create a second Guest",
+        );
+
+        // Same phone, different organization — must be a different Guest (no cross-tenant identity).
+        const orgBSamePhoneReservation = await book(orgB.id, {
+            roomId: roomB.id,
+            guestName: "Returning Guest",
+            guestEmail: "returning@example.com",
+            guestPhone: "01722222222",
+            checkInDate: "2026-11-05",
+            checkOutDate: "2026-11-06",
+        });
+        assert.notEqual(
+            orgBSamePhoneReservation.guest.id,
+            newPhoneReservation.guest.id,
+            "the same phone in a different organization must be a different Guest",
+        );
+        console.log("✓ guest find-or-create + phone-format dedup + org isolation");
+
+        // --- Existing guest name/email update rule ---
+        const renamedReservation = await book(orgA.id, {
+            roomId: secondRoom.id,
+            guestName: "Returning Guest (Renamed)",
+            guestPhone: "01722222222",
+            checkInDate: "2026-11-20",
+            checkOutDate: "2026-11-21",
+        });
+        assert.equal(
+            renamedReservation.guest.name,
+            "Returning Guest (Renamed)",
+            "latest name must win",
+        );
+        assert.equal(
+            renamedReservation.guest.email,
+            "returning@example.com",
+            "omitting email on a later booking must not clear the existing Guest email",
+        );
+        const updatedEmailReservation = await book(orgA.id, {
+            roomId: secondRoom.id,
+            guestName: "Returning Guest (Renamed)",
+            guestEmail: "new-email@example.com",
+            guestPhone: "01722222222",
+            checkInDate: "2026-11-25",
+            checkOutDate: "2026-11-26",
+        });
+        assert.equal(
+            updatedEmailReservation.guest.email,
+            "new-email@example.com",
+            "a supplied non-empty email must update the Guest",
+        );
+        console.log("✓ existing guest name/email update rules");
+
+        // --- Changing a reservation's phone relinks it to the correct Guest ---
+        const relinkTarget = await book(orgA.id, {
+            roomId: secondRoom.id,
+            guestName: "Relink Guest",
+            guestPhone: "01733333333",
+            checkInDate: "2026-12-05",
+            checkOutDate: "2026-12-06",
+        });
+        const relinked = await rebook(orgA.id, relinkTarget.id, { guestPhone: "01744444444" });
+        assert.notEqual(
+            relinked.guest.id,
+            relinkTarget.guest.id,
+            "changing the phone must relink the Guest",
+        );
+        assert.equal(relinked.guest.phone, "+8801744444444");
+        const oldGuestStillExists = await findGuestByPhone(orgA.id, "01733333333");
+        assert.ok(oldGuestStillExists, "the original Guest must still exist, untouched");
+        console.log("✓ reservation phone change relinks to the correct Guest");
+
+        // --- Guest lookup helper (backs the frontend "existing guest" indicator) ---
+        const lookupHit = await findGuestByPhone(orgA.id, "01722222222");
+        assert.ok(lookupHit);
+        assert.equal(lookupHit?.phone, "+8801722222222");
+        const lookupMiss = await findGuestByPhone(orgA.id, "01799999999");
+        assert.equal(lookupMiss, null);
+        console.log("✓ guest lookup by phone");
+
+        // --- Concurrency: two reservations for the same brand-new phone must not duplicate the Guest ---
+        const raceRoomA = await prisma.room.create({
+            data: {
+                organizationId: orgA.id,
+                roomTypeId: roomType.id,
+                roomNumber: "RACE-A",
+                floor: 6,
+            },
+        });
+        const raceRoomB = await prisma.room.create({
+            data: {
+                organizationId: orgA.id,
+                roomTypeId: roomType.id,
+                roomNumber: "RACE-B",
+                floor: 6,
+            },
+        });
+        const guestRaceResults = await Promise.allSettled([
+            book(orgA.id, {
+                roomId: raceRoomA.id,
+                guestName: "Race Guest A",
+                guestPhone: "01755555555",
+                checkInDate: "2026-12-10",
+                checkOutDate: "2026-12-11",
+            }),
+            book(orgA.id, {
+                roomId: raceRoomB.id,
+                guestName: "Race Guest B",
+                guestPhone: "01755555555",
+                checkInDate: "2026-12-10",
+                checkOutDate: "2026-12-11",
+            }),
+        ]);
+        const raceFulfilled = guestRaceResults.filter(
+            (r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof createReservation>>> =>
+                r.status === "fulfilled",
+        );
+        assert.equal(
+            raceFulfilled.length,
+            2,
+            "both bookings succeed — different rooms, no availability conflict",
+        );
+        const [raceA, raceB] = raceFulfilled;
+        assert.ok(raceA && raceB);
+        assert.equal(
+            raceA.value.guest.id,
+            raceB.value.guest.id,
+            "concurrent bookings for the same new phone must resolve to one Guest",
+        );
+        const raceGuestCount = await prisma.guest.count({
+            where: { organizationId: orgA.id, phone: "+8801755555555" },
+        });
+        assert.equal(raceGuestCount, 1, "no duplicate Guest from the concurrent requests");
+        console.log("✓ concurrent bookings for a new phone do not duplicate the Guest");
+
         console.log("\nAll reservation checks passed.");
     } finally {
         await prisma.reservation.deleteMany({
             where: { organizationId: { in: [orgA.id, orgB.id] } },
         });
+        await prisma.guest.deleteMany({ where: { organizationId: { in: [orgA.id, orgB.id] } } });
         await prisma.room.deleteMany({ where: { organizationId: { in: [orgA.id, orgB.id] } } });
         await prisma.roomType.deleteMany({ where: { organizationId: { in: [orgA.id, orgB.id] } } });
         await prisma.organization.deleteMany({ where: { id: { in: [orgA.id, orgB.id] } } });

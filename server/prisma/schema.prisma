@@ -107,6 +107,7 @@ model Organization {
     memberships  OrganizationMembership[]
     roomTypes    RoomType[]
     rooms        Room[]
+    guests       Guest[]
     reservations Reservation[]
 
     @@map("organization")
@@ -192,18 +193,44 @@ enum ReservationStatus {
     NO_SHOW
 }
 
+// A returning guest is recognized by phone number within an organization —
+// see lib/phone.ts for the normalization all lookups/creates share. Not a
+// full customer-management domain yet (no CRUD/search UI): this exists so
+// Reservation.guestId can identify the same person across bookings.
+model Guest {
+    id             String   @id @default(cuid())
+    organizationId String
+    name           String
+    // Canonical normalized form (+8801XXXXXXXXX) — never a raw/unnormalized
+    // variant. See normalizeBangladeshPhone.
+    phone          String
+    email          String?
+    createdAt      DateTime @default(now())
+    updatedAt      DateTime @updatedAt
+
+    organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    reservations Reservation[]
+
+    // Not globally unique — the same phone number can belong to different
+    // guests at different (unrelated) hotel organizations.
+    @@unique([organizationId, phone])
+    @@index([organizationId])
+    @@map("guest")
+}
+
 // Reservation foundation: a guest booking a specific physical Room for a
-// date range. Guest is not its own domain yet, so contact info lives here
-// directly — see guestName/guestEmail/guestPhone below — and will be
-// migrated onto a future Guest model without touching the reservation
-// lifecycle.
+// date range. Guest is now a proper domain (see Guest above) — guestId is
+// the canonical link. guestName/guestEmail/guestPhone stay as a snapshot of
+// the guest's details at booking time (same rationale as nightlyRate below),
+// kept for backward compatibility with the original implementation.
 model Reservation {
-    id             String @id @default(cuid())
+    id             String  @id @default(cuid())
     organizationId String
     roomId         String
+    guestId        String
 
     guestName  String
-    guestEmail String
+    guestEmail String?
     guestPhone String
 
     // Plain calendar dates (Asia/Dhaka business date), not timestamps — see
@@ -227,9 +254,14 @@ model Reservation {
     // Restrict: a Room with reservation history can't be deleted out from
     // under them; the DB-level backstop for the same rule used elsewhere.
     room         Room         @relation(fields: [roomId], references: [id], onDelete: Restrict)
+    // Restrict: same rationale — a Guest with reservation history can't be
+    // deleted out from under them (moot today with no Guest CRUD, but the
+    // FK is the DB-level backstop for whenever that exists).
+    guest        Guest        @relation(fields: [guestId], references: [id], onDelete: Restrict)
 
     @@index([organizationId])
     @@index([roomId])
+    @@index([guestId])
     @@index([status])
     @@index([checkInDate])
     @@index([checkOutDate])

@@ -14,6 +14,7 @@ import { ConfirmModal } from "@/components/ui/modal";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { formatBDT } from "@/lib/format-currency";
+import { formatCalendarDate } from "@/lib/format-date";
 import { RESERVATIONS_QUERY_KEY } from "./reservations-query";
 import { ReservationFormDialog } from "./reservation-form-dialog";
 import { ReservationDetailDialog } from "./reservation-detail-dialog";
@@ -117,8 +118,8 @@ export function ReservationsTable() {
                 <TableCell>{reservation.guestName}</TableCell>
                 <TableCell>{reservation.roomNumber}</TableCell>
                 <TableCell>{reservation.roomType.name}</TableCell>
-                <TableCell>{reservation.checkInDate}</TableCell>
-                <TableCell>{reservation.checkOutDate}</TableCell>
+                <TableCell>{formatCalendarDate(reservation.checkInDate)}</TableCell>
+                <TableCell>{formatCalendarDate(reservation.checkOutDate)}</TableCell>
                 <TableCell>{reservation.totalNights}</TableCell>
                 <TableCell>
                   <Badge variant={RESERVATION_STATUS_VARIANT[reservation.status]} dot>

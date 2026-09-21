@@ -9,3 +9,29 @@ import { MARKET_TIMEZONE } from "@/lib/onboarding-data/data";
 export function formatDateTime(iso: string): string {
   return formatInTimeZone(new Date(iso), MARKET_TIMEZONE, "PPP p");
 }
+
+const CALENDAR_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/**
+ * Renders a plain calendar date (YYYY-MM-DD, e.g. a reservation stay date)
+ * as "21 Sep 2026" — pure string math, no `Date`/timezone conversion, so a
+ * viewer's browser timezone can never shift it to the wrong day.
+ */
+export function formatCalendarDate(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return value;
+  return `${day} ${CALENDAR_MONTHS[month - 1]} ${year}`;
+}

@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { formatBDT } from "@/lib/format-currency";
-import { formatDateTime } from "@/lib/format-date";
+import { formatCalendarDate, formatDateTime } from "@/lib/format-date";
 import { RESERVATION_STATUS_LABEL, RESERVATION_STATUS_VARIANT } from "./reservation-status";
 import type { ReservationDetail } from "./types";
 
@@ -70,12 +70,12 @@ export function ReservationDetailDialog({
                   </Badge>
                 }
               />
-              <Field label="Email" value={data.guestEmail} />
+              <Field label="Email" value={data.guestEmail ?? "—"} />
               <Field label="Phone" value={data.guestPhone} />
               <Field label="Room" value={`${data.roomNumber} · ${data.roomType.name}`} />
               <Field label="Nights" value={data.totalNights} />
-              <Field label="Check-in" value={data.checkInDate} />
-              <Field label="Check-out" value={data.checkOutDate} />
+              <Field label="Check-in" value={formatCalendarDate(data.checkInDate)} />
+              <Field label="Check-out" value={formatCalendarDate(data.checkOutDate)} />
               <Field label="Nightly Rate" value={formatBDT(data.nightlyRate)} />
               <Field label="Total" value={formatBDT(data.totalAmount)} />
               <Field label="Created" value={formatDateTime(data.createdAt)} />

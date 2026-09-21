@@ -3,6 +3,7 @@ import {
     createReservationSchema,
     updateReservationSchema,
     reservationIdParamSchema,
+    guestLookupQuerySchema,
 } from "./reservation.schema.js";
 import {
     listReservations,
@@ -10,6 +11,7 @@ import {
     createReservation,
     updateReservation,
     cancelReservation,
+    findGuestByPhone,
 } from "./reservation.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 
@@ -68,6 +70,21 @@ export async function updateReservationHandler(
         const input = updateReservationSchema.parse(req.body);
         const reservation = await updateReservation(organizationId, id, input);
         res.status(200).json(reservation);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function lookupGuestByPhoneHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { phone } = guestLookupQuerySchema.parse(req.query);
+        const guest = await findGuestByPhone(organizationId, phone);
+        res.status(200).json({ guest });
     } catch (err) {
         next(err);
     }
