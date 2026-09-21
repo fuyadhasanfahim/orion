@@ -104,9 +104,10 @@ model Organization {
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
-    memberships OrganizationMembership[]
-    roomTypes   RoomType[]
-    rooms       Room[]
+    memberships  OrganizationMembership[]
+    roomTypes    RoomType[]
+    rooms        Room[]
+    reservations Reservation[]
 
     @@map("organization")
 }
@@ -169,14 +170,68 @@ model Room {
     createdAt      DateTime @default(now())
     updatedAt      DateTime @updatedAt
 
-    organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
     // Restrict, not Cascade: deleting a RoomType must never silently delete
     // its Rooms — the service layer enforces this explicitly (rejects the
     // delete while Rooms exist) and this FK is the DB-level backstop.
-    roomType     RoomType     @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+    roomType     RoomType      @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+    reservations Reservation[]
 
     @@unique([organizationId, roomNumber])
     @@index([organizationId])
     @@index([roomTypeId])
     @@map("room")
+}
+
+enum ReservationStatus {
+    PENDING
+    CONFIRMED
+    CHECKED_IN
+    CHECKED_OUT
+    CANCELLED
+    NO_SHOW
+}
+
+// Reservation foundation: a guest booking a specific physical Room for a
+// date range. Guest is not its own domain yet, so contact info lives here
+// directly — see guestName/guestEmail/guestPhone below — and will be
+// migrated onto a future Guest model without touching the reservation
+// lifecycle.
+model Reservation {
+    id             String @id @default(cuid())
+    organizationId String
+    roomId         String
+
+    guestName  String
+    guestEmail String
+    guestPhone String
+
+    // Plain calendar dates (Asia/Dhaka business date), not timestamps — see
+    // reservation.schema.ts for the YYYY-MM-DD contract at the API boundary.
+    checkInDate  DateTime @db.Date
+    checkOutDate DateTime @db.Date
+
+    status ReservationStatus @default(PENDING)
+
+    // Snapshot of RoomType.basePrice at booking time — never re-derived from
+    // the live RoomType, so historical reservations keep their original
+    // price even after the room type's price changes later.
+    nightlyRate Decimal @db.Decimal(10, 2)
+
+    notes String?
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    // Restrict: a Room with reservation history can't be deleted out from
+    // under them; the DB-level backstop for the same rule used elsewhere.
+    room         Room         @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+    @@index([organizationId])
+    @@index([roomId])
+    @@index([status])
+    @@index([checkInDate])
+    @@index([checkOutDate])
+    @@map("reservation")
 }

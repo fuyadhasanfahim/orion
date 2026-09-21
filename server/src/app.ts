@@ -13,6 +13,7 @@ import { tenantRoutes } from "./modules/tenant/tenant.routes.js";
 import { passwordResetOtpRoutes } from "./modules/password-reset-otp/password-reset-otp.routes.js";
 import { roomTypeRoutes } from "./modules/room-types/room-type.routes.js";
 import { roomRoutes } from "./modules/rooms/room.routes.js";
+import { reservationRoutes } from "./modules/reservations/reservation.routes.js";
 
 export function createApp(): Application {
     const app: Application = express();
@@ -37,6 +38,7 @@ export function createApp(): Application {
     app.use("/api/password-reset-otp", passwordResetOtpRoutes);
     app.use("/api/room-types", roomTypeRoutes);
     app.use("/api/rooms", roomRoutes);
+    app.use("/api/reservations", reservationRoutes);
 
     app.use(notFoundHandler);
     app.use(errorHandler);

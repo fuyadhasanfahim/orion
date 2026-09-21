@@ -1,0 +1,37 @@
+export type ReservationStatus =
+  | "PENDING"
+  | "CONFIRMED"
+  | "CHECKED_IN"
+  | "CHECKED_OUT"
+  | "CANCELLED"
+  | "NO_SHOW";
+
+export interface ReservationListItem {
+  id: string;
+  roomId: string;
+  roomNumber: string;
+  roomType: { id: string; name: string };
+  guestName: string;
+  guestEmail: string;
+  guestPhone: string;
+  checkInDate: string;
+  checkOutDate: string;
+  totalNights: number;
+  nightlyRate: string;
+  totalAmount: string;
+  status: ReservationStatus;
+  createdAt: string;
+}
+
+export interface ReservationDetail extends ReservationListItem {
+  notes: string | null;
+  updatedAt: string;
+}
+
+export interface RoomOption {
+  id: string;
+  roomNumber: string;
+  floor: number;
+  roomTypeId: string;
+  roomType: { id: string; name: string; capacity: number; basePrice: string };
+}

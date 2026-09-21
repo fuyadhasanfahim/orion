@@ -64,3 +64,26 @@ export function requireTenantMutationAccess(
     }
     next();
 }
+
+// Reservations are hotel front-desk operations: OWNER/ADMIN/MANAGER plus
+// RECEPTIONIST (who doesn't get inventory writes) may create/update/cancel
+// them. HOUSEKEEPER/ACCOUNTANT/MAINTENANCE stay read-only until they get
+// specific reservation permissions. Must run after requireTenantContext.
+const RESERVATION_MUTATION_ROLES = new Set(["OWNER", "ADMIN", "MANAGER", "RECEPTIONIST"]);
+
+export function requireReservationMutationAccess(
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+): void {
+    const { access } = (req as TenantScopedRequest).tenant;
+    if (access.mode === "PLATFORM_VIEW") {
+        next(new AppError(403, "Platform view is read-only"));
+        return;
+    }
+    if (!RESERVATION_MUTATION_ROLES.has(access.role)) {
+        next(new AppError(403, "Your role does not allow managing reservations"));
+        return;
+    }
+    next();
+}
