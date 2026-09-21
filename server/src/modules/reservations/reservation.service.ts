@@ -1,5 +1,5 @@
 import { Prisma } from "../../generated/prisma/client.js";
-import type { ReservationStatus } from "../../generated/prisma/enums.js";
+import type { ReservationStatus, RoomStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
 import { normalizeBangladeshPhone } from "../../lib/phone.js";
@@ -132,6 +132,17 @@ async function assertRoomAvailable(
     }
 }
 
+// Housekeeping status is a separate concern from availability (see
+// schema.prisma's RoomStatus doc comment) — this is the one exception:
+// OUT_OF_SERVICE must never be assignable to a new/updated reservation.
+// Every other status (CLEAN/DIRTY/CLEANING/INSPECTED) leaves the existing
+// overlap-based availability behavior untouched.
+function assertRoomOperational(roomStatus: RoomStatus, roomNumber: string): void {
+    if (roomStatus === "OUT_OF_SERVICE") {
+        throw new AppError(409, `Room ${roomNumber} is out of service and cannot be assigned.`);
+    }
+}
+
 // Finds or creates the Guest for this (organization, normalized phone),
 // always refreshing the name and — only when a non-empty email was
 // actually supplied — the email. Postgres's native ON CONFLICT (what
@@ -181,6 +192,7 @@ export async function createReservation(
             include: { roomType: { select: { basePrice: true } } },
         });
         if (!room) throw new AppError(404, "Room not found");
+        assertRoomOperational(room.status, room.roomNumber);
 
         await assertRoomAvailable(tx, room.id, room.roomNumber, checkInDate, checkOutDate);
 
@@ -234,10 +246,16 @@ export async function updateReservation(
                 select: {
                     id: true,
                     roomNumber: true,
+                    status: true,
                     roomType: { select: { id: true, name: true } },
                 },
             });
             if (!room) throw new AppError(404, "Room not found");
+            // Only gated when actually *changing* to a different room — an
+            // existing reservation keeping its current (possibly since-marked
+            // OUT_OF_SERVICE) room must stay editable, per the room-status
+            // foundation's UX rule.
+            assertRoomOperational(room.status, room.roomNumber);
             targetRoom = room;
         }
 

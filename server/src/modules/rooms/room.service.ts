@@ -1,8 +1,21 @@
 import { Prisma } from "../../generated/prisma/client.js";
+import type { RoomStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
 import type { CreateRoomInput, UpdateRoomInput } from "./room.schema.js";
 import type { RoomListItem } from "./room.types.js";
+
+// Housekeeping status transitions this foundation allows — see schema.prisma
+// for why OCCUPIED is deliberately not a Room status. Kept small and
+// explicit rather than derived, so a future Housekeeping module can extend
+// it deliberately instead of inheriting implicit behavior.
+const ROOM_STATUS_TRANSITIONS: Record<RoomStatus, ReadonlySet<RoomStatus>> = {
+    CLEAN: new Set(["DIRTY", "OUT_OF_SERVICE", "INSPECTED"]),
+    DIRTY: new Set(["CLEANING", "OUT_OF_SERVICE"]),
+    CLEANING: new Set(["CLEAN", "DIRTY", "OUT_OF_SERVICE", "INSPECTED"]),
+    INSPECTED: new Set(["CLEAN", "DIRTY", "OUT_OF_SERVICE"]),
+    OUT_OF_SERVICE: new Set(["CLEAN", "DIRTY"]),
+};
 
 const WITH_ROOM_TYPE = {
     roomType: { select: { id: true, name: true, capacity: true, basePrice: true } },
@@ -16,6 +29,7 @@ function toListItem(room: RoomWithType): RoomListItem {
         roomNumber: room.roomNumber,
         floor: room.floor,
         roomTypeId: room.roomTypeId,
+        status: room.status,
         roomType: {
             id: room.roomType.id,
             name: room.roomType.name,
@@ -115,6 +129,28 @@ export async function updateRoom(
     } catch (err) {
         throw toFriendlyError(err, input.roomNumber ?? existing.roomNumber);
     }
+}
+
+export async function updateRoomStatus(
+    organizationId: string,
+    id: string,
+    status: RoomStatus,
+): Promise<RoomListItem> {
+    const existing = await findOwnedRoom(organizationId, id);
+
+    if (!ROOM_STATUS_TRANSITIONS[existing.status].has(status)) {
+        throw new AppError(
+            409,
+            `Room status cannot transition from ${existing.status} to ${status}.`,
+        );
+    }
+
+    const room = await prisma.room.update({
+        where: { id },
+        data: { status },
+        include: WITH_ROOM_TYPE,
+    });
+    return toListItem(room);
 }
 
 export async function deleteRoom(organizationId: string, id: string): Promise<void> {

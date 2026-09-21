@@ -9,6 +9,7 @@ import {
     getRoomHandler,
     createRoomHandler,
     updateRoomHandler,
+    updateRoomStatusHandler,
     deleteRoomHandler,
 } from "./room.controller.js";
 
@@ -20,4 +21,8 @@ roomRoutes.get("/", listRoomsHandler);
 roomRoutes.get("/:id", getRoomHandler);
 roomRoutes.post("/", requireTenantMutationAccess, createRoomHandler);
 roomRoutes.patch("/:id", requireTenantMutationAccess, updateRoomHandler);
+// Dedicated endpoint rather than allowing status through the generic PATCH
+// above — keeps the transition matrix (room.service.ts) as the only path
+// that can ever change status.
+roomRoutes.patch("/:id/status", requireTenantMutationAccess, updateRoomStatusHandler);
 roomRoutes.delete("/:id", requireTenantMutationAccess, deleteRoomHandler);

@@ -1,6 +1,18 @@
 import type { NextFunction, Request, Response } from "express";
-import { createRoomSchema, updateRoomSchema, roomIdParamSchema } from "./room.schema.js";
-import { listRooms, getRoom, createRoom, updateRoom, deleteRoom } from "./room.service.js";
+import {
+    createRoomSchema,
+    updateRoomSchema,
+    updateRoomStatusSchema,
+    roomIdParamSchema,
+} from "./room.schema.js";
+import {
+    listRooms,
+    getRoom,
+    createRoom,
+    updateRoom,
+    updateRoomStatus,
+    deleteRoom,
+} from "./room.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 
 export async function listRoomsHandler(
@@ -57,6 +69,22 @@ export async function updateRoomHandler(
         const { id } = roomIdParamSchema.parse(req.params);
         const input = updateRoomSchema.parse(req.body);
         const room = await updateRoom(organizationId, id, input);
+        res.status(200).json(room);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function updateRoomStatusHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { id } = roomIdParamSchema.parse(req.params);
+        const { status } = updateRoomStatusSchema.parse(req.body);
+        const room = await updateRoomStatus(organizationId, id, status);
         res.status(200).json(room);
     } catch (err) {
         next(err);

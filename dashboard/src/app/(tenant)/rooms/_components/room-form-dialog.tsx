@@ -25,7 +25,8 @@ import {
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { ROOMS_QUERY_KEY, ROOM_TYPE_OPTIONS_QUERY_KEY } from "./rooms-query";
-import type { RoomListItem } from "./types";
+import { ROOM_STATUS_LABEL, ROOM_STATUS_TRANSITIONS } from "./room-status";
+import type { RoomListItem, RoomStatus } from "./types";
 
 interface RoomTypeOption {
   id: string;
@@ -60,6 +61,40 @@ export function RoomFormDialog({
     reset,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: EMPTY_VALUES });
+
+  // Tracked separately from the room prop (a snapshot the parent captured
+  // when the dialog opened) so a status change takes effect immediately in
+  // this dialog's own select — offering the *new* status's valid next
+  // transitions — without waiting on the parent to re-render with fresh data.
+  const [currentStatus, setCurrentStatus] = React.useState<RoomStatus | null>(null);
+  const [statusSaving, setStatusSaving] = React.useState(false);
+
+  // Re-sync currentStatus from the room prop each time the dialog opens
+  // (React's "adjust state during render" pattern — same idiom used for
+  // resetting search-driven pagination in the Guests table — rather than a
+  // setState-in-effect, which would cost an extra render).
+  const [wasOpen, setWasOpen] = React.useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setCurrentStatus(room?.status ?? null);
+  }
+
+  async function handleStatusChange(nextStatus: RoomStatus) {
+    if (!room) return;
+    setStatusSaving(true);
+    try {
+      await api.patch(`/api/rooms/${room.id}/status`, { status: nextStatus });
+      setCurrentStatus(nextStatus);
+      toast.success("Room status updated.");
+      await queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY });
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "Couldn't update room status. Please try again.";
+      toast.error(message);
+    } finally {
+      setStatusSaving(false);
+    }
+  }
 
   const { data: roomTypesData, isLoading: roomTypesLoading } = useQuery({
     queryKey: ROOM_TYPE_OPTIONS_QUERY_KEY,
@@ -146,6 +181,30 @@ export function RoomFormDialog({
                   {...register("floor", { valueAsNumber: true })}
                 />
               </FormField>
+
+              {room && currentStatus && (
+                <FormField label="Housekeeping Status">
+                  <Select
+                    value={currentStatus}
+                    onValueChange={(value) => handleStatusChange(value as RoomStatus)}
+                    disabled={statusSaving}
+                  >
+                    <SelectTrigger loading={statusSaving}>
+                      {ROOM_STATUS_LABEL[currentStatus]}
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={currentStatus} disabled>
+                        {ROOM_STATUS_LABEL[currentStatus]} (current)
+                      </SelectItem>
+                      {ROOM_STATUS_TRANSITIONS[currentStatus].map((status) => (
+                        <SelectItem key={status} value={status}>
+                          {ROOM_STATUS_LABEL[status]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              )}
             </DialogBody>
             <DialogFooter>
               <DialogClose asChild>

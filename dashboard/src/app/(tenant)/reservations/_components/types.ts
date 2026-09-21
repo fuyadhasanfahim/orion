@@ -36,10 +36,13 @@ export interface ReservationDetail extends ReservationListItem {
   updatedAt: string;
 }
 
+export type RoomStatus = "CLEAN" | "DIRTY" | "CLEANING" | "INSPECTED" | "OUT_OF_SERVICE";
+
 export interface RoomOption {
   id: string;
   roomNumber: string;
   floor: number;
   roomTypeId: string;
+  status: RoomStatus;
   roomType: { id: string; name: string; capacity: number; basePrice: string };
 }

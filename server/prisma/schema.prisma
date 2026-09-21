@@ -162,14 +162,27 @@ model RoomType {
     @@map("room_type")
 }
 
+// Housekeeping/operational state — a separate concern from Reservation
+// status (occupancy/lifecycle). Deliberately no OCCUPIED value here: whether
+// a room currently has a guest in it is derived from Reservation.status,
+// never duplicated onto Room. See room.service.ts for the transition matrix.
+enum RoomStatus {
+    CLEAN
+    DIRTY
+    CLEANING
+    INSPECTED
+    OUT_OF_SERVICE
+}
+
 model Room {
-    id             String   @id @default(cuid())
+    id             String     @id @default(cuid())
     organizationId String
     roomTypeId     String
     roomNumber     String
     floor          Int
-    createdAt      DateTime @default(now())
-    updatedAt      DateTime @updatedAt
+    status         RoomStatus @default(CLEAN)
+    createdAt      DateTime   @default(now())
+    updatedAt      DateTime   @updatedAt
 
     organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
     // Restrict, not Cascade: deleting a RoomType must never silently delete

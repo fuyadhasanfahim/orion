@@ -261,11 +261,26 @@ export function ReservationFormDialog({
                           : "Select a room"}
                       </SelectTrigger>
                       <SelectContent>
-                        {rooms.map((room) => (
-                          <SelectItem key={room.id} value={room.id}>
-                            {room.roomNumber} · {room.roomType.name}
-                          </SelectItem>
-                        ))}
+                        {rooms.map((room) => {
+                          // Out-of-service rooms can't take a new/changed
+                          // assignment, but the reservation's own current
+                          // room stays selectable so an already-out-of-service
+                          // room doesn't lock the whole reservation from edits
+                          // that don't touch the room itself. The server is
+                          // still the authoritative check either way.
+                          const isOutOfService = room.status === "OUT_OF_SERVICE";
+                          const isCurrentRoom = reservation?.roomId === room.id;
+                          return (
+                            <SelectItem
+                              key={room.id}
+                              value={room.id}
+                              disabled={isOutOfService && !isCurrentRoom}
+                            >
+                              {room.roomNumber} · {room.roomType.name}
+                              {isOutOfService ? " — Out of service" : ""}
+                            </SelectItem>
+                          );
+                        })}
                       </SelectContent>
                     </Select>
                   )}

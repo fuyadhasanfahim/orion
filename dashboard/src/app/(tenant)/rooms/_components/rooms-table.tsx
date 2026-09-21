@@ -9,12 +9,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { ConfirmModal } from "@/components/ui/modal";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { formatBDT } from "@/lib/format-currency";
 import { ROOMS_QUERY_KEY } from "./rooms-query";
 import { RoomFormDialog } from "./room-form-dialog";
+import { ROOM_STATUS_LABEL, ROOM_STATUS_VARIANT } from "./room-status";
 import type { RoomListItem } from "./types";
 
 export function RoomsTable() {
@@ -96,6 +98,7 @@ export function RoomsTable() {
             <TableHead>Floor</TableHead>
             <TableHead>Capacity</TableHead>
             <TableHead>Base Price</TableHead>
+            <TableHead>Status</TableHead>
             <TableHead className="text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -107,6 +110,11 @@ export function RoomsTable() {
               <TableCell>{room.floor}</TableCell>
               <TableCell>{room.roomType.capacity} guests</TableCell>
               <TableCell>{formatBDT(room.roomType.basePrice)}</TableCell>
+              <TableCell>
+                <Badge variant={ROOM_STATUS_VARIANT[room.status]} dot>
+                  {ROOM_STATUS_LABEL[room.status]}
+                </Badge>
+              </TableCell>
               <TableCell>
                 <div className="flex items-center justify-end gap-2">
                   <Button
