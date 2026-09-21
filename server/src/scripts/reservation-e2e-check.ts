@@ -12,6 +12,10 @@ import {
     getReservation,
     updateReservation,
     cancelReservation,
+    confirmReservation,
+    checkInReservation,
+    checkOutReservation,
+    markReservationNoShow,
     findGuestByPhone,
 } from "../modules/reservations/reservation.service.js";
 import {
@@ -20,6 +24,9 @@ import {
 } from "../modules/reservations/reservation.schema.js";
 import { normalizeBangladeshPhone } from "../lib/phone.js";
 import { AppError } from "../core/errors.js";
+import { requireReservationMutationAccess } from "../middlewares/require-tenant-context.js";
+import type { Request, Response, NextFunction } from "express";
+import type { TenantScopedRequest } from "../middlewares/require-tenant-context.js";
 
 async function main() {
     const suffix = Date.now().toString(36);
@@ -226,6 +233,230 @@ async function main() {
             "CHECKED_OUT -> CANCELLED must be rejected",
         );
         console.log("✓ status transitions");
+
+        // --- Lifecycle transitions (server-authoritative, explicit actions) ---
+        const lifecycleRoom = await prisma.room.create({
+            data: {
+                organizationId: orgA.id,
+                roomTypeId: roomType.id,
+                roomNumber: "LIFECYCLE",
+                floor: 7,
+            },
+        });
+        let seq = 0;
+        function nextStay(): [string, string] {
+            const start = 1 + seq * 2;
+            seq++;
+            return [
+                `2028-01-${String(start).padStart(2, "0")}`,
+                `2028-01-${String(start + 1).padStart(2, "0")}`,
+            ];
+        }
+        function freshPending() {
+            const [checkInDate, checkOutDate] = nextStay();
+            return createReservation(orgA.id, {
+                roomId: lifecycleRoom.id,
+                ...guest("Lifecycle Guest"),
+                checkInDate,
+                checkOutDate,
+            });
+        }
+        async function assertRejected409(promise: Promise<unknown>, message: string) {
+            await assert.rejects(
+                () => promise,
+                (err: unknown) => err instanceof AppError && err.statusCode === 409,
+                message,
+            );
+        }
+
+        // 1. PENDING -> CONFIRMED succeeds.
+        const r1 = await freshPending();
+        const confirmedR1 = await confirmReservation(orgA.id, r1.id);
+        assert.equal(confirmedR1.status, "CONFIRMED");
+
+        // 2. PENDING -> CHECKED_IN fails.
+        const r2 = await freshPending();
+        await assertRejected409(
+            checkInReservation(orgA.id, r2.id),
+            "PENDING -> CHECKED_IN must fail",
+        );
+
+        // 3. PENDING -> CANCELLED succeeds.
+        const r3 = await freshPending();
+        assert.equal((await cancelReservation(orgA.id, r3.id)).status, "CANCELLED");
+
+        // 4. PENDING -> NO_SHOW succeeds.
+        const r4 = await freshPending();
+        assert.equal((await markReservationNoShow(orgA.id, r4.id)).status, "NO_SHOW");
+
+        // 5. CONFIRMED -> CHECKED_IN succeeds.
+        const checkedIn = await checkInReservation(orgA.id, confirmedR1.id);
+        assert.equal(checkedIn.status, "CHECKED_IN");
+
+        // 6. CONFIRMED -> CANCELLED succeeds.
+        const r6 = await confirmReservation(orgA.id, (await freshPending()).id);
+        assert.equal((await cancelReservation(orgA.id, r6.id)).status, "CANCELLED");
+
+        // 7. CONFIRMED -> NO_SHOW succeeds.
+        const r7 = await confirmReservation(orgA.id, (await freshPending()).id);
+        assert.equal((await markReservationNoShow(orgA.id, r7.id)).status, "NO_SHOW");
+
+        // 8. CHECKED_IN -> CHECKED_OUT succeeds.
+        const checkedOutR1 = await checkOutReservation(orgA.id, checkedIn.id);
+        assert.equal(checkedOutR1.status, "CHECKED_OUT");
+
+        // 9 & 10. CHECKED_IN -> CANCELLED / NO_SHOW fail.
+        const r9base = await freshPending();
+        const r9 = await checkInReservation(
+            orgA.id,
+            (await confirmReservation(orgA.id, r9base.id)).id,
+        );
+        await assertRejected409(
+            cancelReservation(orgA.id, r9.id),
+            "CHECKED_IN -> CANCELLED must fail",
+        );
+        await assertRejected409(
+            markReservationNoShow(orgA.id, r9.id),
+            "CHECKED_IN -> NO_SHOW must fail",
+        );
+
+        // 11, 12, 13. Terminal statuses cannot transition again.
+        await assertRejected409(
+            checkOutReservation(orgA.id, checkedOutR1.id),
+            "CHECKED_OUT must not transition again",
+        );
+        await assertRejected409(
+            confirmReservation(orgA.id, r3.id), // CANCELLED from case 3
+            "CANCELLED must not transition again",
+        );
+        await assertRejected409(
+            confirmReservation(orgA.id, r4.id), // NO_SHOW from case 4
+            "NO_SHOW must not transition again",
+        );
+        console.log("✓ full lifecycle transition matrix");
+
+        // 14. Arbitrary status mutation through the generic PATCH schema is stripped, not applied.
+        const patchTarget = await freshPending();
+        const parsedPatch = updateReservationSchema.parse({ status: "CHECKED_OUT" });
+        assert.equal(
+            (parsedPatch as Record<string, unknown>).status,
+            undefined,
+            "status must be stripped by the update schema, never reach the service layer",
+        );
+        const untouched = await updateReservation(orgA.id, patchTarget.id, parsedPatch);
+        assert.equal(
+            untouched.status,
+            "PENDING",
+            "generic PATCH must not be able to change status",
+        );
+        console.log("✓ generic PATCH cannot mutate status");
+
+        // 15 & 16. Authorization: PLATFORM_VIEW and unauthorized roles cannot mutate.
+        function fakeReq(access: TenantScopedRequest["tenant"]["access"]): Request {
+            return { tenant: { organizationId: orgA.id, access } } as unknown as Request;
+        }
+        function runGuard(access: TenantScopedRequest["tenant"]["access"]): unknown {
+            let error: unknown;
+            requireReservationMutationAccess(
+                fakeReq(access),
+                {} as Response,
+                ((err?: unknown) => {
+                    error = err;
+                }) as NextFunction,
+            );
+            return error;
+        }
+        const platformViewError = runGuard({ mode: "PLATFORM_VIEW", role: "SUPER_ADMIN" });
+        assert.ok(
+            platformViewError instanceof AppError && platformViewError.statusCode === 403,
+            "PLATFORM_VIEW must not be able to mutate reservation status",
+        );
+        const housekeeperError = runGuard({ mode: "TENANT", role: "HOUSEKEEPER" });
+        assert.ok(
+            housekeeperError instanceof AppError && housekeeperError.statusCode === 403,
+            "a role outside OWNER/ADMIN/MANAGER/RECEPTIONIST must not be able to mutate reservations",
+        );
+        const receptionistError = runGuard({ mode: "TENANT", role: "RECEPTIONIST" });
+        assert.equal(
+            receptionistError,
+            undefined,
+            "RECEPTIONIST is an authorized reservation-mutation role",
+        );
+        console.log("✓ lifecycle mutation authorization (PLATFORM_VIEW / role gating)");
+
+        // 17 & 18. CANCELLED/NO_SHOW no longer block overlapping future reservations.
+        const availRoom = await prisma.room.create({
+            data: {
+                organizationId: orgA.id,
+                roomTypeId: roomType.id,
+                roomNumber: "AVAIL",
+                floor: 8,
+            },
+        });
+        const toCancel = await createReservation(orgA.id, {
+            roomId: availRoom.id,
+            ...guest("Avail Guest 1"),
+            checkInDate: "2028-03-01",
+            checkOutDate: "2028-03-05",
+        });
+        await cancelReservation(orgA.id, toCancel.id);
+        const afterCancelBooking = await createReservation(orgA.id, {
+            roomId: availRoom.id,
+            ...guest("Avail Guest 2"),
+            checkInDate: "2028-03-01",
+            checkOutDate: "2028-03-05",
+        });
+        assert.ok(afterCancelBooking.id, "CANCELLED reservation must free up the room");
+
+        const toNoShow = await createReservation(orgA.id, {
+            roomId: availRoom.id,
+            ...guest("Avail Guest 3"),
+            checkInDate: "2028-04-01",
+            checkOutDate: "2028-04-05",
+        });
+        await markReservationNoShow(orgA.id, toNoShow.id);
+        const afterNoShowBooking = await createReservation(orgA.id, {
+            roomId: availRoom.id,
+            ...guest("Avail Guest 4"),
+            checkInDate: "2028-04-01",
+            checkOutDate: "2028-04-05",
+        });
+        assert.ok(afterNoShowBooking.id, "NO_SHOW reservation must free up the room");
+
+        // 19. PENDING/CONFIRMED/CHECKED_IN still block as before.
+        const stillBlockingBase = await createReservation(orgA.id, {
+            roomId: availRoom.id,
+            ...guest("Avail Guest 5"),
+            checkInDate: "2028-05-01",
+            checkOutDate: "2028-05-05",
+        });
+        const stillBlockingCheckedIn = await checkInReservation(
+            orgA.id,
+            (await confirmReservation(orgA.id, stillBlockingBase.id)).id,
+        );
+        assert.equal(stillBlockingCheckedIn.status, "CHECKED_IN");
+        await assert.rejects(
+            () =>
+                createReservation(orgA.id, {
+                    roomId: availRoom.id,
+                    ...guest("Avail Guest 6"),
+                    checkInDate: "2028-05-01",
+                    checkOutDate: "2028-05-05",
+                }),
+            (err: unknown) => err instanceof AppError && err.statusCode === 409,
+            "CHECKED_IN reservation must still block overlapping bookings",
+        );
+        console.log(
+            "✓ availability rules unchanged for blocking statuses, freed for CANCELLED/NO_SHOW",
+        );
+
+        // 20. Tenant isolation holds for lifecycle actions too.
+        await assert.rejects(
+            () => confirmReservation(orgB.id, stillBlockingBase.id),
+            (err: unknown) => err instanceof AppError && err.statusCode === 404,
+            "org B must not be able to run lifecycle actions on org A's reservation",
+        );
+        console.log("✓ tenant isolation holds for lifecycle actions");
 
         // --- Tenant isolation ---
         await assert.rejects(

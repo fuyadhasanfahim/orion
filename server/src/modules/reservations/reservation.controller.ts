@@ -11,6 +11,10 @@ import {
     createReservation,
     updateReservation,
     cancelReservation,
+    confirmReservation,
+    checkInReservation,
+    checkOutReservation,
+    markReservationNoShow,
     findGuestByPhone,
 } from "./reservation.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
@@ -99,6 +103,66 @@ export async function cancelReservationHandler(
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = reservationIdParamSchema.parse(req.params);
         const reservation = await cancelReservation(organizationId, id);
+        res.status(200).json(reservation);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function confirmReservationHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { id } = reservationIdParamSchema.parse(req.params);
+        const reservation = await confirmReservation(organizationId, id);
+        res.status(200).json(reservation);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function checkInReservationHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { id } = reservationIdParamSchema.parse(req.params);
+        const reservation = await checkInReservation(organizationId, id);
+        res.status(200).json(reservation);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function checkOutReservationHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { id } = reservationIdParamSchema.parse(req.params);
+        const reservation = await checkOutReservation(organizationId, id);
+        res.status(200).json(reservation);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function noShowReservationHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { id } = reservationIdParamSchema.parse(req.params);
+        const reservation = await markReservationNoShow(organizationId, id);
         res.status(200).json(reservation);
     } catch (err) {
         next(err);

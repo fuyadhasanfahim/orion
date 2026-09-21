@@ -11,7 +11,21 @@ import type { GuestSummary, ReservationDetail } from "./reservation.types.js";
 // check-in/out) so the rule lives in exactly one place.
 const BLOCKING_STATUSES: ReservationStatus[] = ["PENDING", "CONFIRMED", "CHECKED_IN"];
 
-const CANCELLABLE_STATUSES: ReadonlySet<ReservationStatus> = new Set(["PENDING", "CONFIRMED"]);
+// Server-authoritative lifecycle: the client can only trigger one of these
+// named actions, never PATCH an arbitrary status. Each entry lists the
+// statuses a reservation may transition FROM for that action.
+export type LifecycleAction = "confirm" | "check-in" | "check-out" | "cancel" | "no-show";
+
+const LIFECYCLE_TRANSITIONS: Record<
+    LifecycleAction,
+    { to: ReservationStatus; from: ReadonlySet<ReservationStatus> }
+> = {
+    confirm: { to: "CONFIRMED", from: new Set(["PENDING"]) },
+    "check-in": { to: "CHECKED_IN", from: new Set(["CONFIRMED"]) },
+    "check-out": { to: "CHECKED_OUT", from: new Set(["CHECKED_IN"]) },
+    cancel: { to: "CANCELLED", from: new Set(["PENDING", "CONFIRMED"]) },
+    "no-show": { to: "NO_SHOW", from: new Set(["PENDING", "CONFIRMED"]) },
+};
 
 const WITH_ROOM = {
     room: {
@@ -26,11 +40,14 @@ function parseCalendarDate(value: string): Date {
     return new Date(`${value}T00:00:00.000Z`);
 }
 
-function formatCalendarDate(date: Date): string {
+// Exported for reuse by the Guests module, which needs the exact same
+// calendar-date formatting and nights calculation for its reservation
+// history / summary aggregates.
+export function formatCalendarDate(date: Date): string {
     return date.toISOString().slice(0, 10);
 }
 
-function computeNights(checkIn: Date, checkOut: Date): number {
+export function computeNights(checkIn: Date, checkOut: Date): number {
     return Math.round((checkOut.getTime() - checkIn.getTime()) / 86_400_000);
 }
 
@@ -284,20 +301,42 @@ export async function updateReservation(
     });
 }
 
-export async function cancelReservation(
+// Every lifecycle action routes through here so the transition rules and the
+// room-locking (needed because cancel/no-show free up the room, and must not
+// race a concurrent create's availability check for that same room) live in
+// exactly one place.
+export async function transitionReservationStatus(
     organizationId: string,
     id: string,
+    action: LifecycleAction,
 ): Promise<ReservationDetail> {
-    const existing = await prisma.reservation.findFirst({ where: { id, organizationId } });
-    if (!existing) throw new AppError(404, "Reservation not found");
-    if (!CANCELLABLE_STATUSES.has(existing.status)) {
-        throw new AppError(409, `Reservation cannot be cancelled from status ${existing.status}.`);
-    }
-
-    const updated = await prisma.reservation.update({
-        where: { id },
-        data: { status: "CANCELLED" },
-        include: WITH_ROOM,
+    const { to, from } = LIFECYCLE_TRANSITIONS[action];
+    return prisma.$transaction(async (tx) => {
+        const existing = await tx.reservation.findFirst({ where: { id, organizationId } });
+        if (!existing) throw new AppError(404, "Reservation not found");
+        if (!from.has(existing.status)) {
+            throw new AppError(
+                409,
+                `Reservation cannot transition from ${existing.status} to ${to}.`,
+            );
+        }
+        await lockRoomRow(tx, existing.roomId);
+        const updated = await tx.reservation.update({
+            where: { id },
+            data: { status: to },
+            include: WITH_ROOM,
+        });
+        return toDetail(updated);
     });
-    return toDetail(updated);
 }
+
+export const confirmReservation = (organizationId: string, id: string) =>
+    transitionReservationStatus(organizationId, id, "confirm");
+export const checkInReservation = (organizationId: string, id: string) =>
+    transitionReservationStatus(organizationId, id, "check-in");
+export const checkOutReservation = (organizationId: string, id: string) =>
+    transitionReservationStatus(organizationId, id, "check-out");
+export const cancelReservation = (organizationId: string, id: string) =>
+    transitionReservationStatus(organizationId, id, "cancel");
+export const markReservationNoShow = (organizationId: string, id: string) =>
+    transitionReservationStatus(organizationId, id, "no-show");

@@ -10,6 +10,10 @@ import {
     createReservationHandler,
     updateReservationHandler,
     cancelReservationHandler,
+    confirmReservationHandler,
+    checkInReservationHandler,
+    checkOutReservationHandler,
+    noShowReservationHandler,
     lookupGuestByPhoneHandler,
 } from "./reservation.controller.js";
 
@@ -25,3 +29,15 @@ reservationRoutes.get("/:id", getReservationHandler);
 reservationRoutes.post("/", requireReservationMutationAccess, createReservationHandler);
 reservationRoutes.patch("/:id", requireReservationMutationAccess, updateReservationHandler);
 reservationRoutes.post("/:id/cancel", requireReservationMutationAccess, cancelReservationHandler);
+reservationRoutes.post("/:id/confirm", requireReservationMutationAccess, confirmReservationHandler);
+reservationRoutes.post(
+    "/:id/check-in",
+    requireReservationMutationAccess,
+    checkInReservationHandler,
+);
+reservationRoutes.post(
+    "/:id/check-out",
+    requireReservationMutationAccess,
+    checkOutReservationHandler,
+);
+reservationRoutes.post("/:id/no-show", requireReservationMutationAccess, noShowReservationHandler);

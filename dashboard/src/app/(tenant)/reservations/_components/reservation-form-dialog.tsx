@@ -126,12 +126,41 @@ export function ReservationFormDialog({
   });
   const existingGuest = guestLookupData?.guest ?? null;
 
-  // Only fills in blanks — never overwrites what the user already typed.
+  // On edit, the reservation already has a linked guest, so the indicator
+  // would be misleading on initial load ("existing guest" for the guest
+  // that's already attached). Only show it once the phone has actually
+  // changed from what the dialog opened with — i.e. a real new lookup.
+  // `reservation` is only replaced by the parent when a *different* row is
+  // opened, never while this dialog stays open — so its phone is a stable
+  // stand-in for "the value the dialog opened with".
+  const phoneChanged = guestPhone !== (reservation?.guestPhone ?? "");
+  const showExistingGuestIndicator = existingGuest !== null && (!reservation || phoneChanged);
+
+  // New reservation: only fills in blanks, never overwrites what the user
+  // already typed. Edit reservation: a phone change that resolves to a
+  // (possibly different) existing guest replaces name/email outright, same
+  // as picking that guest fresh — the old values belonged to the old phone.
+  //
+  // `existingGuest` lags one render behind `guestPhone` right after any
+  // reset() (a submit, or Cancel reopening the dialog): the debounce effect
+  // above hasn't caught up yet, so `debouncedPhone` — and the lookup result
+  // it drives — still belongs to whatever phone was in the field *before*
+  // the reset. Guarding on `debouncedPhone === guestPhone` means we only
+  // ever act on a lookup that actually corresponds to what's currently
+  // typed; otherwise a reset that just blanked guestName would look like a
+  // blank field waiting to be filled, and get re-filled with the previous
+  // guest's name from the stale lookup.
   React.useEffect(() => {
     if (!existingGuest) return;
+    if (debouncedPhone !== guestPhone) return;
+    if (reservation && phoneChanged) {
+      setValue("guestName", existingGuest.name);
+      setValue("guestEmail", existingGuest.email ?? "");
+      return;
+    }
     if (!getValues("guestName")) setValue("guestName", existingGuest.name);
     if (!getValues("guestEmail")) setValue("guestEmail", existingGuest.email ?? "");
-  }, [existingGuest, getValues, setValue]);
+  }, [existingGuest, getValues, setValue, reservation, phoneChanged, debouncedPhone, guestPhone]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -213,7 +242,7 @@ export function ReservationFormDialog({
                   />
                 </FormField>
               </div>
-              {existingGuest && (
+              {showExistingGuestIndicator && (
                 <p className="flex items-center gap-1.5 text-xs text-success">
                   <BadgeCheck className="size-3.5" />
                   Existing guest — name and email filled in from their last visit.

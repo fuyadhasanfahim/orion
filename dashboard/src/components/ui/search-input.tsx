@@ -21,7 +21,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         type="search"
         value={value}
         placeholder="Search…"
-        className={cn("[&::-webkit-search-cancel-button]:appearance-none", className)}
+        className={cn("[&_input::-webkit-search-cancel-button]:appearance-none", className)}
         prefix={<Search />}
         suffix={
           loading ? (

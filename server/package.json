@@ -17,6 +17,7 @@
         "auth:generate": "node --env-file=.env node_modules/.bin/better-auth generate --config src/lib/auth.ts -y",
         "db:seed": "tsx --env-file=.env src/scripts/seed.ts",
         "check:reservations": "tsx --env-file=.env src/scripts/reservation-e2e-check.ts",
+        "check:guests": "tsx --env-file=.env src/scripts/guest-e2e-check.ts",
         "docker:up": "docker compose up -d",
         "docker:down": "docker compose down",
         "docker:logs": "docker compose logs -f"
