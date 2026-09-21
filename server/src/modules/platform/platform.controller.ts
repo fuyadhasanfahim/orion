@@ -3,13 +3,18 @@ import {
     sendOwnerInvitationSchema,
     createOrganizationSchema,
     organizationIdParamSchema,
+    invitationIdParamSchema,
+    editOwnerInvitationSchema,
 } from "./platform.schema.js";
 import {
     sendOwnerInvitation,
     listOwnerInvitations,
+    editOwnerInvitation,
+    reinviteOwner,
     createOrganizationForInvitedOwner,
     listOrganizations,
     getOrganizationDetail,
+    getPlatformSummary,
     assertOrganizationExists,
 } from "./platform.service.js";
 import { setPlatformViewCookie, clearPlatformViewCookie } from "../../lib/platform-view-cookie.js";
@@ -43,6 +48,37 @@ export async function listOwnerInvitationsHandler(
     }
 }
 
+export async function editOwnerInvitationHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { invitationId } = invitationIdParamSchema.parse(req.params);
+        const { email } = editOwnerInvitationSchema.parse(req.body);
+        const { userId } = (req as AuthedRequest).session;
+        await editOwnerInvitation(invitationId, email, userId);
+        res.status(200).json({ message: "Invitation updated" });
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function reinviteOwnerHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { invitationId } = invitationIdParamSchema.parse(req.params);
+        const { userId } = (req as AuthedRequest).session;
+        await reinviteOwner(invitationId, userId);
+        res.status(200).json({ message: "Invitation resent" });
+    } catch (err) {
+        next(err);
+    }
+}
+
 export async function createOrganizationHandler(
     req: Request,
     res: Response,
@@ -66,6 +102,19 @@ export async function listOrganizationsHandler(
     try {
         const organizations = await listOrganizations();
         res.status(200).json({ organizations });
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function getPlatformSummaryHandler(
+    _req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const summary = await getPlatformSummary();
+        res.status(200).json(summary);
     } catch (err) {
         next(err);
     }

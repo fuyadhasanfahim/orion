@@ -6,11 +6,15 @@ export interface NavLeaf {
   icon: LucideIcon;
   /** Rendered as an inert, muted row instead of a link — for IA that has no route yet. */
   disabled?: boolean;
+  /** Match only this exact pathname, not its descendants (e.g. an Overview root). */
+  exact?: boolean;
 }
 
 export interface NavGroup {
   label: string;
   icon: LucideIcon;
   href?: string;
+  /** Match only this exact pathname, not its descendants (e.g. an Overview root). */
+  exact?: boolean;
   children?: NavLeaf[];
 }

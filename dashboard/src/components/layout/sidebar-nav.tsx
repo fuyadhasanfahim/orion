@@ -6,8 +6,8 @@ import { Hotel } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { NavGroup, NavLeaf } from "./nav-types";
 
-function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+function isActive(pathname: string, item: NavLeaf) {
+  return item.href === "/" || item.exact ? pathname === item.href : pathname.startsWith(item.href);
 }
 
 function NavLink({ item, pathname, onNavigate }: { item: NavLeaf; pathname: string; onNavigate?: () => void }) {
@@ -23,7 +23,7 @@ function NavLink({ item, pathname, onNavigate }: { item: NavLeaf; pathname: stri
     );
   }
 
-  const active = isActive(pathname, item.href);
+  const active = isActive(pathname, item);
   return (
     <Link
       href={item.href}
@@ -49,14 +49,22 @@ function NavLink({ item, pathname, onNavigate }: { item: NavLeaf; pathname: stri
   );
 }
 
-export function SidebarNav({ items, onNavigate }: { items: NavGroup[]; onNavigate?: () => void }) {
+export function SidebarNav({
+  items,
+  onNavigate,
+  brand = "Orion",
+}: {
+  items: NavGroup[];
+  onNavigate?: () => void;
+  brand?: string;
+}) {
   const pathname = usePathname();
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 px-4 py-5 text-accent">
         <Hotel className="size-5" />
-        <span className="text-sm font-semibold tracking-wide text-foreground uppercase">Orion</span>
+        <span className="text-sm font-semibold tracking-wide text-foreground uppercase">{brand}</span>
       </div>
 
       <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">

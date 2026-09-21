@@ -7,6 +7,7 @@ import type {
     OrganizationDetail,
     OrganizationListItem,
     OwnerInvitationListItem,
+    PlatformSummary,
 } from "./platform.types.js";
 
 function hashToken(token: string): string {
@@ -57,6 +58,53 @@ export async function listOwnerInvitations(): Promise<OwnerInvitationListItem[]>
             createdAt: invitation.createdAt.toISOString(),
         };
     });
+}
+
+async function findPendingOwnerInvitation(invitationId: string) {
+    const invitation = await prisma.invitation.findUnique({ where: { id: invitationId } });
+    if (!invitation || invitation.type !== "PLATFORM_OWNER") {
+        throw new AppError(404, "Invitation not found");
+    }
+    return invitation;
+}
+
+export async function editOwnerInvitation(
+    invitationId: string,
+    newEmail: string,
+    invitedBy: string,
+): Promise<void> {
+    const invitation = await findPendingOwnerInvitation(invitationId);
+    if (invitation.status !== "PENDING") {
+        throw new AppError(400, "Only a pending invitation can be edited");
+    }
+    if (invitation.email === newEmail) {
+        throw new AppError(400, "Enter a different email address");
+    }
+
+    // The old row's token was minted for the old email — sendInvitation below
+    // only auto-revokes PENDING rows for the *new* email, so this one needs
+    // an explicit, race-safe revoke (mirrors the double-accept guard above).
+    const revoked = await prisma.invitation.updateMany({
+        where: { id: invitation.id, status: "PENDING" },
+        data: { status: "REVOKED" },
+    });
+    if (revoked.count === 0) {
+        throw new AppError(400, "This invitation is no longer pending");
+    }
+
+    await sendOwnerInvitation(newEmail, invitedBy);
+}
+
+export async function reinviteOwner(invitationId: string, invitedBy: string): Promise<void> {
+    const invitation = await findPendingOwnerInvitation(invitationId);
+    if (invitation.status === "ACCEPTED") {
+        throw new AppError(400, "This invitation has already been accepted");
+    }
+
+    // sendInvitation already revokes any existing PENDING row for this email
+    // and mints a fresh token — the exact "safe replace" behavior re-invite
+    // needs, so there's nothing invitation-specific left to do here.
+    await sendOwnerInvitation(invitation.email, invitedBy);
 }
 
 export async function createOrganizationForInvitedOwner(
@@ -173,6 +221,16 @@ export async function getOrganizationDetail(organizationId: string): Promise<Org
         owner: toOwnerSummary(organization.memberships),
         memberCount: organization._count.memberships,
     };
+}
+
+export async function getPlatformSummary(): Promise<PlatformSummary> {
+    const [totalOrganizations, pendingInvitations, totalUsers] = await Promise.all([
+        prisma.organization.count(),
+        prisma.invitation.count({ where: { type: "PLATFORM_OWNER", status: "PENDING" } }),
+        prisma.user.count(),
+    ]);
+
+    return { totalOrganizations, pendingInvitations, totalUsers };
 }
 
 export async function assertOrganizationExists(organizationId: string): Promise<void> {

@@ -31,6 +31,12 @@ export interface OrganizationListItem {
     memberCount: number;
 }
 
+export interface PlatformSummary {
+    totalOrganizations: number;
+    pendingInvitations: number;
+    totalUsers: number;
+}
+
 export interface OrganizationDetail {
     organization: {
         id: string;

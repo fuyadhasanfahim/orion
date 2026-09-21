@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { OrganizationsTable } from "./_components/organizations-table";
 
-export const metadata: Metadata = { title: "Organizations — Orion Platform" };
+export const metadata: Metadata = { title: "Organizations — Orion Admin" };
 
 export default function PlatformOrganizationsPage() {
   return (

@@ -20,7 +20,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // back at the organization picker, not the hotel-owner onboarding flow.
   const tenant = await getTenantContext();
   if (!tenant) {
-    redirect(session.user.platformRole === "SUPER_ADMIN" ? "/platform/organizations" : "/onboarding");
+    redirect(session.user.platformRole === "SUPER_ADMIN" ? "/admin" : "/onboarding");
   }
 
   return (

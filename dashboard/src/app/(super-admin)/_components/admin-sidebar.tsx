@@ -6,6 +6,6 @@
 import { Sidebar } from "@/components/layout/sidebar";
 import { NAV_ITEMS } from "./nav-config";
 
-export function PlatformSidebar() {
-  return <Sidebar items={NAV_ITEMS} />;
+export function AdminSidebar() {
+  return <Sidebar items={NAV_ITEMS} brand="Orion Admin" />;
 }

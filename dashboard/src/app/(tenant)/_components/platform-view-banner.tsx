@@ -10,7 +10,7 @@ export function PlatformViewBanner({ organizationName }: { organizationName: str
 
   async function handleExit() {
     await api.post("/api/platform/view/exit");
-    router.push("/platform/organizations");
+    router.push("/admin/organizations");
     router.refresh();
   }
 

@@ -16,3 +16,11 @@ export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
 export const organizationIdParamSchema = z.object({
     organizationId: z.string().min(1, "Missing organization id"),
 });
+
+export const invitationIdParamSchema = z.object({
+    invitationId: z.string().min(1, "Missing invitation id"),
+});
+
+export const editOwnerInvitationSchema = z.object({
+    email: z.email().transform((email) => email.trim().toLowerCase()),
+});
