@@ -1,6 +1,8 @@
-import { Layers } from "lucide-react";
-import { ComingSoon } from "../_components/coming-soon";
+import type { Metadata } from "next";
+import { RoomTypesPageClient } from "./_components/room-types-page-client";
+
+export const metadata: Metadata = { title: "Room Types — Orion" };
 
 export default function RoomTypesPage() {
-  return <ComingSoon title="Room Types" icon={Layers} />;
+  return <RoomTypesPageClient />;
 }

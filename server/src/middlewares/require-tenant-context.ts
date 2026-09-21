@@ -1,0 +1,66 @@
+import type { NextFunction, Request, Response } from "express";
+import { AppError } from "../core/errors.js";
+import { getTenantContext } from "../modules/tenant/tenant.service.js";
+import { readPlatformViewOrganizationId } from "../lib/platform-view-cookie.js";
+import type { AuthedRequest } from "./require-session.js";
+import type { TenantContext } from "../modules/tenant/tenant.types.js";
+
+export interface TenantScopedRequest extends AuthedRequest {
+    tenant: { organizationId: string; access: TenantContext["access"] };
+}
+
+// Must run after requireSession. Resolves the same server-authoritative
+// organization context as GET /api/tenant/context (tenant.service.ts) —
+// every tenant-scoped module (rooms, room-types, ...) gates through this
+// instead of trusting a client-supplied organizationId. For a Super Admin
+// this only ever comes from the signed platform-view cookie, never from an
+// OrganizationMembership.
+export async function requireTenantContext(
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { userId, userName, userEmail, platformRole } = (req as AuthedRequest).session;
+        const viewOrganizationId =
+            platformRole === "SUPER_ADMIN" ? readPlatformViewOrganizationId(req, userId) : null;
+        const context = await getTenantContext({
+            userId,
+            userName,
+            userEmail,
+            platformRole,
+            viewOrganizationId,
+        });
+        (req as TenantScopedRequest).tenant = {
+            organizationId: context.organization.id,
+            access: context.access,
+        };
+        next();
+    } catch (err) {
+        next(err);
+    }
+}
+
+// The smallest reusable mutation policy for inventory data (Room/RoomType):
+// PLATFORM_VIEW is read-only, and only OWNER/ADMIN/MANAGER may mutate.
+// RECEPTIONIST/HOUSEKEEPER/ACCOUNTANT/MAINTENANCE don't get inventory writes
+// until a real permission system replaces this. Must run after
+// requireTenantContext.
+const INVENTORY_MUTATION_ROLES = new Set(["OWNER", "ADMIN", "MANAGER"]);
+
+export function requireTenantMutationAccess(
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+): void {
+    const { access } = (req as TenantScopedRequest).tenant;
+    if (access.mode === "PLATFORM_VIEW") {
+        next(new AppError(403, "Platform view is read-only"));
+        return;
+    }
+    if (!INVENTORY_MUTATION_ROLES.has(access.role)) {
+        next(new AppError(403, "Your role does not allow managing room inventory"));
+        return;
+    }
+    next();
+}

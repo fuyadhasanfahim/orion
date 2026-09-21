@@ -105,6 +105,8 @@ model Organization {
     updatedAt DateTime @updatedAt
 
     memberships OrganizationMembership[]
+    roomTypes   RoomType[]
+    rooms       Room[]
 
     @@map("organization")
 }
@@ -135,4 +137,46 @@ model Verification {
 
     @@index([identifier])
     @@map("verification")
+}
+
+// Room category/configuration (e.g. "Deluxe"), not a physical room — see
+// Room below. Operational status (available/dirty/maintenance/...) is
+// deliberately out of scope until Reservations + Housekeeping are designed.
+model RoomType {
+    id             String   @id @default(cuid())
+    organizationId String
+    name           String
+    description    String?
+    capacity       Int
+    basePrice      Decimal  @db.Decimal(10, 2)
+    createdAt      DateTime @default(now())
+    updatedAt      DateTime @updatedAt
+
+    organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    rooms        Room[]
+
+    @@unique([organizationId, name])
+    @@index([organizationId])
+    @@map("room_type")
+}
+
+model Room {
+    id             String   @id @default(cuid())
+    organizationId String
+    roomTypeId     String
+    roomNumber     String
+    floor          Int
+    createdAt      DateTime @default(now())
+    updatedAt      DateTime @updatedAt
+
+    organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    // Restrict, not Cascade: deleting a RoomType must never silently delete
+    // its Rooms — the service layer enforces this explicitly (rejects the
+    // delete while Rooms exist) and this FK is the DB-level backstop.
+    roomType     RoomType     @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+
+    @@unique([organizationId, roomNumber])
+    @@index([organizationId])
+    @@index([roomTypeId])
+    @@map("room")
 }
