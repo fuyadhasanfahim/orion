@@ -1,6 +1,11 @@
-import { Sparkles } from "lucide-react";
-import { ComingSoon } from "../_components/coming-soon";
+import type { Metadata } from "next";
+import { getTenantContext } from "@/lib/tenant/context";
+import { HousekeepingPageClient } from "./_components/housekeeping-page-client";
 
-export default function HousekeepingPage() {
-  return <ComingSoon title="Housekeeping" icon={Sparkles} />;
+export const metadata: Metadata = { title: "Housekeeping — Orion" };
+
+export default async function HousekeepingPage() {
+  const tenant = await getTenantContext();
+  const access = tenant?.access ?? { mode: "TENANT" as const, role: "" };
+  return <HousekeepingPageClient access={access} />;
 }

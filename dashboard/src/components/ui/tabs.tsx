@@ -41,7 +41,7 @@ export function TabsList({ className, ...props }: React.ComponentProps<typeof Ta
   return (
     <TabsPrimitive.List
       className={cn(
-        "inline-flex items-center gap-1 rounded-lg border border-border bg-surface-muted p-1",
+        "inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface-muted p-1",
         className,
       )}
       {...props}
@@ -73,9 +73,17 @@ export function TabsTrigger({
       {...props}
     >
       {isActive && (
+        // The app's one established frosted-glass recipe (Card, Dropdown,
+        // Popover, Select, Toast all use bg-glass-surface/border-glass-border
+        // + backdrop-blur) — the same combination that makes the
+        // Housekeeping summary cards read as clearly elevated against the
+        // page background. --surface-elevated was too close to
+        // --surface-muted to separate from the tab strip; --glass-surface is
+        // a distinct translucent token built for exactly this "floating
+        // panel" read, and carries no accent hue.
         <motion.span
           layoutId={ctx ? `${ctx.indicatorId}-indicator` : undefined}
-          className="absolute inset-0 -z-10 rounded-md bg-surface shadow-sm glow-accent-sm"
+          className="absolute inset-0 -z-10 rounded-md border border-glass-border bg-glass-surface shadow-md backdrop-blur-md glow-accent-sm"
           transition={{ type: "spring", stiffness: 500, damping: 40 }}
         />
       )}

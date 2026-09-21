@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ROOMS_QUERY_KEY } from "./rooms-query";
+import { HOUSEKEEPING_QUERY_KEY } from "@/app/(tenant)/housekeeping/_components/housekeeping-query";
 import { ROOM_STATUS_LABEL, ROOM_STATUS_VARIANT, ROOM_STATUS_TRANSITIONS } from "./room-status";
 import type { RoomListItem, RoomStatus } from "./types";
 
@@ -20,11 +21,16 @@ import type { RoomListItem, RoomStatus } from "./types";
  * this list only decides what's worth *offering*, the server still enforces
  * it). Read-only users get the plain, non-interactive badge instead.
  */
+// Only the fields the control actually needs — lets the Housekeeping page
+// reuse this same control with its own (differently shaped) list item
+// instead of a duplicate status-control component.
+type StatusControlRoom = Pick<RoomListItem, "id" | "roomNumber" | "status">;
+
 export function RoomStatusControl({
   room,
   canEdit,
 }: {
-  room: RoomListItem;
+  room: StatusControlRoom;
   canEdit: boolean;
 }) {
   const queryClient = useQueryClient();
@@ -45,7 +51,10 @@ export function RoomStatusControl({
     try {
       await api.patch(`/api/rooms/${room.id}/status`, { status: nextStatus });
       toast.success("Room status updated.");
-      await queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: HOUSEKEEPING_QUERY_KEY }),
+      ]);
     } catch (err) {
       const message =
         err instanceof ApiError ? err.message : "Couldn't update room status. Please try again.";
