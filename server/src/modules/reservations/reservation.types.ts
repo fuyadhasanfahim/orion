@@ -1,4 +1,4 @@
-import type { ReservationStatus } from "../../generated/prisma/enums.js";
+import type { ReservationStatus, RoomStatus } from "../../generated/prisma/enums.js";
 
 export interface GuestSummary {
     id: string;
@@ -11,6 +11,9 @@ export interface ReservationListItem {
     id: string;
     roomId: string;
     roomNumber: string;
+    // Current housekeeping state of the booked room — lets the UI flag a
+    // CONFIRMED reservation whose room isn't ready for check-in yet.
+    roomStatus: RoomStatus;
     roomType: { id: string; name: string };
     guest: GuestSummary;
     guestName: string;

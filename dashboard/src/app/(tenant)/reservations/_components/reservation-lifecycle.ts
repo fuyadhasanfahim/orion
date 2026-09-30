@@ -1,4 +1,4 @@
-import type { ReservationStatus } from "./types";
+import type { ReservationStatus, RoomStatus } from "./types";
 
 // Server is authoritative on the actual transitions (see
 // transitionReservationStatus in reservation.service.ts); this only decides
@@ -14,6 +14,14 @@ export const LIFECYCLE_ACTIONS_BY_STATUS: Record<ReservationStatus, LifecycleAct
   CANCELLED: [],
   NO_SHOW: [],
 };
+
+// Mirrors READY_FOR_CHECK_IN in reservation.service.ts — the server refuses
+// check-in into any other room state; this just lets the UI say so upfront.
+const ROOM_READY_FOR_CHECK_IN: ReadonlySet<RoomStatus> = new Set(["CLEAN", "INSPECTED"]);
+
+export function isRoomReadyForCheckIn(status: RoomStatus): boolean {
+  return ROOM_READY_FOR_CHECK_IN.has(status);
+}
 
 export const LIFECYCLE_ACTION_LABEL: Record<LifecycleAction, string> = {
   confirm: "Confirm",

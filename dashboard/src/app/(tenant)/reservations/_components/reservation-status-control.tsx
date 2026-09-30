@@ -10,6 +10,9 @@ import { ConfirmModal } from "@/components/ui/modal";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { ROOMS_QUERY_KEY } from "@/app/(tenant)/rooms/_components/rooms-query";
+import { HOUSEKEEPING_QUERY_KEY } from "@/app/(tenant)/housekeeping/_components/housekeeping-query";
+import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
 import { RESERVATIONS_QUERY_KEY } from "./reservations-query";
 import { RESERVATION_STATUS_LABEL, RESERVATION_STATUS_VARIANT } from "./reservation-status";
 import {
@@ -17,6 +20,7 @@ import {
   LIFECYCLE_ACTION_LABEL,
   LIFECYCLE_CONFIRM_COPY,
   DESTRUCTIVE_LIFECYCLE_ACTIONS,
+  isRoomReadyForCheckIn,
   type LifecycleAction,
 } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
@@ -56,7 +60,13 @@ export function ReservationStatusControl({
       await api.post(`/api/reservations/${reservation.id}/${action}`);
       toast.success("Reservation updated.");
       setConfirmAction(null);
-      await queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY });
+      // Check-in/out also change the room side (check-out marks it DIRTY,
+      // occupancy flips), so the room and housekeeping views refresh too.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: HOUSEKEEPING_QUERY_KEY }),
+      ]);
     } catch (err) {
       const message =
         err instanceof ApiError ? err.message : "Couldn't update this reservation. Please try again.";
@@ -67,6 +77,7 @@ export function ReservationStatusControl({
   }
 
   const busy = pendingAction !== null;
+  const roomReady = isRoomReadyForCheckIn(reservation.roomStatus);
 
   return (
     <>
@@ -90,22 +101,36 @@ export function ReservationStatusControl({
           <ChevronDown className="size-3" aria-hidden="true" />
         </DropdownTrigger>
         <DropdownContent align="start">
-          {actions.map((action) => (
-            <DropdownItem
-              key={action}
-              destructive={DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action)}
-              disabled={busy}
-              onSelect={() => {
-                if (DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action)) {
-                  setConfirmAction(action);
-                } else {
-                  void runAction(action);
-                }
-              }}
-            >
-              {LIFECYCLE_ACTION_LABEL[action]}
-            </DropdownItem>
-          ))}
+          {actions.map((action) => {
+            // The server refuses check-in into a room that isn't ready;
+            // offering it disabled (with the reason) beats a failing click.
+            const blocked = action === "check-in" && !roomReady;
+            return (
+              <DropdownItem
+                key={action}
+                destructive={DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action)}
+                disabled={busy || blocked}
+                onSelect={() => {
+                  if (DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action)) {
+                    setConfirmAction(action);
+                  } else {
+                    void runAction(action);
+                  }
+                }}
+              >
+                {blocked ? (
+                  <span className="flex flex-col">
+                    <span>{LIFECYCLE_ACTION_LABEL[action]}</span>
+                    <span className="text-xs text-muted-foreground">
+                      Room is {ROOM_STATUS_LABEL[reservation.roomStatus].toLowerCase()} — not ready
+                    </span>
+                  </span>
+                ) : (
+                  LIFECYCLE_ACTION_LABEL[action]
+                )}
+              </DropdownItem>
+            );
+          })}
         </DropdownContent>
       </Dropdown>
 

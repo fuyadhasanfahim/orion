@@ -304,6 +304,9 @@ async function main() {
         // 8. CHECKED_IN -> CHECKED_OUT succeeds.
         const checkedOutR1 = await checkOutReservation(orgA.id, checkedIn.id);
         assert.equal(checkedOutR1.status, "CHECKED_OUT");
+        // Check-out leaves the room DIRTY; housekeeping turns it around before
+        // the next check-in (readiness rules: room-readiness-e2e-check.ts).
+        await prisma.room.update({ where: { id: lifecycleRoom.id }, data: { status: "CLEAN" } });
 
         // 9 & 10. CHECKED_IN -> CANCELLED / NO_SHOW fail.
         const r9base = await freshPending();

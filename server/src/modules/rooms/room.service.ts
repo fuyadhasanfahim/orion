@@ -136,27 +136,58 @@ export async function updateRoomStatus(
     id: string,
     status: RoomStatus,
 ): Promise<RoomListItem> {
-    const existing = await findOwnedRoom(organizationId, id);
+    return prisma.$transaction(async (tx) => {
+        // Same room-row lock reservation check-in/out takes, so a status
+        // change can't interleave with a check-in reading this room's status.
+        await tx.$queryRaw`SELECT id FROM room WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`;
 
-    if (!ROOM_STATUS_TRANSITIONS[existing.status].has(status)) {
-        throw new AppError(
-            409,
-            `Room status cannot transition from ${existing.status} to ${status}.`,
-        );
-    }
+        const existing = await tx.room.findFirst({ where: { id, organizationId } });
+        if (!existing) throw new AppError(404, "Room not found");
 
-    const room = await prisma.room.update({
-        where: { id },
-        data: { status },
-        include: WITH_ROOM_TYPE,
+        if (!ROOM_STATUS_TRANSITIONS[existing.status].has(status)) {
+            throw new AppError(
+                409,
+                `Room status cannot transition from ${existing.status} to ${status}.`,
+            );
+        }
+
+        // Taking a room out of service under an in-house guest would strand
+        // them — they must be checked out (or moved) first. Future bookings
+        // don't block this: check-in refuses OUT_OF_SERVICE rooms, which
+        // surfaces them for a room move when the guest actually arrives.
+        if (status === "OUT_OF_SERVICE") {
+            const occupant = await tx.reservation.findFirst({
+                where: { roomId: id, status: "CHECKED_IN" },
+                select: { guestName: true },
+            });
+            if (occupant) {
+                throw new AppError(
+                    409,
+                    `Room ${existing.roomNumber} is occupied by ${occupant.guestName}. Check the guest out before taking the room out of service.`,
+                );
+            }
+        }
+
+        const room = await tx.room.update({
+            where: { id },
+            data: { status },
+            include: WITH_ROOM_TYPE,
+        });
+        return toListItem(room);
     });
-    return toListItem(room);
 }
 
 export async function deleteRoom(organizationId: string, id: string): Promise<void> {
-    await findOwnedRoom(organizationId, id);
-    // No reservation-aware guard yet — Reservations don't exist in this step.
-    // Structured so a future business-rule check (e.g. active bookings) slots
-    // in right here, before the delete.
+    const room = await findOwnedRoom(organizationId, id);
+    // Any reservation — even cancelled or checked-out — is history that
+    // references this room (FK is ON DELETE RESTRICT); refuse up front with
+    // a clear message rather than surfacing the raw FK violation.
+    const reservationCount = await prisma.reservation.count({ where: { roomId: id } });
+    if (reservationCount > 0) {
+        throw new AppError(
+            409,
+            `Room ${room.roomNumber} has reservation history and can't be deleted. Mark it out of service instead.`,
+        );
+    }
     await prisma.room.delete({ where: { id } });
 }

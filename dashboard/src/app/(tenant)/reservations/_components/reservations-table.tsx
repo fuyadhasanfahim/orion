@@ -17,7 +17,10 @@ import { hasTenantRole } from "@/lib/tenant/access";
 import { RESERVATIONS_QUERY_KEY } from "./reservations-query";
 import { ReservationFormDialog } from "./reservation-form-dialog";
 import { ReservationDetailDialog } from "./reservation-detail-dialog";
+import { Badge } from "@/components/ui/badge";
+import { ROOM_STATUS_LABEL, ROOM_STATUS_VARIANT } from "@/app/(tenant)/rooms/_components/room-status";
 import { ReservationStatusControl } from "./reservation-status-control";
+import { isRoomReadyForCheckIn } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
 
 const CANCELLABLE_STATUSES = new Set(["PENDING", "CONFIRMED"]);
@@ -100,7 +103,20 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
             return (
               <TableRow key={reservation.id}>
                 <TableCell>{reservation.guestName}</TableCell>
-                <TableCell>{reservation.roomNumber}</TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    {reservation.roomNumber}
+                    {/* Only upcoming arrivals care whether the room is ready yet. */}
+                    {reservation.status === "CONFIRMED" && !isRoomReadyForCheckIn(reservation.roomStatus) && (
+                      <Badge
+                        variant={ROOM_STATUS_VARIANT[reservation.roomStatus]}
+                        title="Room must be Clean or Inspected before check-in"
+                      >
+                        {ROOM_STATUS_LABEL[reservation.roomStatus]}
+                      </Badge>
+                    )}
+                  </div>
+                </TableCell>
                 <TableCell>{reservation.roomType.name}</TableCell>
                 <TableCell>{formatCalendarDate(reservation.checkInDate)}</TableCell>
                 <TableCell>{formatCalendarDate(reservation.checkOutDate)}</TableCell>

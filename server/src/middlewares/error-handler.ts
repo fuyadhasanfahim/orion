@@ -5,6 +5,21 @@ import { AppError } from "../core/errors.js";
 import { logger } from "../core/logger.js";
 import { env } from "../config/env.js";
 
+// Postgres exclusion constraints (add_reservation_integrity_constraints
+// migration) that back up app-level checks. The app checks normally run
+// first and give a specific message; these only fire if something bypassed
+// them, and are still a client-facing conflict, never a 400/500.
+const CONSTRAINT_CONFLICT_MESSAGE: Record<string, string> = {
+    reservation_no_overlap: "This room is not available for the selected dates.",
+    reservation_one_checked_in_per_room: "This room already has a checked-in guest.",
+};
+
+function constraintConflictMessage(err: Prisma.PrismaClientKnownRequestError): string | undefined {
+    const meta = JSON.stringify(err.meta ?? {});
+    const name = Object.keys(CONSTRAINT_CONFLICT_MESSAGE).find((c) => meta.includes(c));
+    return name && CONSTRAINT_CONFLICT_MESSAGE[name];
+}
+
 interface ErrorBody {
     error: {
         message: string;
@@ -31,8 +46,9 @@ export function errorHandler(
         message = "Invalid request data";
         details = err.issues;
     } else if (err instanceof Prisma.PrismaClientKnownRequestError) {
-        statusCode = 400;
-        message = "Database request failed";
+        const conflict = constraintConflictMessage(err);
+        statusCode = conflict ? 409 : 400;
+        message = conflict ?? "Database request failed";
     } else if (err instanceof Error) {
         message = err.message;
     }

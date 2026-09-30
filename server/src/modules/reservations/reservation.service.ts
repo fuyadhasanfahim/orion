@@ -27,9 +27,27 @@ const LIFECYCLE_TRANSITIONS: Record<
     "no-show": { to: "NO_SHOW", from: new Set(["PENDING", "CONFIRMED"]) },
 };
 
+// Housekeeping states in which a room is physically ready to hand to an
+// arriving guest. Booking never looks at this (a room that's DIRTY today
+// will be cleaned before a future arrival); only check-in does.
+const READY_FOR_CHECK_IN: ReadonlySet<RoomStatus> = new Set(["CLEAN", "INSPECTED"]);
+
+const ROOM_NOT_READY_REASON: Record<RoomStatus, string> = {
+    CLEAN: "",
+    INSPECTED: "",
+    DIRTY: "is dirty and hasn't been cleaned yet",
+    CLEANING: "is still being cleaned",
+    OUT_OF_SERVICE: "is out of service — move this reservation to another room",
+};
+
 const WITH_ROOM = {
     room: {
-        select: { id: true, roomNumber: true, roomType: { select: { id: true, name: true } } },
+        select: {
+            id: true,
+            roomNumber: true,
+            status: true,
+            roomType: { select: { id: true, name: true } },
+        },
     },
     guest: { select: { id: true, name: true, phone: true, email: true } },
 };
@@ -58,6 +76,7 @@ function toDetail(reservation: ReservationWithRoom): ReservationDetail {
         id: reservation.id,
         roomId: reservation.room.id,
         roomNumber: reservation.room.roomNumber,
+        roomStatus: reservation.room.status,
         roomType: reservation.room.roomType,
         guest: reservation.guest,
         guestName: reservation.guestName,
@@ -319,10 +338,42 @@ export async function updateReservation(
     });
 }
 
-// Every lifecycle action routes through here so the transition rules and the
-// room-locking (needed because cancel/no-show free up the room, and must not
-// race a concurrent create's availability check for that same room) live in
-// exactly one place.
+// Check-in is the one point where housekeeping state meets the booking:
+// the room must be physically ready, and nobody else may still be in it
+// (e.g. a previous guest who overstayed and hasn't been checked out).
+async function assertRoomReadyForCheckIn(
+    tx: Prisma.TransactionClient,
+    reservationId: string,
+    roomId: string,
+): Promise<void> {
+    const room = await tx.room.findUniqueOrThrow({
+        where: { id: roomId },
+        select: { roomNumber: true, status: true },
+    });
+    if (!READY_FOR_CHECK_IN.has(room.status)) {
+        throw new AppError(
+            409,
+            `Room ${room.roomNumber} ${ROOM_NOT_READY_REASON[room.status]}. It must be Clean or Inspected before check-in.`,
+        );
+    }
+
+    const occupant = await tx.reservation.findFirst({
+        where: { roomId, status: "CHECKED_IN", id: { not: reservationId } },
+        select: { guestName: true },
+    });
+    if (occupant) {
+        throw new AppError(
+            409,
+            `Room ${room.roomNumber} is still occupied by ${occupant.guestName}. Check them out first.`,
+        );
+    }
+}
+
+// Every lifecycle action routes through here so the transition rules, the
+// room-status side effects, and the room-locking (needed because
+// cancel/no-show free up the room and must not race a concurrent create's
+// availability check, and check-in/out read and write the room's own
+// status) live in exactly one place.
 export async function transitionReservationStatus(
     organizationId: string,
     id: string,
@@ -339,6 +390,21 @@ export async function transitionReservationStatus(
             );
         }
         await lockRoomRow(tx, existing.roomId);
+
+        if (action === "check-in") {
+            await assertRoomReadyForCheckIn(tx, existing.id, existing.roomId);
+        }
+
+        // A departed guest always leaves the room needing a clean — same
+        // transaction, so the reservation and room can never disagree.
+        // OUT_OF_SERVICE is left alone: maintenance outranks housekeeping.
+        if (action === "check-out") {
+            await tx.room.updateMany({
+                where: { id: existing.roomId, status: { not: "OUT_OF_SERVICE" } },
+                data: { status: "DIRTY" },
+            });
+        }
+
         const updated = await tx.reservation.update({
             where: { id },
             data: { status: to },

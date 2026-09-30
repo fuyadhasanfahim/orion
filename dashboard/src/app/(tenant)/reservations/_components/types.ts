@@ -17,6 +17,7 @@ export interface ReservationListItem {
   id: string;
   roomId: string;
   roomNumber: string;
+  roomStatus: RoomStatus;
   roomType: { id: string; name: string };
   guest: GuestSummary;
   guestName: string;

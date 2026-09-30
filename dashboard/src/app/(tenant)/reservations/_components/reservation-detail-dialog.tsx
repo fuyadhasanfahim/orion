@@ -19,6 +19,7 @@ import { formatBDT } from "@/lib/format-currency";
 import { formatCalendarDate, formatDateTime } from "@/lib/format-date";
 import { RESERVATION_STATUS_LABEL, RESERVATION_STATUS_VARIANT } from "./reservation-status";
 import type { ReservationDetail } from "./types";
+import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -73,6 +74,7 @@ export function ReservationDetailDialog({
               <Field label="Email" value={data.guestEmail ?? "—"} />
               <Field label="Phone" value={data.guestPhone} />
               <Field label="Room" value={`${data.roomNumber} · ${data.roomType.name}`} />
+              <Field label="Room Status" value={ROOM_STATUS_LABEL[data.roomStatus]} />
               <Field label="Nights" value={data.totalNights} />
               <Field label="Check-in" value={formatCalendarDate(data.checkInDate)} />
               <Field label="Check-out" value={formatCalendarDate(data.checkOutDate)} />

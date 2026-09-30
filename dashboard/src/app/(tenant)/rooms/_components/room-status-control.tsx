@@ -11,6 +11,7 @@ import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ROOMS_QUERY_KEY } from "./rooms-query";
 import { HOUSEKEEPING_QUERY_KEY } from "@/app/(tenant)/housekeeping/_components/housekeeping-query";
+import { RESERVATIONS_QUERY_KEY } from "@/app/(tenant)/reservations/_components/reservations-query";
 import { ROOM_STATUS_LABEL, ROOM_STATUS_VARIANT, ROOM_STATUS_TRANSITIONS } from "./room-status";
 import type { RoomListItem, RoomStatus } from "./types";
 
@@ -54,6 +55,8 @@ export function RoomStatusControl({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: HOUSEKEEPING_QUERY_KEY }),
+        // Reservations show each room's readiness for check-in.
+        queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY }),
       ]);
     } catch (err) {
       const message =
