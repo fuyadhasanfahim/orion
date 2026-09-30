@@ -59,7 +59,16 @@ export function VerifyEmailForm({
 
     setStatus("success");
     setTimeout(() => {
-      router.push(isOwnerInvitation ? `/onboarding?token=${encodeURIComponent(token)}` : "/onboarding");
+      // A TENANT_MEMBER invite already has its OrganizationMembership by
+      // now (created inside the accept call above) — straight to the
+      // dashboard, not the "set up your hotel" wizard, which is only for a
+      // brand-new organization.
+      const destination = isOwnerInvitation
+        ? `/onboarding?token=${encodeURIComponent(token)}`
+        : invitationType === "TENANT_MEMBER"
+          ? "/"
+          : "/onboarding";
+      router.push(destination);
       router.refresh();
     }, 700);
   }

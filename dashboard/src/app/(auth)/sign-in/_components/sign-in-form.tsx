@@ -14,6 +14,8 @@ import { FormField } from "@/components/ui/form-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Alert } from "@/components/ui/alert";
 import { signIn } from "@/lib/auth/client";
+import { api } from "@/lib/api";
+import type { InvitationType } from "@/lib/invitation";
 
 const schema = z.object({
   email: z.string().min(1, "Email is required").email("Enter a valid email address"),
@@ -23,7 +25,13 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
-export function SignInForm() {
+export function SignInForm({
+  token = null,
+  invitationType = null,
+}: {
+  token?: string | null;
+  invitationType?: InvitationType | null;
+}) {
   const router = useRouter();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const {
@@ -41,13 +49,23 @@ export function SignInForm() {
     const { error } = await signIn.email(values);
 
     if (!error) {
+      // Existing-account path for accepting a staff invitation (see
+      // invitation-card.tsx). PLATFORM_OWNER invitations are excluded, same
+      // as verify-email-form.tsx — those only complete through hotel
+      // onboarding, never here. Best-effort: the sign-in itself already
+      // succeeded, so a failure here shouldn't block the user.
+      if (token && invitationType && invitationType !== "PLATFORM_OWNER") {
+        await api.post(`/api/invitations/${encodeURIComponent(token)}/accept`).catch(() => undefined);
+      }
       router.push("/");
       router.refresh();
       return;
     }
 
     if (error.code === "EMAIL_NOT_VERIFIED") {
-      router.push(`/verify-email?email=${encodeURIComponent(values.email)}`);
+      const params = new URLSearchParams({ email: values.email });
+      if (token) params.set("token", token);
+      router.push(`/verify-email?${params.toString()}`);
       return;
     }
 

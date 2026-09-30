@@ -87,3 +87,24 @@ export function requireReservationMutationAccess(
     }
     next();
 }
+
+// Inviting staff is narrower than every other tenant mutation gate: only
+// OWNER/ADMIN, not MANAGER. Must run after requireTenantContext.
+const STAFF_INVITATION_ROLES = new Set(["OWNER", "ADMIN"]);
+
+export function requireStaffInvitationAccess(
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+): void {
+    const { access } = (req as TenantScopedRequest).tenant;
+    if (access.mode === "PLATFORM_VIEW") {
+        next(new AppError(403, "Platform view is read-only"));
+        return;
+    }
+    if (!STAFF_INVITATION_ROLES.has(access.role)) {
+        next(new AppError(403, "Your role does not allow inviting staff"));
+        return;
+    }
+    next();
+}

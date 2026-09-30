@@ -24,7 +24,11 @@ export default async function CreateAccountPage({
   }
 
   const description =
-    invitation.type === "PLATFORM_OWNER" ? "You're creating your hotel owner account on Orion." : "You're joining Orion.";
+    invitation.type === "PLATFORM_OWNER"
+      ? "You're creating your hotel owner account on Orion."
+      : invitation.organizationName
+        ? `You're joining ${invitation.organizationName} on Orion.`
+        : "You're joining Orion.";
 
   return (
     <div>

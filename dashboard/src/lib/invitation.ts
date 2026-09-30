@@ -2,8 +2,27 @@ import { api, ApiError } from "@/lib/api";
 
 export type InvitationType = "PLATFORM_OWNER" | "TENANT_MEMBER" | "LEGACY";
 
+// Mirrors TenantRole (server/prisma/schema.prisma) — only ever populated on
+// a TENANT_MEMBER invitation.
+export type TenantRole =
+  | "OWNER"
+  | "ADMIN"
+  | "MANAGER"
+  | "RECEPTIONIST"
+  | "HOUSEKEEPER"
+  | "ACCOUNTANT"
+  | "MAINTENANCE";
+
 export type InvitationValidation =
-  | { valid: true; email: string; expiresAt: string; type: InvitationType }
+  | {
+      valid: true;
+      email: string;
+      expiresAt: string;
+      type: InvitationType;
+      hasAccount: boolean;
+      role?: TenantRole;
+      organizationName?: string;
+    }
   | { valid: false; reason: "invalid" | "expired" | "revoked" | "accepted" };
 
 export async function validateInvitationToken(

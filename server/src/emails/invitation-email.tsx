@@ -12,6 +12,7 @@ import {
     Text,
 } from "@react-email/components";
 import { render } from "@react-email/render";
+import type { TenantRole } from "../generated/prisma/enums.js";
 import type { InvitationType } from "../modules/invitations/invitation.types.js";
 
 interface InvitationEmailProps {
@@ -19,7 +20,20 @@ interface InvitationEmailProps {
     invitationUrl: string;
     expiresAt: Date;
     type: InvitationType;
+    // Only meaningful (and only ever set) for TENANT_MEMBER.
+    organizationName?: string;
+    role?: TenantRole;
 }
+
+const TENANT_ROLE_LABEL: Record<TenantRole, string> = {
+    OWNER: "Owner",
+    ADMIN: "Admin",
+    MANAGER: "Manager",
+    RECEPTIONIST: "Receptionist",
+    HOUSEKEEPER: "Housekeeper",
+    ACCOUNTANT: "Accountant",
+    MAINTENANCE: "Maintenance",
+};
 
 const COPY: Record<InvitationType, { preview: string; heading: string; body: string }> = {
     PLATFORM_OWNER: {
@@ -39,8 +53,23 @@ const COPY: Record<InvitationType, { preview: string; heading: string; body: str
     },
 };
 
-function InvitationEmail({ email, invitationUrl, expiresAt, type }: InvitationEmailProps) {
-    const copy = COPY[type];
+function InvitationEmail({
+    email,
+    invitationUrl,
+    expiresAt,
+    type,
+    organizationName,
+    role,
+}: InvitationEmailProps) {
+    const staffCopy =
+        type === "TENANT_MEMBER" && organizationName && role
+            ? {
+                  preview: `You're invited to join ${organizationName} on Orion`,
+                  heading: `Join ${organizationName} on Orion`,
+                  body: `You've been invited to join ${organizationName} on Orion as ${TENANT_ROLE_LABEL[role]}. Accept the invitation below to create your account.`,
+              }
+            : null;
+    const copy = staffCopy ?? COPY[type];
     const expiresLabel = expiresAt.toLocaleString("en-US", {
         dateStyle: "medium",
         timeStyle: "short",

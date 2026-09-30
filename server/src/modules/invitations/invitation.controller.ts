@@ -1,6 +1,11 @@
 import type { NextFunction, Request, Response } from "express";
-import { sendInvitationSchema } from "./invitation.schema.js";
-import { sendInvitation, validateInvitation, acceptInvitation } from "./invitation.service.js";
+import { sendInvitationSchema, setupTenantInvitationSchema } from "./invitation.schema.js";
+import {
+    sendInvitation,
+    validateInvitation,
+    acceptInvitation,
+    setupTenantInvitation,
+} from "./invitation.service.js";
 import type { AuthedRequest } from "../../middlewares/require-session.js";
 import { AppError } from "../../core/errors.js";
 
@@ -46,9 +51,31 @@ export async function acceptInvitationHandler(
         const token = req.params.token;
         if (typeof token !== "string" || !token)
             throw new AppError(400, "Missing invitation token");
-        const { userEmail } = (req as AuthedRequest).session;
-        await acceptInvitation(token, userEmail);
+        const { userId, userEmail } = (req as AuthedRequest).session;
+        await acceptInvitation(token, userEmail, userId);
         res.status(200).json({ message: "Invitation accepted" });
+    } catch (err) {
+        next(err);
+    }
+}
+
+// No requireSession — the whole point is this creates the session. Reached
+// only by a brand-new invited staff member (see InvitationCard on the
+// frontend, which only routes here when hasAccount is false); an existing
+// account goes through /sign-in instead.
+export async function setupTenantInvitationHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const token = req.params.token;
+        if (typeof token !== "string" || !token)
+            throw new AppError(400, "Missing invitation token");
+        const input = setupTenantInvitationSchema.parse(req.body);
+        const { setCookies } = await setupTenantInvitation(token, input);
+        if (setCookies.length > 0) res.setHeader("Set-Cookie", setCookies);
+        res.status(200).json({ message: "Account created" });
     } catch (err) {
         next(err);
     }

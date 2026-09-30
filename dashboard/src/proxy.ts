@@ -24,7 +24,12 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const hasSession = Boolean(getSessionCookie(request));
-  const isPreSessionPath = PRE_SESSION_PATHS.some((path) => pathname.startsWith(path));
+  // Exact segment match, not a raw prefix check — `startsWith` alone would
+  // treat "/invitations" (the tenant Invitation Directory) as a match for
+  // the pre-session "/invitation" page and misroute it here.
+  const isPreSessionPath = PRE_SESSION_PATHS.some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
+  );
 
   if (!hasSession) {
     if (isPreSessionPath) return NextResponse.next();

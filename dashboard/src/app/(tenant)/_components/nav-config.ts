@@ -5,6 +5,7 @@ import {
   Hotel,
   LayoutDashboard,
   Layers,
+  Mail,
   Receipt,
   Settings,
   Sparkles,
@@ -32,6 +33,7 @@ export const NAV_ITEMS: NavGroup[] = [
     children: [{ label: "Housekeeping", href: "/housekeeping", icon: Sparkles }],
   },
   { label: "Staff", href: "/staff", icon: UserCog },
+  { label: "Invitations", href: "/invitations", icon: Mail },
   {
     label: "Finance",
     icon: Wallet,
