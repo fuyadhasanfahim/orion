@@ -12,6 +12,7 @@ import { env } from "../config/env.js";
 const CONSTRAINT_CONFLICT_MESSAGE: Record<string, string> = {
     reservation_no_overlap: "This room is not available for the selected dates.",
     reservation_one_checked_in_per_room: "This room already has a checked-in guest.",
+    room_block_no_overlap: "This room already has a maintenance block in that period.",
 };
 
 function constraintConflictMessage(err: Prisma.PrismaClientKnownRequestError): string | undefined {

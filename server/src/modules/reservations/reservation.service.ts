@@ -3,6 +3,7 @@ import type { ReservationStatus, RoomStatus } from "../../generated/prisma/enums
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
 import { normalizeBangladeshPhone } from "../../lib/phone.js";
+import { todayBusinessDate } from "../../lib/business-date.js";
 import type { CreateReservationInput, UpdateReservationInput } from "./reservation.schema.js";
 import type { GuestSummary, ReservationDetail } from "./reservation.types.js";
 
@@ -148,6 +149,21 @@ async function assertRoomAvailable(
     });
     if (conflict) {
         throw new AppError(409, `Room ${roomNumber} is not available for the selected dates.`);
+    }
+
+    // Scheduled maintenance makes the room unbookable for its window, the
+    // same way an overlapping booking does. room.service.ts enforces the
+    // reverse (no block over an existing booking) under the same room lock.
+    const block = await tx.roomBlock.findFirst({
+        where: { roomId, startDate: { lt: checkOut }, endDate: { gt: checkIn } },
+        select: { startDate: true, endDate: true, reason: true },
+        orderBy: { startDate: "asc" },
+    });
+    if (block) {
+        throw new AppError(
+            409,
+            `Room ${roomNumber} is blocked for maintenance (${block.reason}) from ${formatCalendarDate(block.startDate)} to ${formatCalendarDate(block.endDate)}.`,
+        );
     }
 }
 
@@ -345,7 +361,19 @@ async function assertRoomReadyForCheckIn(
     tx: Prisma.TransactionClient,
     reservationId: string,
     roomId: string,
+    checkInDate: Date,
 ): Promise<void> {
+    // Arrival day or later only (Asia/Dhaka business date). An early arrival
+    // is a date change — edit the reservation, which re-runs availability —
+    // not a silent check-in that could collide with the previous booking.
+    const arrival = formatCalendarDate(checkInDate);
+    if (arrival > todayBusinessDate()) {
+        throw new AppError(
+            409,
+            `Check-in opens on the arrival date (${arrival}). For an early arrival, change the check-in date first.`,
+        );
+    }
+
     const room = await tx.room.findUniqueOrThrow({
         where: { id: roomId },
         select: { roomNumber: true, status: true },
@@ -392,7 +420,7 @@ export async function transitionReservationStatus(
         await lockRoomRow(tx, existing.roomId);
 
         if (action === "check-in") {
-            await assertRoomReadyForCheckIn(tx, existing.id, existing.roomId);
+            await assertRoomReadyForCheckIn(tx, existing.id, existing.roomId, existing.checkInDate);
         }
 
         // A departed guest always leaves the room needing a clean — same

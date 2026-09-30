@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDateSchema } from "../reservations/reservation.schema.js";
 
 const MAX_ROOM_NUMBER_LENGTH = 20;
 
@@ -32,6 +33,24 @@ export const updateRoomStatusSchema = z.object({
     status: roomStatusSchema,
 });
 
+export const createRoomBlockSchema = z
+    .object({
+        startDate: calendarDateSchema,
+        // Exclusive — the first day the room is bookable again.
+        endDate: calendarDateSchema,
+        reason: z.string().trim().min(1, "Enter a reason").max(200),
+    })
+    .refine((v) => v.endDate > v.startDate, {
+        message: "End date must be after start date",
+        path: ["endDate"],
+    });
+
+export const roomBlockParamSchema = z.object({
+    id: z.string().min(1, "Missing room id"),
+    blockId: z.string().min(1, "Missing block id"),
+});
+
+export type CreateRoomBlockInput = z.infer<typeof createRoomBlockSchema>;
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;
 export type UpdateRoomInput = z.infer<typeof updateRoomSchema>;
 export type UpdateRoomStatusInput = z.infer<typeof updateRoomStatusSchema>;

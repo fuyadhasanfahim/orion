@@ -5,3 +5,5 @@ export const ROOMS_QUERY_KEY = ["rooms"] as const;
 // only ever needs id/name/capacity/basePrice for the dropdown, not the
 // page's roomCount aggregation.
 export const ROOM_TYPE_OPTIONS_QUERY_KEY = ["room-types", "options"] as const;
+
+export const roomBlocksQueryKey = (roomId: string) => ["rooms", roomId, "blocks"] as const;

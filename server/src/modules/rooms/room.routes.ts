@@ -11,6 +11,9 @@ import {
     updateRoomHandler,
     updateRoomStatusHandler,
     deleteRoomHandler,
+    listRoomBlocksHandler,
+    createRoomBlockHandler,
+    deleteRoomBlockHandler,
 } from "./room.controller.js";
 
 export const roomRoutes: Router = Router();
@@ -26,3 +29,8 @@ roomRoutes.patch("/:id", requireTenantMutationAccess, updateRoomHandler);
 // that can ever change status.
 roomRoutes.patch("/:id/status", requireTenantMutationAccess, updateRoomStatusHandler);
 roomRoutes.delete("/:id", requireTenantMutationAccess, deleteRoomHandler);
+// Scheduled maintenance windows. Same inventory-mutation roles as room
+// status: taking a room out of the bookable pool is an inventory decision.
+roomRoutes.get("/:id/blocks", listRoomBlocksHandler);
+roomRoutes.post("/:id/blocks", requireTenantMutationAccess, createRoomBlockHandler);
+roomRoutes.delete("/:id/blocks/:blockId", requireTenantMutationAccess, deleteRoomBlockHandler);

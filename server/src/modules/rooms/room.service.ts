@@ -2,8 +2,9 @@ import { Prisma } from "../../generated/prisma/client.js";
 import type { RoomStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
-import type { CreateRoomInput, UpdateRoomInput } from "./room.schema.js";
-import type { RoomListItem } from "./room.types.js";
+import { todayBusinessDate } from "../../lib/business-date.js";
+import type { CreateRoomBlockInput, CreateRoomInput, UpdateRoomInput } from "./room.schema.js";
+import type { RoomBlockItem, RoomListItem } from "./room.types.js";
 
 // Housekeeping status transitions this foundation allows — see schema.prisma
 // for why OCCUPIED is deliberately not a Room status. Kept small and
@@ -22,14 +23,48 @@ const WITH_ROOM_TYPE = {
 };
 
 type RoomWithType = Prisma.RoomGetPayload<{ include: typeof WITH_ROOM_TYPE }>;
+type RoomBlockRow = Prisma.RoomBlockGetPayload<object>;
 
-function toListItem(room: RoomWithType): RoomListItem {
+// Same convention as reservations: DATE columns are UTC-midnight Dates.
+function parseCalendarDate(value: string): Date {
+    return new Date(`${value}T00:00:00.000Z`);
+}
+
+function toBlockItem(block: RoomBlockRow): RoomBlockItem {
+    return {
+        id: block.id,
+        roomId: block.roomId,
+        startDate: block.startDate.toISOString().slice(0, 10),
+        endDate: block.endDate.toISOString().slice(0, 10),
+        reason: block.reason,
+        createdAt: block.createdAt.toISOString(),
+    };
+}
+
+// Blocks covering the business date, keyed by room — one query for a whole
+// room list rather than one per room.
+async function activeBlocksByRoom(roomIds: string[]): Promise<Map<string, RoomBlockItem>> {
+    if (roomIds.length === 0) return new Map();
+    const today = parseCalendarDate(todayBusinessDate());
+    const blocks = await prisma.roomBlock.findMany({
+        where: { roomId: { in: roomIds }, startDate: { lte: today }, endDate: { gt: today } },
+    });
+    return new Map(blocks.map((block) => [block.roomId, toBlockItem(block)]));
+}
+
+async function withActiveBlock(room: RoomWithType): Promise<RoomListItem> {
+    const blocks = await activeBlocksByRoom([room.id]);
+    return toListItem(room, blocks.get(room.id) ?? null);
+}
+
+function toListItem(room: RoomWithType, activeBlock: RoomBlockItem | null = null): RoomListItem {
     return {
         id: room.id,
         roomNumber: room.roomNumber,
         floor: room.floor,
         roomTypeId: room.roomTypeId,
         status: room.status,
+        activeBlock,
         roomType: {
             id: room.roomType.id,
             name: room.roomType.name,
@@ -55,7 +90,8 @@ export async function listRooms(organizationId: string): Promise<RoomListItem[]>
         orderBy: [{ floor: "asc" }, { roomNumber: "asc" }],
         take: 1000,
     });
-    return rooms.map(toListItem);
+    const blocks = await activeBlocksByRoom(rooms.map((room) => room.id));
+    return rooms.map((room) => toListItem(room, blocks.get(room.id) ?? null));
 }
 
 async function findOwnedRoom(organizationId: string, id: string): Promise<RoomWithType> {
@@ -68,7 +104,7 @@ async function findOwnedRoom(organizationId: string, id: string): Promise<RoomWi
 }
 
 export async function getRoom(organizationId: string, id: string): Promise<RoomListItem> {
-    return toListItem(await findOwnedRoom(organizationId, id));
+    return withActiveBlock(await findOwnedRoom(organizationId, id));
 }
 
 // The one place a Room's roomTypeId is trusted from — cross-tenant
@@ -125,7 +161,7 @@ export async function updateRoom(
 
     try {
         const room = await prisma.room.update({ where: { id }, data, include: WITH_ROOM_TYPE });
-        return toListItem(room);
+        return withActiveBlock(room);
     } catch (err) {
         throw toFriendlyError(err, input.roomNumber ?? existing.roomNumber);
     }
@@ -173,7 +209,7 @@ export async function updateRoomStatus(
             data: { status },
             include: WITH_ROOM_TYPE,
         });
-        return toListItem(room);
+        return withActiveBlock(room);
     });
 }
 
@@ -190,4 +226,95 @@ export async function deleteRoom(organizationId: string, id: string): Promise<vo
         );
     }
     await prisma.room.delete({ where: { id } });
+}
+
+// Current and upcoming maintenance windows (already-ended ones are history
+// nobody acts on, so they're left out).
+export async function listRoomBlocks(
+    organizationId: string,
+    roomId: string,
+): Promise<RoomBlockItem[]> {
+    await findOwnedRoom(organizationId, roomId);
+    const today = parseCalendarDate(todayBusinessDate());
+    const blocks = await prisma.roomBlock.findMany({
+        where: { roomId, endDate: { gt: today } },
+        orderBy: { startDate: "asc" },
+    });
+    return blocks.map(toBlockItem);
+}
+
+export async function createRoomBlock(
+    organizationId: string,
+    roomId: string,
+    input: CreateRoomBlockInput,
+): Promise<RoomBlockItem> {
+    if (input.endDate <= todayBusinessDate()) {
+        throw new AppError(422, "A maintenance block must end after today.");
+    }
+    const startDate = parseCalendarDate(input.startDate);
+    const endDate = parseCalendarDate(input.endDate);
+
+    return prisma.$transaction(async (tx) => {
+        // Same room-row lock reservation create/update takes, so a booking
+        // and a block for the same room can't both pass their overlap check.
+        await tx.$queryRaw`SELECT id FROM room WHERE id = ${roomId} AND "organizationId" = ${organizationId} FOR UPDATE`;
+        const room = await tx.room.findFirst({ where: { id: roomId, organizationId } });
+        if (!room) throw new AppError(404, "Room not found");
+
+        // Never silently strand a guest: bookings in the window must be moved
+        // or cancelled first, so the conflict names them.
+        const bookings = await tx.reservation.findMany({
+            where: {
+                roomId,
+                status: { in: ["PENDING", "CONFIRMED", "CHECKED_IN"] },
+                checkInDate: { lt: endDate },
+                checkOutDate: { gt: startDate },
+            },
+            select: { guestName: true, checkInDate: true, checkOutDate: true },
+            orderBy: { checkInDate: "asc" },
+            take: 4,
+        });
+        if (bookings.length > 0) {
+            const shown = bookings
+                .slice(0, 3)
+                .map(
+                    (b) =>
+                        `${b.guestName} (${b.checkInDate.toISOString().slice(0, 10)} → ${b.checkOutDate.toISOString().slice(0, 10)})`,
+                )
+                .join(", ");
+            const more = bookings.length > 3 ? " and more" : "";
+            throw new AppError(
+                409,
+                `Room ${room.roomNumber} has bookings in that period: ${shown}${more}. Move or cancel them first.`,
+            );
+        }
+
+        const overlapping = await tx.roomBlock.findFirst({
+            where: { roomId, startDate: { lt: endDate }, endDate: { gt: startDate } },
+            select: { id: true },
+        });
+        if (overlapping) {
+            throw new AppError(
+                409,
+                `Room ${room.roomNumber} already has a maintenance block in that period.`,
+            );
+        }
+
+        const block = await tx.roomBlock.create({
+            data: { organizationId, roomId, startDate, endDate, reason: input.reason },
+        });
+        return toBlockItem(block);
+    });
+}
+
+// Ending maintenance early (or cancelling it) — always safe, it only frees dates.
+export async function deleteRoomBlock(
+    organizationId: string,
+    roomId: string,
+    blockId: string,
+): Promise<void> {
+    const { count } = await prisma.roomBlock.deleteMany({
+        where: { id: blockId, roomId, organizationId },
+    });
+    if (count === 0) throw new AppError(404, "Maintenance block not found");
 }

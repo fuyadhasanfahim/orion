@@ -248,8 +248,8 @@ async function main() {
             const start = 1 + seq * 2;
             seq++;
             return [
-                `2028-01-${String(start).padStart(2, "0")}`,
-                `2028-01-${String(start + 1).padStart(2, "0")}`,
+                `2020-01-${String(start).padStart(2, "0")}`,
+                `2020-01-${String(start + 1).padStart(2, "0")}`,
             ];
         }
         function freshPending() {
@@ -430,8 +430,8 @@ async function main() {
         const stillBlockingBase = await createReservation(orgA.id, {
             roomId: availRoom.id,
             ...guest("Avail Guest 5"),
-            checkInDate: "2028-05-01",
-            checkOutDate: "2028-05-05",
+            checkInDate: "2020-05-01",
+            checkOutDate: "2020-05-05",
         });
         const stillBlockingCheckedIn = await checkInReservation(
             orgA.id,
@@ -443,8 +443,8 @@ async function main() {
                 createReservation(orgA.id, {
                     roomId: availRoom.id,
                     ...guest("Avail Guest 6"),
-                    checkInDate: "2028-05-01",
-                    checkOutDate: "2028-05-05",
+                    checkInDate: "2020-05-01",
+                    checkOutDate: "2020-05-05",
                 }),
             (err: unknown) => err instanceof AppError && err.statusCode === 409,
             "CHECKED_IN reservation must still block overlapping bookings",

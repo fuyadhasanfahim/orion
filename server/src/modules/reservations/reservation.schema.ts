@@ -11,7 +11,7 @@ function isValidCalendarDate(value: string): boolean {
     return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-const calendarDateSchema = z
+export const calendarDateSchema = z
     .string()
     .regex(CALENDAR_DATE_REGEX, "Use YYYY-MM-DD")
     .refine(isValidCalendarDate, "Enter a valid date");

@@ -35,3 +35,12 @@ export function formatCalendarDate(value: string): string {
   if (!year || !month || !day) return value;
   return `${day} ${CALENDAR_MONTHS[month - 1]} ${year}`;
 }
+
+/**
+ * Today's calendar date (YYYY-MM-DD) in Orion's business timezone — the same
+ * "today" the server uses for check-in and maintenance-block rules, so the
+ * UI never disagrees with it because of the viewer's browser timezone.
+ */
+export function todayBusinessDate(): string {
+  return formatInTimeZone(new Date(), MARKET_TIMEZONE, "yyyy-MM-dd");
+}

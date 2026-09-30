@@ -118,6 +118,7 @@ model Organization {
   rooms        Room[]
   guests       Guest[]
   reservations Reservation[]
+  roomBlocks   RoomBlock[]
   invitations  Invitation[]
 
   @@map("organization")
@@ -200,11 +201,38 @@ model Room {
   // delete while Rooms exist) and this FK is the DB-level backstop.
   roomType     RoomType      @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
   reservations Reservation[]
+  blocks       RoomBlock[]
 
   @@unique([organizationId, roomNumber])
   @@index([organizationId])
   @@index([roomTypeId])
   @@map("room")
+}
+
+// Scheduled maintenance window: the room can't be booked for
+// [startDate, endDate) — endDate is exclusive, same convention as a
+// reservation's checkOutDate. Distinct from Room.status = OUT_OF_SERVICE,
+// which means "unusable right now, until someone says otherwise" and has no
+// dates. A block never overlaps an active reservation (enforced under the
+// room row lock in room.service.ts) or another block on the same room
+// (exclusion constraint in the add_room_blocks migration).
+model RoomBlock {
+  id             String   @id @default(cuid())
+  organizationId String
+  roomId         String
+  startDate      DateTime @db.Date
+  endDate        DateTime @db.Date
+  reason         String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  // Cascade, unlike Reservation's Restrict: a block is a plan, not history.
+  room         Room         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([roomId])
+  @@map("room_block")
 }
 
 enum ReservationStatus {

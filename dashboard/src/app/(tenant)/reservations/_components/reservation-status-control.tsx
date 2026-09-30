@@ -10,6 +10,7 @@ import { ConfirmModal } from "@/components/ui/modal";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { formatCalendarDate, todayBusinessDate } from "@/lib/format-date";
 import { ROOMS_QUERY_KEY } from "@/app/(tenant)/rooms/_components/rooms-query";
 import { HOUSEKEEPING_QUERY_KEY } from "@/app/(tenant)/housekeeping/_components/housekeeping-query";
 import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
@@ -77,7 +78,14 @@ export function ReservationStatusControl({
   }
 
   const busy = pendingAction !== null;
-  const roomReady = isRoomReadyForCheckIn(reservation.roomStatus);
+  // Mirrors the server's check-in guards (reservation.service.ts): arrival
+  // day or later, and a Clean/Inspected room. First failing reason wins.
+  const checkInBlockedReason =
+    reservation.checkInDate > todayBusinessDate()
+      ? `Arrives ${formatCalendarDate(reservation.checkInDate)}`
+      : !isRoomReadyForCheckIn(reservation.roomStatus)
+        ? `Room is ${ROOM_STATUS_LABEL[reservation.roomStatus].toLowerCase()} — not ready`
+        : null;
 
   return (
     <>
@@ -102,9 +110,9 @@ export function ReservationStatusControl({
         </DropdownTrigger>
         <DropdownContent align="start">
           {actions.map((action) => {
-            // The server refuses check-in into a room that isn't ready;
-            // offering it disabled (with the reason) beats a failing click.
-            const blocked = action === "check-in" && !roomReady;
+            // Offering check-in disabled (with the reason) beats a click
+            // the server would refuse anyway.
+            const blocked = action === "check-in" && checkInBlockedReason !== null;
             return (
               <DropdownItem
                 key={action}
@@ -121,9 +129,7 @@ export function ReservationStatusControl({
                 {blocked ? (
                   <span className="flex flex-col">
                     <span>{LIFECYCLE_ACTION_LABEL[action]}</span>
-                    <span className="text-xs text-muted-foreground">
-                      Room is {ROOM_STATUS_LABEL[reservation.roomStatus].toLowerCase()} — not ready
-                    </span>
+                    <span className="text-xs text-muted-foreground">{checkInBlockedReason}</span>
                   </span>
                 ) : (
                   LIFECYCLE_ACTION_LABEL[action]

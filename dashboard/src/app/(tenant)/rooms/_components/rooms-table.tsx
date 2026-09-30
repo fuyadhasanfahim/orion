@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BedDouble, Pencil, Trash2 } from "lucide-react";
+import { BedDouble, Pencil, Trash2, Wrench } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -18,6 +18,9 @@ import { hasTenantRole } from "@/lib/tenant/access";
 import { ROOMS_QUERY_KEY } from "./rooms-query";
 import { RoomFormDialog } from "./room-form-dialog";
 import { RoomStatusControl } from "./room-status-control";
+import { RoomBlocksDialog } from "./room-blocks-dialog";
+import { Badge } from "@/components/ui/badge";
+import { formatCalendarDate } from "@/lib/format-date";
 import type { RoomListItem } from "./types";
 
 // Mirrors the server's INVENTORY_MUTATION_ROLES (require-tenant-context.ts)
@@ -33,6 +36,7 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
   });
   const [deleting, setDeleting] = React.useState<RoomListItem | null>(null);
   const [deleteLoading, setDeleteLoading] = React.useState(false);
+  const [maintenanceRoom, setMaintenanceRoom] = React.useState<RoomListItem | null>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ROOMS_QUERY_KEY,
@@ -117,10 +121,20 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
               <TableCell>{room.roomType.capacity} guests</TableCell>
               <TableCell>{formatBDT(room.roomType.basePrice)}</TableCell>
               <TableCell>
-                <RoomStatusControl room={room} canEdit={canEditStatus} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <RoomStatusControl room={room} canEdit={canEditStatus} />
+                  {room.activeBlock && (
+                    <Badge variant="destructive" title={room.activeBlock.reason}>
+                      Maintenance until {formatCalendarDate(room.activeBlock.endDate)}
+                    </Badge>
+                  )}
+                </div>
               </TableCell>
               <TableCell>
                 <div className="flex items-center justify-end gap-2">
+                  <Button variant="outline" size="sm" icon={<Wrench />} onClick={() => setMaintenanceRoom(room)}>
+                    Maintenance
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -143,6 +157,12 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
         open={editing.open}
         room={editing.room}
         onOpenChange={(open) => setEditing((prev) => ({ ...prev, open }))}
+      />
+
+      <RoomBlocksDialog
+        room={maintenanceRoom}
+        canEdit={canEditStatus}
+        onOpenChange={(open) => !open && setMaintenanceRoom(null)}
       />
 
       <ConfirmModal

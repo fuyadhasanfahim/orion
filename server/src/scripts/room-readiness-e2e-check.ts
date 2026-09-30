@@ -1,8 +1,10 @@
 // Runnable self-check for how housekeeping status and reservations interact:
 // booking ignores housekeeping state, check-in requires a ready room and an
 // empty room, check-out marks the room DIRTY, an occupied room can't be taken
-// out of service, rooms with history can't be deleted, and the Postgres
-// exclusion constraints back all of it up even if app code is bypassed.
+// out of service, rooms with history can't be deleted, check-in opens on the
+// arrival date, maintenance blocks and bookings never overlap, and the
+// Postgres exclusion constraints back all of it up even if app code is
+// bypassed.
 // Creates its own temporary organization and deletes everything on exit.
 // Run with:
 //   pnpm check:room-readiness
@@ -15,7 +17,17 @@ import {
     checkOutReservation,
     getReservation,
 } from "../modules/reservations/reservation.service.js";
-import { deleteRoom, updateRoomStatus } from "../modules/rooms/room.service.js";
+import {
+    createRoomBlock,
+    deleteRoom,
+    deleteRoomBlock,
+    getRoom,
+    listRoomBlocks,
+    listRooms,
+    updateRoomStatus,
+} from "../modules/rooms/room.service.js";
+import { updateReservation } from "../modules/reservations/reservation.service.js";
+import { todayBusinessDate } from "../lib/business-date.js";
 import { listHousekeepingRooms } from "../modules/housekeeping/housekeeping.service.js";
 import { AppError } from "../core/errors.js";
 import type { RoomStatus } from "../generated/prisma/enums.js";
@@ -71,7 +83,7 @@ async function main() {
 
         // --- 1. Booking ignores housekeeping state (except OUT_OF_SERVICE). ---
         const dirtyRoom = await newRoom("DIRTY");
-        const bookedDirty = await confirmedBooking(dirtyRoom.id, "2030-01-01", "2030-01-03");
+        const bookedDirty = await confirmedBooking(dirtyRoom.id, "2020-01-01", "2020-01-03");
         assert.equal(bookedDirty.status, "CONFIRMED", "a DIRTY room can still be booked");
         assert.equal(bookedDirty.roomStatus, "DIRTY", "reservation exposes the room's status");
         console.log("✓ DIRTY room can be booked; reservation exposes roomStatus");
@@ -94,7 +106,7 @@ async function main() {
             "INSPECTED room accepts check-in",
         );
         const cleanRoom = await newRoom("CLEAN");
-        const bookedClean = await confirmedBooking(cleanRoom.id, "2030-01-01", "2030-01-03");
+        const bookedClean = await confirmedBooking(cleanRoom.id, "2020-01-01", "2020-01-03");
         assert.equal(
             (await checkInReservation(org.id, bookedClean.id)).status,
             "CHECKED_IN",
@@ -142,9 +154,9 @@ async function main() {
 
         // --- 6. One in-house guest per room: overstaying guest blocks the next check-in. ---
         const turnRoom = await newRoom("CLEAN");
-        const overstayer = await confirmedBooking(turnRoom.id, "2030-02-01", "2030-02-03");
+        const overstayer = await confirmedBooking(turnRoom.id, "2020-02-01", "2020-02-03");
         await checkInReservation(org.id, overstayer.id);
-        const nextGuest = await confirmedBooking(turnRoom.id, "2030-02-03", "2030-02-05");
+        const nextGuest = await confirmedBooking(turnRoom.id, "2020-02-03", "2020-02-05");
         await assert.rejects(
             () => checkInReservation(org.id, nextGuest.id),
             is409,
@@ -172,7 +184,7 @@ async function main() {
                 },
             });
         await assert.rejects(
-            () => raw("2030-02-04", "2030-02-06", "PENDING"),
+            () => raw("2020-02-04", "2020-02-06", "PENDING"),
             (err: unknown) => JSON.stringify(err).includes("reservation_no_overlap"),
             "DB must reject an overlapping active booking",
         );
@@ -182,7 +194,7 @@ async function main() {
             "DB must reject a second CHECKED_IN reservation for the same room",
         );
         // The API surfaces a constraint hit as a 409 conflict, not a 400/500.
-        const dbError = await raw("2030-02-04", "2030-02-06", "PENDING").catch((e: unknown) => e);
+        const dbError = await raw("2020-02-04", "2020-02-06", "PENDING").catch((e: unknown) => e);
         let sent: { status?: number; body?: { error: { message: string } } } = {};
         const res = {
             status(code: number) {
@@ -197,7 +209,7 @@ async function main() {
         assert.equal(sent.status, 409, "constraint violation maps to HTTP 409");
         assert.match(sent.body?.error.message ?? "", /not available/);
         sent = {};
-        const adjacent = await raw("2030-02-05", "2030-02-07", "PENDING");
+        const adjacent = await raw("2020-02-05", "2020-02-07", "PENDING");
         assert.ok(adjacent.id, "back-to-back stays ([) ranges) are allowed by the DB");
         console.log(
             "✓ Postgres exclusion constraints back up overlap + single-occupant rules (API returns 409)",
@@ -214,9 +226,143 @@ async function main() {
         assert.equal(await prisma.room.count({ where: { id: emptyRoom.id } }), 0);
         console.log("✓ delete refused for rooms with history, allowed for unused rooms");
 
+        // Dates relative to the hotel's business date (Asia/Dhaka).
+        function day(offset: number): string {
+            const d = new Date(`${todayBusinessDate()}T00:00:00Z`);
+            d.setUTCDate(d.getUTCDate() + offset);
+            return d.toISOString().slice(0, 10);
+        }
+
+        // --- 9. Check-in opens on the arrival date, not before. ---
+        const earlyRoom = await newRoom("CLEAN");
+        const tomorrowArrival = await confirmedBooking(earlyRoom.id, day(1), day(3));
+        await assert.rejects(
+            () => checkInReservation(org.id, tomorrowArrival.id),
+            (err: unknown) => is409(err) && /arrival date/.test((err as Error).message),
+            "check-in before the arrival date must be refused",
+        );
+        const moved = await updateReservation(org.id, tomorrowArrival.id, {
+            checkInDate: day(0),
+        });
+        assert.equal(
+            (await checkInReservation(org.id, moved.id)).status,
+            "CHECKED_IN",
+            "early arrival works once the check-in date is moved to today",
+        );
+        console.log("✓ check-in refused before the arrival date; allowed after moving the date");
+
+        // --- 10. Maintenance blocks: bookings and blocks never overlap. ---
+        const blockRoom = await newRoom("CLEAN");
+        const block = await createRoomBlock(org.id, blockRoom.id, {
+            startDate: day(10),
+            endDate: day(15),
+            reason: "AC replacement",
+        });
+        assert.deepEqual(
+            (await listRoomBlocks(org.id, blockRoom.id)).map((b) => b.id),
+            [block.id],
+            "upcoming block is listed",
+        );
+        await assert.rejects(
+            () => confirmedBooking(blockRoom.id, day(12), day(13)),
+            (err: unknown) => is409(err) && /maintenance/.test((err as Error).message),
+            "booking inside a block must be refused",
+        );
+        await assert.rejects(
+            () => confirmedBooking(blockRoom.id, day(8), day(11)),
+            is409,
+            "booking overlapping the block's start must be refused",
+        );
+        const adjacentBefore = await confirmedBooking(blockRoom.id, day(8), day(10));
+        const adjacentAfter = await confirmedBooking(blockRoom.id, day(15), day(17));
+        assert.ok(
+            adjacentBefore.id && adjacentAfter.id,
+            "bookings touching the block edges are fine",
+        );
+        await assert.rejects(
+            () => updateReservation(org.id, adjacentAfter.id, { checkInDate: day(14) }),
+            is409,
+            "moving a booking into a block must be refused",
+        );
+        console.log("✓ bookings refused inside a block, allowed right up to its edges");
+
+        await assert.rejects(
+            () =>
+                createRoomBlock(org.id, blockRoom.id, {
+                    startDate: day(9),
+                    endDate: day(10),
+                    reason: "Paint",
+                }),
+            (err: unknown) => is409(err) && /Guest \d+/.test((err as Error).message),
+            "a block over an existing booking must be refused, naming the guest",
+        );
+        await assert.rejects(
+            () =>
+                createRoomBlock(org.id, blockRoom.id, {
+                    startDate: day(14),
+                    endDate: day(15),
+                    reason: "Overlap",
+                }),
+            is409,
+            "overlapping blocks must be refused",
+        );
+        await assert.rejects(
+            () =>
+                createRoomBlock(org.id, blockRoom.id, {
+                    startDate: day(-5),
+                    endDate: day(0),
+                    reason: "Past",
+                }),
+            (err: unknown) => err instanceof AppError && err.statusCode === 422,
+            "a block that has already ended must be refused",
+        );
+        await assert.rejects(
+            () =>
+                prisma.roomBlock.create({
+                    data: {
+                        organizationId: org.id,
+                        roomId: blockRoom.id,
+                        startDate: new Date(`${day(11)}T00:00:00Z`),
+                        endDate: new Date(`${day(12)}T00:00:00Z`),
+                        reason: "Raw",
+                    },
+                }),
+            (err: unknown) => JSON.stringify(err).includes("room_block_no_overlap"),
+            "DB must reject overlapping blocks even if app checks are bypassed",
+        );
+        console.log(
+            "✓ blocks refused over bookings, over other blocks, in the past, and at the DB",
+        );
+
+        // Active-today block surfaces on the room; a future one doesn't.
+        assert.equal((await getRoom(org.id, blockRoom.id)).activeBlock, null);
+        const todayRoom = await newRoom("CLEAN");
+        const todayBlock = await createRoomBlock(org.id, todayRoom.id, {
+            startDate: day(0),
+            endDate: day(2),
+            reason: "Plumbing",
+        });
+        const listed = (await listRooms(org.id)).find((r) => r.id === todayRoom.id);
+        assert.equal(listed?.activeBlock?.id, todayBlock.id, "room list exposes today's block");
+        console.log("✓ room list exposes the block active today");
+
+        // Removing a block frees its dates; other tenants can't touch it.
+        await assert.rejects(
+            () => deleteRoomBlock("some-other-org", blockRoom.id, block.id),
+            (err: unknown) => err instanceof AppError && err.statusCode === 404,
+        );
+        await assert.rejects(
+            () => listRoomBlocks("some-other-org", blockRoom.id),
+            (err: unknown) => err instanceof AppError && err.statusCode === 404,
+        );
+        await deleteRoomBlock(org.id, blockRoom.id, block.id);
+        assert.ok((await confirmedBooking(blockRoom.id, day(12), day(13))).id);
+        console.log("✓ deleting a block frees its dates; tenant isolation holds");
+
         console.log("\nAll room readiness checks passed.");
     } finally {
         await prisma.reservation.deleteMany({ where: { organizationId: org.id } });
+        await prisma.roomBlock.deleteMany({ where: { organizationId: org.id } });
         await prisma.guest.deleteMany({ where: { organizationId: org.id } });
         await prisma.room.deleteMany({ where: { organizationId: org.id } });
         await prisma.roomType.deleteMany({ where: { organizationId: org.id } });
