@@ -108,3 +108,40 @@ export function requireStaffInvitationAccess(
     }
     next();
 }
+
+// Generic form of the gates above for newer modules: PLATFORM_VIEW is always
+// read-only, and only `roles` pass. Must run after requireTenantContext.
+export function requireTenantRole(roles: readonly string[], deniedMessage: string) {
+    const allowed = new Set(roles);
+    return (req: Request, _res: Response, next: NextFunction): void => {
+        const { access } = (req as TenantScopedRequest).tenant;
+        if (access.mode === "PLATFORM_VIEW") {
+            next(new AppError(403, "Platform view is read-only"));
+            return;
+        }
+        if (!allowed.has(access.role)) {
+            next(new AppError(403, deniedMessage));
+            return;
+        }
+        next();
+    };
+}
+
+// Money is readable by the front desk and finance, not by housekeeping or
+// maintenance. PLATFORM_VIEW (Super Admin) may read, never write.
+export const BILLING_ROLES = ["OWNER", "ADMIN", "MANAGER", "RECEPTIONIST", "ACCOUNTANT"] as const;
+// Voiding reverses money already on the books — supervisors and finance only.
+export const BILLING_VOID_ROLES = ["OWNER", "ADMIN", "MANAGER", "ACCOUNTANT"] as const;
+export const SETTINGS_ROLES = ["OWNER", "ADMIN"] as const;
+
+export function requireBillingRead(req: Request, _res: Response, next: NextFunction): void {
+    const { access } = (req as TenantScopedRequest).tenant;
+    if (
+        access.mode === "PLATFORM_VIEW" ||
+        (BILLING_ROLES as readonly string[]).includes(access.role)
+    ) {
+        next();
+        return;
+    }
+    next(new AppError(403, "Your role does not allow viewing billing"));
+}

@@ -271,6 +271,26 @@ export async function updateReservation(
         });
         if (!existing) throw new AppError(404, "Reservation not found");
 
+        // The invoice snapshotted the room charge from these dates and this
+        // room — changing them afterwards would make the stay disagree with
+        // its bill. Guest contact/notes edits stay allowed.
+        const stayChanging =
+            input.roomId !== undefined ||
+            input.checkInDate !== undefined ||
+            input.checkOutDate !== undefined;
+        if (stayChanging) {
+            const invoice = await tx.invoice.findUnique({
+                where: { reservationId: id },
+                select: { number: true },
+            });
+            if (invoice) {
+                throw new AppError(
+                    409,
+                    `Invoice ${invoice.number} has been issued — the room and dates can't change anymore.`,
+                );
+            }
+        }
+
         const targetRoomId = input.roomId ?? existing.roomId;
         await lockRoomRow(tx, targetRoomId);
 

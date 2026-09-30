@@ -1,0 +1,59 @@
+import { z } from "zod";
+import { calendarDateSchema } from "../reservations/reservation.schema.js";
+
+// Money crosses the API as a decimal string and is never turned into a float
+// server-side — Prisma.Decimal takes the validated string as-is. Numbers are
+// accepted for convenience but must also stringify to ≤ 2 decimals.
+export const moneySchema = z
+    .union([z.string().trim(), z.number()])
+    .transform(String)
+    .pipe(z.string().regex(/^\d{1,10}(\.\d{1,2})?$/, "Enter an amount with at most 2 decimals"));
+
+const positiveMoneySchema = moneySchema.refine((v) => Number(v) > 0, "Amount must be more than 0");
+
+export const reservationIdParamSchema = z.object({ id: z.string().min(1) });
+export const chargeParamSchema = z.object({ id: z.string().min(1), chargeId: z.string().min(1) });
+export const paymentParamSchema = z.object({ id: z.string().min(1), paymentId: z.string().min(1) });
+export const invoiceIdParamSchema = z.object({ id: z.string().min(1) });
+
+export const chargeCategorySchema = z.enum([
+    "FOOD_BEVERAGE",
+    "LAUNDRY",
+    "MINIBAR",
+    "EXTRA_BED",
+    "TRANSPORT",
+    "OTHER",
+]);
+
+export const createChargeSchema = z.object({
+    category: chargeCategorySchema,
+    description: z.string().trim().min(1, "Enter a description").max(200),
+    quantity: z.number().int().min(1).max(1000),
+    unitPrice: moneySchema,
+    // Defaults to today's business date.
+    serviceDate: calendarDateSchema.optional(),
+});
+
+export const paymentMethodSchema = z.enum([
+    "CASH",
+    "BKASH",
+    "NAGAD",
+    "ROCKET",
+    "CARD",
+    "BANK_TRANSFER",
+]);
+
+export const createPaymentSchema = z.object({
+    type: z.enum(["PAYMENT", "REFUND"]).default("PAYMENT"),
+    method: paymentMethodSchema,
+    amount: positiveMoneySchema,
+    reference: z.string().trim().max(100).optional(),
+    note: z.string().trim().max(500).optional(),
+});
+
+export const voidSchema = z.object({
+    reason: z.string().trim().min(1, "Enter a reason").max(500),
+});
+
+export type CreateChargeInput = z.infer<typeof createChargeSchema>;
+export type CreatePaymentInput = z.infer<typeof createPaymentSchema>;

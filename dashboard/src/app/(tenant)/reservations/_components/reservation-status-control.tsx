@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Dropdown, DropdownTrigger, DropdownContent, DropdownItem } from "@/components/ui/dropdown";
 import { Spinner } from "@/components/ui/spinner";
@@ -11,6 +11,8 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { formatCalendarDate, todayBusinessDate } from "@/lib/format-date";
+import { formatMoney } from "@/lib/format-currency";
+import { INVOICES_QUERY_KEY, folioQueryKey, type Folio } from "@/lib/billing";
 import { ROOMS_QUERY_KEY } from "@/app/(tenant)/rooms/_components/rooms-query";
 import { HOUSEKEEPING_QUERY_KEY } from "@/app/(tenant)/housekeeping/_components/housekeeping-query";
 import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
@@ -46,6 +48,15 @@ export function ReservationStatusControl({
   const [pendingAction, setPendingAction] = React.useState<LifecycleAction | null>(null);
   const [confirmAction, setConfirmAction] = React.useState<LifecycleAction | null>(null);
 
+  // Check-out confirms against the live folio so an unpaid balance is never
+  // missed at the desk. Not a hard block: company/city-ledger stays settle later.
+  const { data: checkoutFolio, isLoading: checkoutFolioLoading } = useQuery({
+    queryKey: folioQueryKey(reservation.id),
+    queryFn: () => api.get<Folio>(`/api/billing/reservations/${reservation.id}/folio`),
+    enabled: confirmAction === "check-out",
+  });
+  const checkoutBalance = checkoutFolio ? Number(checkoutFolio.totals.balance) : 0;
+
   const badge = (
     <Badge variant={RESERVATION_STATUS_VARIANT[reservation.status]} dot>
       {RESERVATION_STATUS_LABEL[reservation.status]}
@@ -67,6 +78,9 @@ export function ReservationStatusControl({
         queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: HOUSEKEEPING_QUERY_KEY }),
+        // Cancel/no-show drop the room charge from the folio.
+        queryClient.invalidateQueries({ queryKey: folioQueryKey(reservation.id) }),
+        queryClient.invalidateQueries({ queryKey: INVOICES_QUERY_KEY }),
       ]);
     } catch (err) {
       const message =
@@ -119,7 +133,7 @@ export function ReservationStatusControl({
                 destructive={DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action)}
                 disabled={busy || blocked}
                 onSelect={() => {
-                  if (DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action)) {
+                  if (DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action) || action === "check-out") {
                     setConfirmAction(action);
                   } else {
                     void runAction(action);
@@ -144,10 +158,26 @@ export function ReservationStatusControl({
         open={confirmAction !== null}
         onOpenChange={(open) => !open && setConfirmAction(null)}
         title={confirmAction ? LIFECYCLE_CONFIRM_COPY[confirmAction]!.title : ""}
-        description={confirmAction ? LIFECYCLE_CONFIRM_COPY[confirmAction]!.description : undefined}
-        confirmText={confirmAction ? LIFECYCLE_ACTION_LABEL[confirmAction] : "Confirm"}
-        destructive
-        loading={confirmAction !== null && pendingAction === confirmAction}
+        description={
+          confirmAction === "check-out"
+            ? checkoutFolioLoading
+              ? "Checking the folio balance…"
+              : checkoutBalance > 0
+                ? `${formatMoney(String(checkoutBalance))} is still unpaid. Collect it in the folio first, or check out anyway if it's billed to a company.`
+                : "The folio is settled. The room will be marked Dirty for housekeeping."
+            : confirmAction
+              ? LIFECYCLE_CONFIRM_COPY[confirmAction]!.description
+              : undefined
+        }
+        confirmText={
+          confirmAction === "check-out" && checkoutBalance > 0
+            ? "Check out anyway"
+            : confirmAction
+              ? LIFECYCLE_ACTION_LABEL[confirmAction]
+              : "Confirm"
+        }
+        destructive={confirmAction !== null && DESTRUCTIVE_LIFECYCLE_ACTIONS.has(confirmAction)}
+        loading={(confirmAction !== null && pendingAction === confirmAction) || (confirmAction === "check-out" && checkoutFolioLoading)}
         onConfirm={() => confirmAction && runAction(confirmAction)}
       />
     </>

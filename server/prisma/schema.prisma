@@ -24,6 +24,14 @@ model User {
   accounts      Account[]
   memberships   OrganizationMembership[]
 
+  // Billing audit trail — Restrict: a user who has posted or collected money
+  // can't be hard-deleted out from under that history.
+  chargesPosted  FolioCharge[] @relation("ChargePostedBy")
+  chargesVoided  FolioCharge[] @relation("ChargeVoidedBy")
+  paymentsTaken  Payment[]     @relation("PaymentReceivedBy")
+  paymentsVoided Payment[]     @relation("PaymentVoidedBy")
+  invoicesIssued Invoice[]     @relation("InvoiceIssuedBy")
+
   @@unique([email])
   @@map("user")
 }
@@ -102,14 +110,33 @@ enum TenantRole {
 }
 
 model Organization {
-  id        String   @id @default(cuid())
-  name      String
-  slug      String   @unique
-  country   String   @default("Bangladesh")
-  currency  String   @default("BDT")
-  timezone  String   @default("Asia/Dhaka")
-  city      String
-  address   String
+  id       String @id @default(cuid())
+  name     String
+  slug     String @unique
+  country  String @default("Bangladesh")
+  currency String @default("BDT")
+  timezone String @default("Asia/Dhaka")
+  city     String
+  address  String
+
+  // Hotel settings (Settings page). Printed on invoices and used by billing.
+  phone             String?
+  email             String?
+  // NBR Business Identification Number, shown on VAT invoices.
+  vatRegistrationNo String?
+  // Percentages (e.g. 15.00). Service charge applies to the subtotal; VAT
+  // applies to subtotal + service charge. Both 0..100 — CHECK constraints in
+  // the add_billing migration. Invoices snapshot the rates in effect when
+  // issued, so changing these never alters an issued invoice.
+  vatRate           Decimal @default(0) @db.Decimal(5, 2)
+  serviceChargeRate Decimal @default(0) @db.Decimal(5, 2)
+  // "HH:MM" (24h), the hotel's standard times — informational for now.
+  checkInTime       String  @default("14:00")
+  checkOutTime      String  @default("12:00")
+  // Last issued invoice number for this hotel; bumped atomically (UPDATE ...
+  // RETURNING) inside the issuing transaction so numbers are gap-free.
+  invoiceSequence   Int     @default(0)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -120,6 +147,9 @@ model Organization {
   reservations Reservation[]
   roomBlocks   RoomBlock[]
   invitations  Invitation[]
+  folioCharges FolioCharge[]
+  payments     Payment[]
+  invoices     Invoice[]
 
   @@map("organization")
 }
@@ -310,6 +340,10 @@ model Reservation {
   // FK is the DB-level backstop for whenever that exists).
   guest        Guest        @relation(fields: [guestId], references: [id], onDelete: Restrict)
 
+  charges  FolioCharge[]
+  payments Payment[]
+  invoice  Invoice?
+
   @@index([organizationId])
   @@index([roomId])
   @@index([guestId])
@@ -317,4 +351,141 @@ model Reservation {
   @@index([checkInDate])
   @@index([checkOutDate])
   @@map("reservation")
+}
+
+// ─── Billing ────────────────────────────────────────────────────────────────
+// A reservation's folio = its room charge (derived: nights × the snapshotted
+// nightlyRate, never stored) + FolioCharges, settled by Payments. Money rows
+// are never deleted — a mistake is voided with a reason, so the history of
+// who posted/collected what always survives. Issuing the Invoice snapshots
+// every line, rate and total and locks the folio's charges.
+
+enum ChargeCategory {
+  FOOD_BEVERAGE
+  LAUNDRY
+  MINIBAR
+  EXTRA_BED
+  TRANSPORT
+  OTHER
+}
+
+model FolioCharge {
+  id             String         @id @default(cuid())
+  organizationId String
+  reservationId  String
+  category       ChargeCategory
+  description    String
+  quantity       Int
+  unitPrice      Decimal        @db.Decimal(12, 2)
+  // quantity × unitPrice, stored so sums are plain SQL; a CHECK constraint
+  // keeps it honest.
+  amount         Decimal        @db.Decimal(12, 2)
+  serviceDate    DateTime       @db.Date
+  postedById     String
+  createdAt      DateTime       @default(now())
+
+  voidedAt   DateTime?
+  voidedById String?
+  voidReason String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  reservation  Reservation  @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  postedBy     User         @relation("ChargePostedBy", fields: [postedById], references: [id], onDelete: Restrict)
+  voidedBy     User?        @relation("ChargeVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([reservationId])
+  @@map("folio_charge")
+}
+
+enum PaymentMethod {
+  CASH
+  BKASH
+  NAGAD
+  ROCKET
+  CARD
+  BANK_TRANSFER
+}
+
+enum PaymentType {
+  PAYMENT
+  REFUND
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  organizationId String
+  reservationId  String
+  type           PaymentType
+  method         PaymentMethod
+  // Always positive; `type` carries the direction.
+  amount         Decimal       @db.Decimal(12, 2)
+  // Transaction ID for bKash/Nagad/card, cheque/transfer ref, etc.
+  reference      String?
+  note           String?
+  receivedById   String
+  receivedAt     DateTime      @default(now())
+
+  voidedAt   DateTime?
+  voidedById String?
+  voidReason String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  reservation  Reservation  @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  receivedBy   User         @relation("PaymentReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict)
+  voidedBy     User?        @relation("PaymentVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([reservationId])
+  @@map("payment")
+}
+
+model Invoice {
+  id             String   @id @default(cuid())
+  organizationId String
+  // One final invoice per stay.
+  reservationId  String   @unique
+  // e.g. INV-2026-00001 — unique per hotel.
+  number         String
+  issuedAt       DateTime @default(now())
+  issuedById     String
+
+  // Snapshot at issue time — the invoice must read the same forever.
+  guestName    String
+  guestPhone   String
+  guestEmail   String?
+  roomNumber   String
+  checkInDate  DateTime @db.Date
+  checkOutDate DateTime @db.Date
+
+  subtotal          Decimal @db.Decimal(12, 2)
+  serviceChargeRate Decimal @db.Decimal(5, 2)
+  serviceCharge     Decimal @db.Decimal(12, 2)
+  vatRate           Decimal @db.Decimal(5, 2)
+  vatAmount         Decimal @db.Decimal(12, 2)
+  total             Decimal @db.Decimal(12, 2)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  reservation  Reservation   @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  issuedBy     User          @relation("InvoiceIssuedBy", fields: [issuedById], references: [id], onDelete: Restrict)
+  lines        InvoiceLine[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId])
+  @@map("invoice")
+}
+
+model InvoiceLine {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  position    Int
+  description String
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(12, 2)
+  amount      Decimal @db.Decimal(12, 2)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, position])
+  @@map("invoice_line")
 }

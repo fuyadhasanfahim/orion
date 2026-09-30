@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarCheck, Eye, Pencil } from "lucide-react";
+import { CalendarCheck, Eye, Pencil, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -20,6 +20,8 @@ import { ReservationDetailDialog } from "./reservation-detail-dialog";
 import { Badge } from "@/components/ui/badge";
 import { ROOM_STATUS_LABEL, ROOM_STATUS_VARIANT } from "@/app/(tenant)/rooms/_components/room-status";
 import { ReservationStatusControl } from "./reservation-status-control";
+import { FolioDialog } from "./folio-dialog";
+import { BILLING_ROLES, BILLING_VOID_ROLES, canReadBilling } from "@/lib/billing";
 import { isRoomReadyForCheckIn } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
 
@@ -36,6 +38,8 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
     reservation: null,
   });
   const [viewingId, setViewingId] = React.useState<string | null>(null);
+  const [folioId, setFolioId] = React.useState<string | null>(null);
+  const showFolio = canReadBilling(access);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: RESERVATIONS_QUERY_KEY,
@@ -135,6 +139,16 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
                     >
                       View
                     </Button>
+                    {showFolio && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={<Wallet />}
+                        onClick={() => setFolioId(reservation.id)}
+                      >
+                        Folio
+                      </Button>
+                    )}
                     {editable && (
                       <Button
                         variant="outline"
@@ -163,6 +177,12 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
         open={viewingId !== null}
         reservationId={viewingId}
         onOpenChange={(open) => !open && setViewingId(null)}
+      />
+      <FolioDialog
+        reservationId={folioId}
+        onOpenChange={(open) => !open && setFolioId(null)}
+        canBill={hasTenantRole(access, BILLING_ROLES)}
+        canVoid={hasTenantRole(access, BILLING_VOID_ROLES)}
       />
     </>
   );
