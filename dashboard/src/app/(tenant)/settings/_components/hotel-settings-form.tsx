@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TimePicker } from "@/components/ui/time-picker";
 import { FormField } from "@/components/ui/form-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, PageError } from "@/components/ui/alert";
@@ -75,6 +76,7 @@ export function HotelSettingsForm({ access }: { access: TenantContext["access"] 
 
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors, isSubmitting, isDirty },
@@ -112,15 +114,17 @@ export function HotelSettingsForm({ access }: { access: TenantContext["access"] 
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="max-w-3xl space-y-6">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
       {!canEdit && (
         <Alert variant="info" title="View only">
           Only the owner or an admin can change hotel settings.
         </Alert>
       )}
 
-      <fieldset disabled={!canEdit} className="space-y-6">
-        <Card>
+      {/* Two columns on wide screens: the profile on the left, the money and
+          front-desk settings stacked on the right. */}
+      <fieldset disabled={!canEdit} className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <Card className="xl:row-span-2">
           <CardHeader>
             <CardTitle>Hotel profile</CardTitle>
             <CardDescription>Printed at the top of every invoice.</CardDescription>
@@ -154,16 +158,18 @@ export function HotelSettingsForm({ access }: { access: TenantContext["access"] 
               folios not yet invoiced — issued invoices keep their rates.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField label="VAT (%)" error={errors.vatRate?.message} required>
               <Input inputMode="decimal" placeholder="15" {...register("vatRate")} />
             </FormField>
             <FormField label="Service charge (%)" error={errors.serviceChargeRate?.message} required>
               <Input inputMode="decimal" placeholder="10" {...register("serviceChargeRate")} />
             </FormField>
-            <FormField label="BIN (VAT registration)" error={errors.vatRegistrationNo?.message} optional>
-              <Input placeholder="000000000-0000" {...register("vatRegistrationNo")} />
-            </FormField>
+            <div className="sm:col-span-2">
+              <FormField label="BIN (VAT registration)" error={errors.vatRegistrationNo?.message} optional>
+                <Input placeholder="000000000-0000" {...register("vatRegistrationNo")} />
+              </FormField>
+            </div>
           </CardContent>
         </Card>
 
@@ -174,10 +180,18 @@ export function HotelSettingsForm({ access }: { access: TenantContext["access"] 
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField label="Check-in time" error={errors.checkInTime?.message} required>
-              <Input type="time" {...register("checkInTime")} />
+              <Controller
+                control={control}
+                name="checkInTime"
+                render={({ field }) => <TimePicker value={field.value} onChange={field.onChange} disabled={!canEdit} />}
+              />
             </FormField>
             <FormField label="Check-out time" error={errors.checkOutTime?.message} required>
-              <Input type="time" {...register("checkOutTime")} />
+              <Controller
+                control={control}
+                name="checkOutTime"
+                render={({ field }) => <TimePicker value={field.value} onChange={field.onChange} disabled={!canEdit} />}
+              />
             </FormField>
           </CardContent>
         </Card>
@@ -185,7 +199,12 @@ export function HotelSettingsForm({ access }: { access: TenantContext["access"] 
 
       {canEdit && (
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" disabled={!isDirty || isSubmitting} onClick={() => reset(toFormValues(data))}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={!isDirty || isSubmitting}
+            onClick={() => reset(toFormValues(data))}
+          >
             Discard
           </Button>
           <Button type="submit" disabled={!isDirty} loading={isSubmitting} loadingText="Saving…">
