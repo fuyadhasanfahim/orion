@@ -3,15 +3,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
-import {
-  BedDouble,
-  CalendarCheck,
-  History,
-  Settings,
-  UserCog,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
+import { BedDouble, CalendarCheck, History, Settings, UserCog, Wallet, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
@@ -20,7 +12,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format-date";
@@ -163,11 +154,13 @@ export function ActivityLog() {
                       <p className="text-sm text-foreground">{item.summary}</p>
                       <p className="text-xs text-muted-foreground">
                         <span className="font-medium">{item.actorName}</span> · {c.label} ·{" "}
-                        <SimpleTooltip label={formatDateTime(item.createdAt)}>
-                          <time dateTime={item.createdAt} className="cursor-default">
-                            {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
-                          </time>
-                        </SimpleTooltip>
+                        <time
+                          dateTime={item.createdAt}
+                          title={formatDateTime(item.createdAt)}
+                          className="cursor-default"
+                        >
+                          {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
+                        </time>
                       </p>
                     </div>
                   </li>

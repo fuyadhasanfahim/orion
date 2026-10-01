@@ -4,16 +4,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
-import {
-  AlertTriangle,
-  ArrowRight,
-  BarChart3,
-  CalendarCheck,
-  History,
-  LogIn,
-  LogOut,
-  Wallet,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, BarChart3, CalendarCheck, History, LogIn, LogOut, Wallet } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BarChart } from "@/components/ui/bar-chart";
 import { AnimatedNumber } from "@/components/ui/stat-card";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { formatCalendarDate, todayBusinessDate } from "@/lib/format-date";
@@ -201,9 +191,12 @@ function TodayList({ kind, today }: { kind: "arrivals" | "departures"; today: st
                     <p className="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
                       {stay.guestName}
                       {arrivals && stay.missingId && (
-                        <SimpleTooltip label="No ID on the guest profile — collect NID or passport at check-in">
-                          <span className="rounded bg-warning/15 px-1 text-[10px] font-semibold text-warning">No ID</span>
-                        </SimpleTooltip>
+                        <span
+                          title="No ID on the guest profile — collect NID or passport at check-in"
+                          className="rounded bg-warning/15 px-1 text-[10px] font-semibold text-warning"
+                        >
+                          No ID
+                        </span>
                       )}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
@@ -220,7 +213,9 @@ function TodayList({ kind, today }: { kind: "arrivals" | "departures"; today: st
                       <AlertTriangle /> Overdue
                     </Badge>
                   ) : (
-                    <Badge variant="info">{stay.checkOutDate === today ? "Today" : formatCalendarDate(stay.checkOutDate)}</Badge>
+                    <Badge variant="info">
+                      {stay.checkOutDate === today ? "Today" : formatCalendarDate(stay.checkOutDate)}
+                    </Badge>
                   )}
                 </li>
               );
@@ -326,7 +321,9 @@ function RoomBoard() {
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-3">
         <div>
           <CardTitle>Room board</CardTitle>
-          <CardDescription>Every room at a glance — colour is housekeeping status, a dot means occupied.</CardDescription>
+          <CardDescription>
+            Every room at a glance — colour is housekeeping status, a dot means occupied.
+          </CardDescription>
         </div>
         <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
           {(["CLEAN", "DIRTY", "CLEANING", "OUT_OF_SERVICE"] as RoomStatus[]).map((s) => (
@@ -344,9 +341,7 @@ function RoomBoard() {
         {isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : rooms.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            No rooms yet — add them under Rooms.
-          </p>
+          <p className="py-6 text-center text-sm text-muted-foreground">No rooms yet — add them under Rooms.</p>
         ) : (
           <div className="space-y-3">
             {floors.map((floor) => (
@@ -356,23 +351,23 @@ function RoomBoard() {
                   {rooms
                     .filter((r) => r.room.floor === floor)
                     .map(({ room, occupancy }) => (
-                      <SimpleTooltip
+                      <Link
                         key={room.id}
-                        label={`${room.roomType.name} · ${ROOM_STATUS_LABEL[room.status]}${occupancy.occupied ? " · Occupied" : ""}`}
+                        href="/housekeeping"
+                        title={`Room ${room.roomNumber} · ${room.roomType.name} · ${ROOM_STATUS_LABEL[room.status]}${occupancy.occupied ? " · Occupied" : ""}`}
+                        className={cn(
+                          "relative flex h-11 w-16 items-center justify-center rounded-lg border text-sm font-semibold tabular-nums outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring",
+                          TILE[room.status],
+                        )}
                       >
-                        <Link
-                          href="/housekeeping"
-                          className={cn(
-                            "relative flex h-11 w-16 items-center justify-center rounded-lg border text-sm font-semibold tabular-nums outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring",
-                            TILE[room.status],
-                          )}
-                        >
-                          {room.roomNumber}
-                          {occupancy.occupied && (
-                            <span className="absolute top-1 right-1 size-2 rounded-full bg-foreground" aria-label="Occupied" />
-                          )}
-                        </Link>
-                      </SimpleTooltip>
+                        {room.roomNumber}
+                        {occupancy.occupied && (
+                          <span
+                            className="absolute top-1 right-1 size-2 rounded-full bg-foreground"
+                            aria-label="Occupied"
+                          />
+                        )}
+                      </Link>
                     ))}
                 </div>
               </div>

@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/dropdown";
 import type { StaffInvitationListItem } from "./types";
 import { IconButton } from "@/components/ui/icon-button";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 
 // Status -> available mutation actions. View is always available; Resend/
 // Revoke/Delete depend on the invitation's current status (and, for the
@@ -53,19 +52,18 @@ export function InvitationRowActions({
       <IconButton label="View details" icon={<Eye />} onClick={onView} />
       {showMenu && (
         <Dropdown>
-          <SimpleTooltip label="More actions">
-            <DropdownTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground hover:text-foreground"
-                aria-label={`More actions for ${invitation.email}`}
-                disabled={busy}
-              >
-                <MoreVertical />
-              </Button>
-            </DropdownTrigger>
-          </SimpleTooltip>
+          <DropdownTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-foreground"
+              aria-label={`More actions for ${invitation.email}`}
+              title="More actions"
+              disabled={busy}
+            >
+              <MoreVertical />
+            </Button>
+          </DropdownTrigger>
           <DropdownContent align="end">
             {canResend(invitation.status) && (
               <DropdownItem onSelect={onResend}>

@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export interface BarDatum {
@@ -15,7 +14,7 @@ export interface BarDatum {
  * Single-series column chart (one hue, one axis — the title names the
  * series, so no legend). Bars grow from a zero line, so a negative day (e.g.
  * refunds only) drops below it. Every column is a full-height hover target
- * with a tooltip; a visually hidden table carries the same data for
+ * with a native title tooltip; a visually hidden table carries the same data for
  * assistive tech.
  */
 export function BarChart({
@@ -54,7 +53,10 @@ export function BarChart({
           {ticks.map((t) => (
             <div
               key={t}
-              className={cn("absolute inset-x-0 border-t", t === 0 ? "border-border-strong" : "border-border/50 border-dashed")}
+              className={cn(
+                "absolute inset-x-0 border-t",
+                t === 0 ? "border-border-strong" : "border-border/50 border-dashed",
+              )}
               style={{ top: `${((max - t) / span) * 100}%` }}
             />
           ))}
@@ -64,30 +66,25 @@ export function BarChart({
               const h = (Math.abs(d.value) / span) * 100;
               const positive = d.value >= 0;
               return (
-                <SimpleTooltip
+                <div
                   key={d.key}
-                  label={
-                    <span className="tabular-nums">
-                      <span className="text-muted-foreground">{d.label}</span> · {format(d.value)}
-                    </span>
-                  }
+                  title={`${d.label} · ${format(d.value)}`}
+                  className="group relative h-full min-w-0 flex-1 cursor-default"
                 >
-                  <div className="group relative h-full min-w-0 flex-1 cursor-default">
-                    {d.value !== 0 && (
-                      <div
-                        className={cn(
-                          "absolute inset-x-0 bg-accent/70 transition-colors group-hover:bg-accent",
-                          positive ? "rounded-t-[4px]" : "rounded-b-[4px]",
-                        )}
-                        style={
-                          positive
-                            ? { bottom: `${(1 - zero) * 100}%`, height: `${h}%` }
-                            : { top: `${zero * 100}%`, height: `${h}%` }
-                        }
-                      />
-                    )}
-                  </div>
-                </SimpleTooltip>
+                  {d.value !== 0 && (
+                    <div
+                      className={cn(
+                        "absolute inset-x-0 bg-accent/70 transition-colors group-hover:bg-accent",
+                        positive ? "rounded-t-[4px]" : "rounded-b-[4px]",
+                      )}
+                      style={
+                        positive
+                          ? { bottom: `${(1 - zero) * 100}%`, height: `${h}%` }
+                          : { top: `${zero * 100}%`, height: `${h}%` }
+                      }
+                    />
+                  )}
+                </div>
               );
             })}
           </div>
