@@ -18,6 +18,7 @@ import { acceptInvitation } from "../modules/invitations/invitation.service.js";
 import { createOrganizationForInvitedOwner } from "../modules/platform/platform.service.js";
 import {
     requireStaffInvitationAccess,
+    requireStaffManage,
     requireTenantMutationAccess,
 } from "../middlewares/require-tenant-context.js";
 import type { TenantScopedRequest } from "../middlewares/require-tenant-context.js";
@@ -204,24 +205,29 @@ async function main() {
         assert.equal(platformViewRead.data.length, 2);
         console.log("✓ platform-view-equivalent read (resolved organizationId) works");
 
-        // --- 11. staff.routes.ts route shape: the Staff record routes
-        // ("/" and "/:id") stay GET-only forever — no editing or deleting a
-        // staff member's row directly. (Invitation resend/revoke/delete are
-        // a deliberate, separately-authorized set of routes under
-        // "/invitations/*" — see invitation-management-e2e-check.ts for
-        // their own route-shape assertion — not a staff-record mutation.) ---
-        const staffRecordMethods = new Set<string>();
+        // --- 11. staff.routes.ts route shape: every mutation of a staff
+        // record ("/:id" delete, "/:id/role" patch) sits behind
+        // staff.manage. Invitation routes have their own check
+        // (invitation-management-e2e-check.ts); the rules themselves are in
+        // staff-management-e2e-check.ts. ---
+        const recordMutations: string[] = [];
         for (const layer of staffRoutes.stack as RouterLayer[]) {
             if (!layer.route) continue;
-            if (layer.route.path !== "/" && layer.route.path !== "/:id") continue;
-            for (const method of Object.keys(layer.route.methods)) staffRecordMethods.add(method);
+            const path = (layer.route as unknown as { path: string }).path;
+            if (path.startsWith("/invitations")) continue;
+            const methods = Object.keys(layer.route.methods).filter((m) => m !== "get");
+            if (methods.length === 0) continue;
+            recordMutations.push(`${methods.join(",")} ${path}`);
+            const handlers = (layer.route as unknown as { stack: { handle: unknown }[] }).stack.map(
+                (l) => l.handle,
+            );
+            assert.ok(
+                handlers.includes(requireStaffManage),
+                `${methods.join(",")} ${path} must be gated by staff.manage`,
+            );
         }
-        assert.deepEqual(
-            [...staffRecordMethods].sort(),
-            ["get"],
-            "the Staff Directory's own record routes ('/', '/:id') must stay GET-only — no update/delete",
-        );
-        console.log("✓ staff record routes ('/', '/:id') are GET-only (no staff record mutation)");
+        assert.deepEqual(recordMutations.sort(), ["delete /:id", "patch /:id/role"]);
+        console.log("✓ staff record mutations (role change, removal) are gated by staff.manage");
 
         // ===== Staff Invitation: authorization =====
 
