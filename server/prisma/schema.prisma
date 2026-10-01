@@ -158,6 +158,7 @@ model Organization {
   memberPermissions MemberPermission[]
   activityLogs      ActivityLog[]
   ratePlans         RatePlan[]
+  reservationGroups ReservationGroup[]
 
   @@map("organization")
 }
@@ -403,28 +404,31 @@ model Reservation {
   // Snapshot of RoomType.basePrice at booking time — never re-derived from
   // the live RoomType, so historical reservations keep their original
   // price even after the room type's price changes later.
-  nightlyRate Decimal @db.Decimal(10, 2)
+  nightlyRate  Decimal   @db.Decimal(10, 2)
   // What each night actually costs, in order from checkInDate — one entry per
   // night (CHECK constraint). Priced from the rate plans when the night was
   // added; the room charge is their sum.
   nightlyRates Decimal[] @db.Decimal(10, 2)
   // The corporate (or other) plan picked for this booking, if any.
   ratePlanId   String?
+  // Set when booked together with other rooms (group booking).
+  groupId      String?
 
   notes String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   // Restrict: a Room with reservation history can't be deleted out from
   // under them; the DB-level backstop for the same rule used elsewhere.
-  room         Room         @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  room         Room              @relation(fields: [roomId], references: [id], onDelete: Restrict)
   // Restrict: same rationale — a Guest with reservation history can't be
   // deleted out from under them (moot today with no Guest CRUD, but the
   // FK is the DB-level backstop for whenever that exists).
-  guest        Guest        @relation(fields: [guestId], references: [id], onDelete: Restrict)
-  ratePlan     RatePlan?    @relation(fields: [ratePlanId], references: [id], onDelete: SetNull)
+  guest        Guest             @relation(fields: [guestId], references: [id], onDelete: Restrict)
+  ratePlan     RatePlan?         @relation(fields: [ratePlanId], references: [id], onDelete: SetNull)
+  group        ReservationGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
   charges  FolioCharge[]
   payments Payment[]
@@ -437,7 +441,24 @@ model Reservation {
   @@index([status])
   @@index([checkInDate])
   @@index([checkOutDate])
+  @@index([groupId])
   @@map("reservation")
+}
+
+// Several rooms booked together (a wedding party, a team). Each room is still
+// its own reservation with its own folio; the group just ties them together
+// for booking and bulk confirm / cancel.
+model ReservationGroup {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  reservations Reservation[]
+
+  @@index([organizationId])
+  @@map("reservation_group")
 }
 
 // ─── Billing ────────────────────────────────────────────────────────────────

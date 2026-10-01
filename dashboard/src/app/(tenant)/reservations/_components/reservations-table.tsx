@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarCheck, Eye, Pencil, Wallet } from "lucide-react";
+import { CalendarCheck, Eye, Pencil, Wallet, UsersRound } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -104,7 +104,14 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
             const editable = CANCELLABLE_STATUSES.has(reservation.status);
             return (
               <TableRow key={reservation.id}>
-                <TableCell>{reservation.guestName}</TableCell>
+                <TableCell>
+                  {reservation.guestName}
+                  {reservation.group && (
+                    <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                      <UsersRound className="size-3" /> {reservation.group.name}
+                    </span>
+                  )}
+                </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
                     {reservation.roomNumber}
@@ -157,6 +164,7 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
         open={viewingId !== null}
         reservationId={viewingId}
         onOpenChange={(open) => !open && setViewingId(null)}
+        canManage={canEditStatus}
       />
       <FolioDialog
         reservationId={folioId}

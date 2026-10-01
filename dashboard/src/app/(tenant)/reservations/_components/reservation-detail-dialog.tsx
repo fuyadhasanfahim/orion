@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import * as React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -14,12 +15,59 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { toast } from "@/components/ui/toast";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
+import { RESERVATIONS_QUERY_KEY } from "./reservations-query";
 import { formatBDT } from "@/lib/format-currency";
 import { formatCalendarDate, formatDateTime } from "@/lib/format-date";
 import { RESERVATION_STATUS_LABEL, RESERVATION_STATUS_VARIANT } from "./reservation-status";
 import type { ReservationDetail } from "./types";
 import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
+
+/** The group's name, plus bulk confirm / cancel for every room in it. */
+function GroupActions({ group, canManage }: { group: { id: string; name: string }; canManage: boolean }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = React.useState<"confirm" | "cancel" | null>(null);
+
+  async function run(action: "confirm" | "cancel") {
+    setBusy(action);
+    try {
+      const { changed, skipped } = await api.post<{ changed: number; skipped: number }>(
+        `/api/reservations/groups/${group.id}/${action}`,
+      );
+      toast.success(
+        `${action === "confirm" ? "Confirmed" : "Cancelled"} ${changed} room${changed === 1 ? "" : "s"}` +
+          (skipped > 0 ? ` (${skipped} already past that step)` : "") +
+          ".",
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't update the group.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="font-medium">{group.name}</span>
+      {canManage && (
+        <>
+          <Button size="sm" variant="outline" loading={busy === "confirm"} onClick={() => run("confirm")}>
+            Confirm all
+          </Button>
+          <Button size="sm" variant="outline" loading={busy === "cancel"} onClick={() => run("cancel")}>
+            Cancel all
+          </Button>
+        </>
+      )}
+    </span>
+  );
+}
 
 /** "৳5,000" when every night costs the same, else "৳5,000 – ৳8,000". */
 function describeRates(rates: string[]): string {
@@ -42,10 +90,13 @@ export function ReservationDetailDialog({
   open,
   onOpenChange,
   reservationId,
+  canManage = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   reservationId: string | null;
+  /** Offer the group's bulk confirm / cancel. */
+  canManage?: boolean;
 }) {
   const { data, isLoading } = useQuery({
     queryKey: ["reservations", reservationId],
@@ -91,6 +142,14 @@ export function ReservationDetailDialog({
               <Field label="Total" value={formatBDT(data.totalAmount)} />
               <Field label="Created" value={formatDateTime(data.createdAt)} />
               {data.notes && <Field label="Notes" value={data.notes} />}
+              {data.group && (
+                <div className="sm:col-span-2">
+                  <Field
+                    label="Group"
+                    value={<GroupActions group={data.group} canManage={canManage} />}
+                  />
+                </div>
+              )}
             </dl>
           )}
         </DialogBody>

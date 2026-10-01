@@ -7,6 +7,8 @@ import {
     checkOutSchema,
     moveRoomSchema,
     calendarQuerySchema,
+    createGroupReservationSchema,
+    groupActionParamSchema,
 } from "./reservation.schema.js";
 import {
     listReservations,
@@ -21,6 +23,8 @@ import {
     findGuestByPhone,
     moveReservationRoom,
     getAvailabilityCalendar,
+    createGroupReservation,
+    transitionGroup,
 } from "./reservation.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import { logActivity } from "../../lib/activity.js";
@@ -256,6 +260,55 @@ export async function calendarHandler(
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const query = calendarQuerySchema.parse(req.query);
         res.status(200).json(await getAvailabilityCalendar(organizationId, query));
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function createGroupHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const input = createGroupReservationSchema.parse(req.body);
+        const result = await createGroupReservation(organizationId, input);
+        const rooms = result.reservations.map((r) => r.roomNumber).join(", ");
+        await logActivity(req, {
+            action: "reservation.group_created",
+            category: "reservation",
+            entityId: result.group.id,
+            summary: `Booked group "${result.group.name}" — ${result.reservations.length} rooms (${rooms}) for ${input.guestName}, ${input.checkInDate} → ${input.checkOutDate}`,
+            metadata: { rooms },
+        });
+        res.status(201).json(result);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function groupActionHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { groupId, action } = groupActionParamSchema.parse(req.params);
+        const result = await transitionGroup(organizationId, groupId, action);
+        if (result.changed.length > 0) {
+            await logActivity(req, {
+                action:
+                    action === "confirm"
+                        ? "reservation.group_confirmed"
+                        : "reservation.group_cancelled",
+                category: "reservation",
+                entityId: groupId,
+                summary: `${action === "confirm" ? "Confirmed" : "Cancelled"} ${result.changed.length} room${result.changed.length === 1 ? "" : "s"} of group "${result.name}"`,
+            });
+        }
+        res.status(200).json({ changed: result.changed.length, skipped: result.skipped });
     } catch (err) {
         next(err);
     }

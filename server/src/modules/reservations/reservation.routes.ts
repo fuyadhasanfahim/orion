@@ -17,6 +17,8 @@ import {
     lookupGuestByPhoneHandler,
     moveRoomHandler,
     calendarHandler,
+    createGroupHandler,
+    groupActionHandler,
 } from "./reservation.controller.js";
 
 export const reservationRoutes: Router = Router();
@@ -30,6 +32,12 @@ reservationRoutes.get("/guests/lookup", lookupGuestByPhoneHandler);
 reservationRoutes.get("/calendar", calendarHandler);
 reservationRoutes.get("/:id", getReservationHandler);
 reservationRoutes.post("/", requireReservationMutationAccess, createReservationHandler);
+reservationRoutes.post("/groups", requireReservationMutationAccess, createGroupHandler);
+reservationRoutes.post(
+    "/groups/:groupId/:action",
+    requireReservationMutationAccess,
+    groupActionHandler,
+);
 reservationRoutes.patch("/:id", requireReservationMutationAccess, updateReservationHandler);
 reservationRoutes.post("/:id/cancel", requireReservationMutationAccess, cancelReservationHandler);
 reservationRoutes.post("/:id/confirm", requireReservationMutationAccess, confirmReservationHandler);

@@ -18,6 +18,8 @@ import {
     markReservationNoShow,
     findGuestByPhone,
     getAvailabilityCalendar,
+    createGroupReservation,
+    transitionGroup,
 } from "../modules/reservations/reservation.service.js";
 import {
     createReservationSchema,
@@ -780,9 +782,86 @@ async function main() {
         assert.equal(raceGuestCount, 1, "no duplicate Guest from the concurrent requests");
         console.log("✓ concurrent bookings for a new phone do not duplicate the Guest");
 
+        // --- Group bookings: all rooms or none; bulk confirm / cancel ---
+        const groupRooms = await Promise.all(
+            ["G1", "G2", "G3"].map((roomNumber) =>
+                prisma.room.create({
+                    data: {
+                        organizationId: orgA.id,
+                        roomTypeId: roomType.id,
+                        roomNumber,
+                        floor: 7,
+                    },
+                }),
+            ),
+        );
+        const groupStay = {
+            ...guest("Group Lead"),
+            guestPhone: "+8801766666666",
+            checkInDate: "2027-05-01",
+            checkOutDate: "2027-05-03",
+        };
+        await createReservation(orgA.id, { ...groupStay, roomId: groupRooms[2]!.id });
+        const groupsBefore = await prisma.reservationGroup.count({
+            where: { organizationId: orgA.id },
+        });
+        await assert.rejects(
+            () =>
+                createGroupReservation(orgA.id, {
+                    ...groupStay,
+                    name: "Wedding",
+                    roomIds: groupRooms.map((r) => r.id),
+                }),
+            (err: unknown) => err instanceof AppError && err.statusCode === 409,
+        );
+        assert.equal(
+            await prisma.reservationGroup.count({ where: { organizationId: orgA.id } }),
+            groupsBefore,
+            "a failed group booking leaves nothing behind",
+        );
+        assert.equal(
+            await prisma.reservation.count({
+                where: { roomId: { in: [groupRooms[0]!.id, groupRooms[1]!.id] } },
+            }),
+            0,
+        );
+        await assert.rejects(
+            () =>
+                createGroupReservation(orgA.id, {
+                    ...groupStay,
+                    name: "Sneaky",
+                    roomIds: [groupRooms[0]!.id, roomB.id],
+                }),
+            (err: unknown) => err instanceof AppError && err.statusCode === 404,
+            "another hotel's room can't join a group",
+        );
+        const wedding = await createGroupReservation(orgA.id, {
+            ...groupStay,
+            name: "Wedding",
+            roomIds: [groupRooms[1]!.id, groupRooms[0]!.id],
+        });
+        assert.equal(wedding.reservations.length, 2);
+        assert.ok(wedding.reservations.every((r) => r.group?.name === "Wedding"));
+        assert.equal(new Set(wedding.reservations.map((r) => r.guest.id)).size, 1, "one guest");
+        await cancelReservation(orgA.id, wedding.reservations[0]!.id);
+        const confirmedGroup = await transitionGroup(orgA.id, wedding.group.id, "confirm");
+        assert.deepEqual([confirmedGroup.changed.length, confirmedGroup.skipped], [1, 1]);
+        const cancelledGroup = await transitionGroup(orgA.id, wedding.group.id, "cancel");
+        assert.deepEqual([cancelledGroup.changed.length, cancelledGroup.skipped], [1, 1]);
+        await assert.rejects(
+            () => transitionGroup(orgB.id, wedding.group.id, "cancel"),
+            (err: unknown) => err instanceof AppError && err.statusCode === 404,
+        );
+        console.log(
+            "✓ group bookings: all-or-nothing, one guest, bulk confirm/cancel, tenant scoped",
+        );
+
         console.log("\nAll reservation checks passed.");
     } finally {
         await prisma.reservation.deleteMany({
+            where: { organizationId: { in: [orgA.id, orgB.id] } },
+        });
+        await prisma.reservationGroup.deleteMany({
             where: { organizationId: { in: [orgA.id, orgB.id] } },
         });
         await prisma.guest.deleteMany({ where: { organizationId: { in: [orgA.id, orgB.id] } } });

@@ -26,6 +26,7 @@ export interface ReservationListItem {
     nightlyRate: string;
     nightlyRates: string[];
     ratePlan: { id: string; name: string } | null;
+    group: { id: string; name: string } | null;
     totalAmount: string;
     status: ReservationStatus;
     createdAt: string;

@@ -4,7 +4,11 @@ import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
 import { normalizeBangladeshPhone } from "../../lib/phone.js";
 import { addBusinessDays, todayBusinessDate } from "../../lib/business-date.js";
-import type { CreateReservationInput, UpdateReservationInput } from "./reservation.schema.js";
+import type {
+    CreateGroupReservationInput,
+    CreateReservationInput,
+    UpdateReservationInput,
+} from "./reservation.schema.js";
 import type { GuestSummary, ReservationDetail } from "./reservation.types.js";
 import { assertSelectablePlan, priceNights } from "../rate-plans/rate-plan.service.js";
 import { snapshotByDate } from "../rate-plans/pricing.js";
@@ -54,6 +58,7 @@ const WITH_ROOM = {
     },
     guest: { select: { id: true, name: true, phone: true, email: true } },
     ratePlan: { select: { id: true, name: true } },
+    group: { select: { id: true, name: true } },
 };
 
 type ReservationWithRoom = Prisma.ReservationGetPayload<{ include: typeof WITH_ROOM }>;
@@ -97,6 +102,7 @@ function toDetail(reservation: ReservationWithRoom): ReservationDetail {
         nightlyRate: reservation.nightlyRate.toString(),
         nightlyRates: reservation.nightlyRates.map((r) => r.toFixed(2)),
         ratePlan: reservation.ratePlan,
+        group: reservation.group,
         totalAmount: totalAmount.toString(),
         status: reservation.status,
         notes: reservation.notes,
@@ -226,57 +232,128 @@ export async function createReservation(
     organizationId: string,
     input: CreateReservationInput,
 ): Promise<ReservationDetail> {
-    const checkInDate = parseCalendarDate(input.checkInDate);
-    const checkOutDate = parseCalendarDate(input.checkOutDate);
-
     return prisma.$transaction(async (tx) => {
         await lockRoomRow(tx, input.roomId);
-
-        const room = await tx.room.findFirst({
-            where: { id: input.roomId, organizationId },
-            include: { roomType: { select: { basePrice: true } } },
-        });
-        if (!room) throw new AppError(404, "Room not found");
-        assertRoomOperational(room.status, room.roomNumber);
-
-        await assertRoomAvailable(tx, room.id, room.roomNumber, checkInDate, checkOutDate);
-        await assertSelectablePlan(tx, organizationId, input.ratePlanId);
-        const nights = await priceNights(tx, organizationId, {
-            roomTypeId: room.roomTypeId,
-            base: room.roomType.basePrice,
-            checkIn: input.checkInDate,
-            checkOut: input.checkOutDate,
-            ratePlanId: input.ratePlanId,
-        });
-
-        const guest = await upsertGuest(
-            tx,
-            organizationId,
-            input.guestPhone,
-            input.guestName,
-            input.guestEmail,
-        );
-
-        const reservation = await tx.reservation.create({
-            data: {
-                organizationId,
-                roomId: room.id,
-                guestId: guest.id,
-                guestName: input.guestName,
-                guestEmail: input.guestEmail ?? null,
-                guestPhone: input.guestPhone,
-                checkInDate,
-                checkOutDate,
-                notes: input.notes,
-                nightlyRate: room.roomType.basePrice,
-                nightlyRates: nights.map((n) => n.rate),
-                ratePlanId: input.ratePlanId ?? null,
-                status: "PENDING",
-            },
-            include: WITH_ROOM,
-        });
-        return toDetail(reservation);
+        return createInTransaction(tx, organizationId, input);
     });
+}
+
+// The room row must already be locked by the caller.
+async function createInTransaction(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    input: CreateReservationInput,
+    groupId: string | null = null,
+): Promise<ReservationDetail> {
+    const checkInDate = parseCalendarDate(input.checkInDate);
+    const checkOutDate = parseCalendarDate(input.checkOutDate);
+    const room = await tx.room.findFirst({
+        where: { id: input.roomId, organizationId },
+        include: { roomType: { select: { basePrice: true } } },
+    });
+    if (!room) throw new AppError(404, "Room not found");
+    assertRoomOperational(room.status, room.roomNumber);
+
+    await assertRoomAvailable(tx, room.id, room.roomNumber, checkInDate, checkOutDate);
+    await assertSelectablePlan(tx, organizationId, input.ratePlanId);
+    const nights = await priceNights(tx, organizationId, {
+        roomTypeId: room.roomTypeId,
+        base: room.roomType.basePrice,
+        checkIn: input.checkInDate,
+        checkOut: input.checkOutDate,
+        ratePlanId: input.ratePlanId,
+    });
+
+    const guest = await upsertGuest(
+        tx,
+        organizationId,
+        input.guestPhone,
+        input.guestName,
+        input.guestEmail,
+    );
+
+    const reservation = await tx.reservation.create({
+        data: {
+            organizationId,
+            roomId: room.id,
+            guestId: guest.id,
+            guestName: input.guestName,
+            guestEmail: input.guestEmail ?? null,
+            guestPhone: input.guestPhone,
+            checkInDate,
+            checkOutDate,
+            notes: input.notes,
+            nightlyRate: room.roomType.basePrice,
+            nightlyRates: nights.map((n) => n.rate),
+            ratePlanId: input.ratePlanId ?? null,
+            groupId,
+            status: "PENDING",
+        },
+        include: WITH_ROOM,
+    });
+    return toDetail(reservation);
+}
+
+// ─── Group bookings ─────────────────────────────────────────────────────────
+
+/**
+ * Books several rooms for the same guest and dates in one transaction — all
+ * rooms or none. Rooms are locked in a fixed order so two group bookings
+ * can't deadlock each other.
+ */
+export async function createGroupReservation(
+    organizationId: string,
+    input: CreateGroupReservationInput,
+): Promise<{ group: { id: string; name: string }; reservations: ReservationDetail[] }> {
+    return prisma.$transaction(async (tx) => {
+        const roomIds = [...new Set(input.roomIds)].sort();
+        for (const roomId of roomIds) await lockRoomRow(tx, roomId);
+        const group = await tx.reservationGroup.create({
+            data: { organizationId, name: input.name },
+            select: { id: true, name: true },
+        });
+        // The shared stay details; each room gets its own reservation.
+        const stay = {
+            guestName: input.guestName,
+            guestEmail: input.guestEmail,
+            guestPhone: input.guestPhone,
+            checkInDate: input.checkInDate,
+            checkOutDate: input.checkOutDate,
+            notes: input.notes,
+            ratePlanId: input.ratePlanId,
+        };
+        const reservations: ReservationDetail[] = [];
+        for (const roomId of roomIds) {
+            reservations.push(
+                await createInTransaction(tx, organizationId, { ...stay, roomId }, group.id),
+            );
+        }
+        return { group, reservations };
+    });
+}
+
+export type GroupAction = "confirm" | "cancel";
+
+/**
+ * Confirms or cancels every reservation in the group that can make that
+ * move; the rest (already checked in, cancelled, …) are reported, not failed.
+ */
+export async function transitionGroup(
+    organizationId: string,
+    groupId: string,
+    action: GroupAction,
+): Promise<{ name: string; changed: ReservationDetail[]; skipped: number }> {
+    const group = await prisma.reservationGroup.findFirst({
+        where: { id: groupId, organizationId },
+        select: { name: true, reservations: { select: { id: true, status: true } } },
+    });
+    if (!group) throw new AppError(404, "Group not found");
+    const { from } = LIFECYCLE_TRANSITIONS[action];
+    const changed: ReservationDetail[] = [];
+    for (const r of group.reservations.filter((r) => from.has(r.status))) {
+        changed.push(await transitionReservationStatus(organizationId, r.id, action));
+    }
+    return { name: group.name, changed, skipped: group.reservations.length - changed.length };
 }
 
 export async function updateReservation(

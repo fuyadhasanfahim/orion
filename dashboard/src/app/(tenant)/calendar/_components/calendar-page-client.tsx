@@ -279,6 +279,7 @@ export function CalendarPageClient({ access }: { access: TenantContext["access"]
         open={detailId !== null}
         reservationId={detailId}
         onOpenChange={(open) => !open && setDetailId(null)}
+        canManage={canBook}
       />
     </div>
   );

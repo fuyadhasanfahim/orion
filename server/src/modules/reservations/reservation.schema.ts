@@ -60,6 +60,25 @@ export const createReservationSchema = baseReservationFields.refine(
 
 export const updateReservationSchema = baseReservationFields.partial();
 
+// Several rooms, one guest (the group's contact) and one set of dates.
+export const createGroupReservationSchema = baseReservationFields
+    .omit({ roomId: true })
+    .extend({
+        name: z.string().trim().min(1, "Enter a group name").max(200),
+        roomIds: z.array(z.string().trim().min(1)).min(2, "Pick at least two rooms").max(50),
+    })
+    .refine((v) => v.checkOutDate > v.checkInDate, {
+        message: "Check-out date must be after check-in date",
+        path: ["checkOutDate"],
+    });
+
+export const groupActionParamSchema = z.object({
+    groupId: z.string().min(1),
+    action: z.enum(["confirm", "cancel"]),
+});
+
+export type CreateGroupReservationInput = z.infer<typeof createGroupReservationSchema>;
+
 export const reservationIdParamSchema = z.object({
     id: z.string().min(1, "Missing reservation id"),
 });
