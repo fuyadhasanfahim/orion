@@ -49,7 +49,7 @@ export function SetupAccountForm({ token, email }: { token: string; email: strin
         password: values.password,
         confirmPassword: values.confirmPassword,
       });
-      router.push("/");
+      router.push("/dashboard");
       router.refresh();
     } catch (err) {
       setSubmitError(

@@ -8,7 +8,15 @@ import { Button } from "@/components/ui/button";
 import { SidebarNav } from "./sidebar-nav";
 import type { NavGroup } from "./nav-types";
 
-export function MobileSidebar({ items, brand }: { items: NavGroup[]; brand?: string }) {
+export function MobileSidebar({
+  items,
+  brand,
+  footer,
+}: {
+  items: NavGroup[];
+  brand?: string;
+  footer?: React.ReactNode;
+}) {
   const [open, setOpen] = React.useState(false);
 
   return (
@@ -49,7 +57,7 @@ export function MobileSidebar({ items, brand }: { items: NavGroup[]; brand?: str
                     <X />
                   </Button>
                 </DialogPrimitive.Close>
-                <SidebarNav items={items} onNavigate={() => setOpen(false)} brand={brand} />
+                <SidebarNav items={items} onNavigate={() => setOpen(false)} brand={brand} footer={footer} />
               </motion.div>
             </DialogPrimitive.Content>
           </DialogPrimitive.Portal>

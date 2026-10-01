@@ -57,7 +57,7 @@ export function SignInForm({
       if (token && invitationType && invitationType !== "PLATFORM_OWNER") {
         await api.post(`/api/invitations/${encodeURIComponent(token)}/accept`).catch(() => undefined);
       }
-      router.push("/");
+      router.push("/dashboard");
       router.refresh();
       return;
     }

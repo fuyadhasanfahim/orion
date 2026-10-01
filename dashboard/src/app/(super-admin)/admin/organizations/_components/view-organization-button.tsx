@@ -18,7 +18,7 @@ export function ViewOrganizationButton({ organizationId }: { organizationId: str
       // cookie scoped to this Super Admin + organization); the Super Admin
       // never becomes a member of the organization.
       await api.post(`/api/platform/organizations/${organizationId}/view`);
-      router.push("/");
+      router.push("/dashboard");
       router.refresh();
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Couldn't open this organization.";

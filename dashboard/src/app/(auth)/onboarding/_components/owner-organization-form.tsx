@@ -34,7 +34,7 @@ export function OwnerOrganizationForm({ token }: { token: string }) {
     try {
       await api.post("/api/platform/organizations", { token, ...values });
       markOnboardingComplete();
-      router.push("/");
+      router.push("/dashboard");
       router.refresh();
     } catch (err) {
       setSubmitError(

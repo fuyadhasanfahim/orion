@@ -19,7 +19,7 @@ import { can, isOwner } from "@/lib/tenant/access";
 // Front desk, housekeeping in Rooms, owners/admins in Team. `permission` only
 // hides links a member can't use — the server still enforces every request.
 export const NAV_ITEMS: NavGroup[] = [
-  { label: "Overview", href: "/", icon: LayoutDashboard },
+  { label: "Overview", href: "/dashboard", icon: LayoutDashboard, exact: true },
   {
     label: "Front desk",
     icon: CalendarCheck,

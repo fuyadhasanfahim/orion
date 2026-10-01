@@ -40,7 +40,7 @@ export function proxy(request: NextRequest) {
 
   if (isPreSessionPath) {
     const url = request.nextUrl.clone();
-    url.pathname = "/";
+    url.pathname = "/dashboard";
     return NextResponse.redirect(url);
   }
 

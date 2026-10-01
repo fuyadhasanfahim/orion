@@ -56,10 +56,13 @@ export function SidebarNav({
   items,
   onNavigate,
   brand = "Orion",
+  footer,
 }: {
   items: NavGroup[];
   onNavigate?: () => void;
   brand?: string;
+  /** Pinned under the nav (the signed-in user). */
+  footer?: React.ReactNode;
 }) {
   const pathname = usePathname();
 
@@ -91,6 +94,7 @@ export function SidebarNav({
           ),
         )}
       </nav>
+      {footer && <div className="shrink-0 border-t border-border p-2">{footer}</div>}
     </div>
   );
 }

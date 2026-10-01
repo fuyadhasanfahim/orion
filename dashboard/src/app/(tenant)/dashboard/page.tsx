@@ -1,6 +1,6 @@
 import { getServerSession } from "@/lib/auth/session";
 import { getTenantContext } from "@/lib/tenant/context";
-import { OverviewDashboard } from "./_components/overview-dashboard";
+import { OverviewDashboard } from "../_components/overview-dashboard";
 
 export default async function DashboardOverviewPage() {
   const session = await getServerSession();

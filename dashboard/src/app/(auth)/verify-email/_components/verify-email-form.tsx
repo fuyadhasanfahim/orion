@@ -66,7 +66,7 @@ export function VerifyEmailForm({
       const destination = isOwnerInvitation
         ? `/onboarding?token=${encodeURIComponent(token)}`
         : invitationType === "TENANT_MEMBER"
-          ? "/"
+          ? "/dashboard"
           : "/onboarding";
       router.push(destination);
       router.refresh();

@@ -9,7 +9,7 @@ function findLabel(pathname: string): { group?: string; label: string } {
       const child = item.children.find((c) => pathname.startsWith(c.href));
       // Skip the section when it would just repeat the page ("Rooms / Rooms").
       if (child) return { group: item.label === child.label ? undefined : item.label, label: child.label };
-    } else if (item.href && (item.href === "/" ? pathname === "/" : pathname.startsWith(item.href))) {
+    } else if (item.href && (item.exact ? pathname === item.href : pathname.startsWith(item.href))) {
       return { label: item.label };
     }
   }

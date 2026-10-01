@@ -33,7 +33,7 @@ export function OnboardingFlow() {
     // Organization/hotel setup has no backend yet — this only marks the
     // onboarding wizard as complete so the user reaches the dashboard.
     markOnboardingComplete();
-    router.push("/");
+    router.push("/dashboard");
     router.refresh();
   }
 
