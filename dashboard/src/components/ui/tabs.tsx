@@ -62,7 +62,11 @@ export function TabsTrigger({
     <TabsPrimitive.Trigger
       value={value}
       className={cn(
-        "relative inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground outline-none transition-colors",
+        // `isolate` gives each trigger its own stacking context, so the -z-10
+        // indicator sits behind the label but still above TabsList's
+        // background — without it the pill rendered underneath the strip and
+        // the active tab looked unselected.
+        "relative isolate inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground outline-none transition-colors",
         "hover:text-foreground",
         "focus-visible:ring-2 focus-visible:ring-ring",
         "disabled:pointer-events-none disabled:opacity-50",
@@ -73,17 +77,11 @@ export function TabsTrigger({
       {...props}
     >
       {isActive && (
-        // The app's one established frosted-glass recipe (Card, Dropdown,
-        // Popover, Select, Toast all use bg-glass-surface/border-glass-border
-        // + backdrop-blur) — the same combination that makes the
-        // Housekeeping summary cards read as clearly elevated against the
-        // page background. --surface-elevated was too close to
-        // --surface-muted to separate from the tab strip; --glass-surface is
-        // a distinct translucent token built for exactly this "floating
-        // panel" read, and carries no accent hue.
+        // Solid raised pill (shadcn-style): --tab-active is lighter than the
+        // muted strip in both themes, plus a hairline border and soft shadow. Slides between tabs via the shared layoutId.
         <motion.span
           layoutId={ctx ? `${ctx.indicatorId}-indicator` : undefined}
-          className="absolute inset-0 -z-10 rounded-md border border-glass-border bg-glass-surface shadow-md backdrop-blur-md glow-accent-sm"
+          className="absolute inset-0 -z-10 rounded-md border border-border bg-tab-active shadow-sm"
           transition={{ type: "spring", stiffness: 500, damping: 40 }}
         />
       )}

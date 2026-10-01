@@ -8,6 +8,8 @@
 
   --surface: oklch(1 0 0);
   --surface-muted: oklch(0.97 0.004 260);
+  /* Selected tab pill — must read as raised above --surface-muted. */
+  --tab-active: oklch(1 0 0);
   --surface-elevated: oklch(1 0 0);
   --sidebar: oklch(0.955 0.006 260);
 
@@ -52,6 +54,7 @@
 
     --surface: oklch(0.2 0.014 260);
     --surface-muted: oklch(0.22 0.014 260);
+    --tab-active: oklch(0.29 0.016 260);
     --surface-elevated: oklch(0.23 0.015 260);
     --sidebar: oklch(0.185 0.013 260);
 
@@ -96,6 +99,7 @@
 
   --surface: oklch(0.2 0.014 260);
   --surface-muted: oklch(0.22 0.014 260);
+  --tab-active: oklch(0.29 0.016 260);
   --surface-elevated: oklch(0.23 0.015 260);
   --sidebar: oklch(0.185 0.013 260);
 
@@ -140,6 +144,7 @@
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
   --color-surface-elevated: var(--surface-elevated);
+  --color-tab-active: var(--tab-active);
   --color-sidebar: var(--sidebar);
 
   --color-border: var(--border);
