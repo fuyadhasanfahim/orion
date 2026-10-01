@@ -23,6 +23,7 @@ export type Permission =
   | "billing.void"
   | "reports.view"
   | "staff.invite"
+  | "staff.manage"
   | "settings.manage";
 
 export function can(access: { permissions?: readonly string[] }, permission: Permission): boolean {

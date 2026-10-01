@@ -25,6 +25,7 @@
         "check:permissions": "tsx --env-file=.env src/scripts/permissions-e2e-check.ts",
         "check:reports": "tsx --env-file=.env src/scripts/reports-e2e-check.ts",
         "check:staff": "tsx --env-file=.env src/scripts/staff-e2e-check.ts",
+        "check:staff-management": "tsx --env-file=.env src/scripts/staff-management-e2e-check.ts",
         "check:invitation-directory": "tsx --env-file=.env src/scripts/invitation-directory-e2e-check.ts",
         "check:invitation-management": "tsx --env-file=.env src/scripts/invitation-management-e2e-check.ts",
         "check:invitation-onboarding": "tsx --env-file=.env src/scripts/invitation-onboarding-e2e-check.ts",

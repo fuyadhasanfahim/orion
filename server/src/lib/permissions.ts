@@ -65,6 +65,13 @@ export const PERMISSIONS = [
         defaultRoles: ["ADMIN"],
     },
     {
+        key: "staff.manage",
+        group: "Team",
+        label: "Change roles & remove staff",
+        description: "Move a staff member to another role or remove them from the hotel.",
+        defaultRoles: ["ADMIN"],
+    },
+    {
         key: "settings.manage",
         group: "Hotel",
         label: "Change hotel settings",

@@ -14,6 +14,7 @@ import type {
     StaffInvitationListQuery,
     StaffListQuery,
 } from "./staff.schema.js";
+import type { UpdateStaffRoleInput } from "./staff.schema.js";
 import type {
     StaffDetail,
     StaffInvitationListItem,
@@ -332,4 +333,66 @@ export async function deleteStaffInvitation(
     const invitation = await findOwnedTenantInvitation(organizationId, invitationId);
     await deleteInvitationById(invitationId);
     return { email: invitation.email };
+}
+
+interface StaffActor {
+    userId: string;
+    role: string;
+}
+
+// Guards shared by role changes and removal: the owner is permanent, nobody
+// edits themselves, and only the owner touches the ADMIN tier (so an admin
+// can't mint more admins or demote a peer).
+async function findManageableMember(organizationId: string, actor: StaffActor, userId: string) {
+    const membership = await prisma.organizationMembership.findFirst({
+        where: { organizationId, userId },
+        include: WITH_USER,
+    });
+    if (!membership) throw new AppError(404, "Staff member not found");
+    if (membership.role === "OWNER") {
+        throw new AppError(
+            409,
+            "The owner's role can't be changed and the owner can't be removed.",
+        );
+    }
+    if (userId === actor.userId) {
+        throw new AppError(409, "You can't change your own role or remove yourself.");
+    }
+    if (membership.role === "ADMIN" && actor.role !== "OWNER") {
+        throw new AppError(403, "Only the owner can change or remove an admin.");
+    }
+    return membership;
+}
+
+export async function updateStaffRole(
+    organizationId: string,
+    actor: StaffActor,
+    userId: string,
+    role: UpdateStaffRoleInput["role"],
+): Promise<{ member: StaffDetail; previousRole: string }> {
+    const membership = await findManageableMember(organizationId, actor, userId);
+    if (role === "ADMIN" && actor.role !== "OWNER") {
+        throw new AppError(403, "Only the owner can make someone an admin.");
+    }
+    if (membership.role === role) {
+        return { member: toListItem(membership), previousRole: membership.role };
+    }
+    const updated = await prisma.organizationMembership.update({
+        where: { id: membership.id },
+        data: { role },
+        include: WITH_USER,
+    });
+    return { member: toListItem(updated), previousRole: membership.role };
+}
+
+// Removes the membership (their per-member permission overrides go with it);
+// the user account itself stays — they may belong elsewhere or be re-invited.
+export async function removeStaff(
+    organizationId: string,
+    actor: StaffActor,
+    userId: string,
+): Promise<StaffDetail> {
+    const membership = await findManageableMember(organizationId, actor, userId);
+    await prisma.organizationMembership.delete({ where: { id: membership.id } });
+    return toListItem(membership);
 }

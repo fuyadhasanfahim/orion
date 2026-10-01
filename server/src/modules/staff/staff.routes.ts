@@ -3,6 +3,7 @@ import { requireSession } from "../../middlewares/require-session.js";
 import {
     requireTenantContext,
     requireStaffInvitationAccess,
+    requireStaffManage,
 } from "../../middlewares/require-tenant-context.js";
 import {
     listStaffHandler,
@@ -12,6 +13,8 @@ import {
     resendStaffInvitationHandler,
     revokeStaffInvitationHandler,
     deleteStaffInvitationHandler,
+    updateStaffRoleHandler,
+    removeStaffHandler,
 } from "./staff.controller.js";
 
 export const staffRoutes: Router = Router();
@@ -39,3 +42,5 @@ staffRoutes.post(
 staffRoutes.delete("/invitations/:id", requireStaffInvitationAccess, deleteStaffInvitationHandler);
 staffRoutes.get("/", listStaffHandler);
 staffRoutes.get("/:id", getStaffHandler);
+staffRoutes.patch("/:id/role", requireStaffManage, updateStaffRoleHandler);
+staffRoutes.delete("/:id", requireStaffManage, removeStaffHandler);

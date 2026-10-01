@@ -4,7 +4,7 @@ import * as React from "react";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { TenantContext } from "@/lib/tenant/context";
-import { can } from "@/lib/tenant/access";
+import { can, isOwner } from "@/lib/tenant/access";
 import { StaffTable } from "./staff-table";
 import { InviteStaffDialog } from "./invite-staff-dialog";
 import { StaffStatCards } from "@/app/(tenant)/_components/page-stats";
@@ -13,7 +13,13 @@ import { StaffStatCards } from "@/app/(tenant)/_components/page-stats";
 // — narrower than every other tenant mutation gate: OWNER/ADMIN only, not
 // MANAGER. UI hint only, the backend re-checks every request.
 
-export function StaffPageClient({ access }: { access: TenantContext["access"] }) {
+export function StaffPageClient({
+  access,
+  currentUserId,
+}: {
+  access: TenantContext["access"];
+  currentUserId: string;
+}) {
   const [inviteOpen, setInviteOpen] = React.useState(false);
   const canInvite = can(access, "staff.invite");
 
@@ -33,7 +39,13 @@ export function StaffPageClient({ access }: { access: TenantContext["access"] })
 
       <StaffStatCards />
 
-      <StaffTable />
+      <StaffTable
+        manage={{
+          canManage: can(access, "staff.manage"),
+          isOwner: isOwner(access),
+          currentUserId,
+        }}
+      />
 
       {canInvite && <InviteStaffDialog open={inviteOpen} onOpenChange={setInviteOpen} />}
     </div>

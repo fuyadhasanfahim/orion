@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Eye, UsersRound } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Eye, UserCog, UserMinus, UsersRound } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import {
   Table,
@@ -19,17 +19,58 @@ import { PageError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Pagination } from "@/components/ui/pagination";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { STAFF_QUERY_KEY } from "./staff-query";
 import { StaffDetailDialog } from "./staff-detail-dialog";
 import { TENANT_ROLE_LABEL } from "./staff-role";
-import type { StaffListResponse } from "./types";
+import type { StaffListItem, StaffListResponse } from "./types";
 import { IconButton } from "@/components/ui/icon-button";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { ConfirmModal } from "@/components/ui/modal";
+import { toast } from "@/components/ui/toast";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
+import { StaffRoleDialog } from "./staff-role-dialog";
 
 const PAGE_SIZE = 20;
 
-export function StaffTable() {
+export interface StaffManageContext {
+  canManage: boolean;
+  isOwner: boolean;
+  currentUserId: string;
+}
+
+export function StaffTable({ manage }: { manage: StaffManageContext }) {
+  const queryClient = useQueryClient();
+  const [changingRole, setChangingRole] = React.useState<StaffListItem | null>(null);
+  const [removing, setRemoving] = React.useState<StaffListItem | null>(null);
+  const [removeBusy, setRemoveBusy] = React.useState(false);
+
+  // Mirrors staff.service guards: never the owner or yourself, and the
+  // admin tier only for the owner.
+  const manageable = (m: StaffListItem) =>
+    manage.canManage &&
+    m.role !== "OWNER" &&
+    m.id !== manage.currentUserId &&
+    (m.role !== "ADMIN" || manage.isOwner);
+
+  async function handleRemove() {
+    if (!removing) return;
+    setRemoveBusy(true);
+    try {
+      await api.delete(`/api/staff/${removing.id}`);
+      toast.success(`${removing.name} was removed from the hotel.`);
+      setRemoving(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't remove this staff member.");
+    } finally {
+      setRemoveBusy(false);
+    }
+  }
+
   const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(1);
   const [viewingId, setViewingId] = React.useState<string | null>(null);
@@ -114,8 +155,14 @@ export function StaffTable() {
                     <Badge>{TENANT_ROLE_LABEL[member.role]}</Badge>
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center justify-end">
+                    <div className="flex items-center justify-end gap-1">
                       <IconButton label="View details" icon={<Eye />} onClick={() => setViewingId(member.id)} />
+                      {manageable(member) && (
+                        <>
+                          <IconButton label="Change role" icon={<UserCog />} onClick={() => setChangingRole(member)} />
+                          <IconButton label="Remove from hotel" icon={<UserMinus />} onClick={() => setRemoving(member)} />
+                        </>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -133,6 +180,27 @@ export function StaffTable() {
           )}
         </>
       )}
+
+      <StaffRoleDialog
+        member={changingRole}
+        canAssignAdmin={manage.isOwner}
+        onOpenChange={(open) => !open && setChangingRole(null)}
+      />
+
+      <ConfirmModal
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title="Remove from hotel?"
+        description={
+          removing
+            ? `${removing.name} will lose access to this hotel right away. Their past activity stays in the log, and you can invite them again later.`
+            : undefined
+        }
+        confirmText="Remove"
+        destructive
+        loading={removeBusy}
+        onConfirm={handleRemove}
+      />
 
       <StaffDetailDialog
         open={viewingId !== null}

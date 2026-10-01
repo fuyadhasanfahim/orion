@@ -41,6 +41,13 @@ export const inviteStaffSchema = z.object({
     role: staffInvitableRoleSchema,
 });
 
+// Roles a staff member can be moved to. OWNER is never assignable; ADMIN is,
+// but only by the owner (enforced in staff.service.ts).
+export const updateStaffRoleSchema = z.object({
+    role: z.enum(["ADMIN", "MANAGER", "RECEPTIONIST", "HOUSEKEEPER", "ACCOUNTANT", "MAINTENANCE"]),
+});
+
+export type UpdateStaffRoleInput = z.infer<typeof updateStaffRoleSchema>;
 export type StaffListQuery = z.infer<typeof staffListQuerySchema>;
 export type InviteStaffInput = z.infer<typeof inviteStaffSchema>;
 

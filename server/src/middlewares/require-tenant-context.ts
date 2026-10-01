@@ -134,6 +134,10 @@ export const requireBillingVoid = requirePermission(
     "billing.void",
     "Your role does not allow voiding billing entries",
 );
+export const requireStaffManage = requirePermission(
+    "staff.manage",
+    "Your role does not allow managing staff",
+);
 export const requireSettingsWrite = requirePermission(
     "settings.manage",
     "Your role does not allow changing hotel settings",

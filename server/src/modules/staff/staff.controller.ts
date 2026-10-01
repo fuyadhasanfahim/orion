@@ -5,6 +5,7 @@ import {
     inviteStaffSchema,
     staffInvitationListQuerySchema,
     invitationIdParamSchema,
+    updateStaffRoleSchema,
 } from "./staff.schema.js";
 import {
     listStaff,
@@ -14,6 +15,8 @@ import {
     resendStaffInvitation,
     revokeStaffInvitation,
     deleteStaffInvitation,
+    updateStaffRole,
+    removeStaff,
 } from "./staff.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import type { AuthedRequest } from "../../middlewares/require-session.js";
@@ -143,6 +146,60 @@ export async function deleteStaffInvitationHandler(
             summary: `Deleted the invitation to ${deleted.email}`,
         });
         res.status(200).json({ message: "Invitation deleted" });
+    } catch (err) {
+        next(err);
+    }
+}
+
+const roleLabel = (role: string) => role.charAt(0) + role.slice(1).toLowerCase();
+
+export async function updateStaffRoleHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId, access } = (req as TenantScopedRequest).tenant;
+        const { userId } = (req as AuthedRequest).session;
+        const { id } = staffIdParamSchema.parse(req.params);
+        const { role } = updateStaffRoleSchema.parse(req.body);
+        const { member, previousRole } = await updateStaffRole(
+            organizationId,
+            { userId, role: access.role },
+            id,
+            role,
+        );
+        if (previousRole !== member.role) {
+            await logActivity(req, {
+                action: "team.role_changed",
+                category: "team",
+                entityId: id,
+                summary: `Changed ${member.name}'s role from ${roleLabel(previousRole)} to ${roleLabel(member.role)}`,
+            });
+        }
+        res.status(200).json(member);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function removeStaffHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId, access } = (req as TenantScopedRequest).tenant;
+        const { userId } = (req as AuthedRequest).session;
+        const { id } = staffIdParamSchema.parse(req.params);
+        const removed = await removeStaff(organizationId, { userId, role: access.role }, id);
+        await logActivity(req, {
+            action: "team.removed",
+            category: "team",
+            entityId: id,
+            summary: `Removed ${removed.name} (${roleLabel(removed.role)}) from the hotel`,
+        });
+        res.status(200).json({ message: "Staff member removed" });
     } catch (err) {
         next(err);
     }
