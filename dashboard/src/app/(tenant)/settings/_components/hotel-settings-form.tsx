@@ -1,0 +1,198 @@
+"use client";
+
+import * as React from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { FormField } from "@/components/ui/form-field";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, PageError } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
+import { api, ApiError } from "@/lib/api";
+import { hasTenantRole } from "@/lib/tenant/access";
+import type { TenantContext } from "@/lib/tenant/context";
+import { SETTINGS_ROLES } from "@/lib/billing";
+
+interface HotelSettings {
+  name: string;
+  city: string;
+  address: string;
+  phone: string | null;
+  email: string | null;
+  vatRegistrationNo: string | null;
+  vatRate: string;
+  serviceChargeRate: string;
+  checkInTime: string;
+  checkOutTime: string;
+}
+
+const HOTEL_SETTINGS_QUERY_KEY = ["settings", "hotel"] as const;
+
+const percent = z
+  .string()
+  .trim()
+  .regex(/^\d{1,3}(\.\d{1,2})?$/, "Use a number like 15 or 7.5")
+  .refine((v) => Number(v) <= 100, "Must be between 0 and 100");
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)");
+
+const schema = z.object({
+  name: z.string().trim().min(1, "Enter the hotel name").max(200),
+  city: z.string().trim().min(1, "Enter the city").max(100),
+  address: z.string().trim().min(1, "Enter the address").max(500),
+  phone: z.string().trim().max(30),
+  email: z.union([z.literal(""), z.string().trim().email("Enter a valid email")]),
+  vatRegistrationNo: z.string().trim().max(50),
+  vatRate: percent,
+  serviceChargeRate: percent,
+  checkInTime: time,
+  checkOutTime: time,
+});
+type FormValues = z.infer<typeof schema>;
+
+function toFormValues(s: HotelSettings): FormValues {
+  return {
+    ...s,
+    phone: s.phone ?? "",
+    email: s.email ?? "",
+    vatRegistrationNo: s.vatRegistrationNo ?? "",
+    // "15.00" → "15" reads better in an input.
+    vatRate: String(Number(s.vatRate)),
+    serviceChargeRate: String(Number(s.serviceChargeRate)),
+  };
+}
+
+export function HotelSettingsForm({ access }: { access: TenantContext["access"] }) {
+  const queryClient = useQueryClient();
+  const canEdit = hasTenantRole(access, SETTINGS_ROLES);
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: HOTEL_SETTINGS_QUERY_KEY,
+    queryFn: () => api.get<HotelSettings>("/api/settings/hotel"),
+  });
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting, isDirty },
+  } = useForm<FormValues>({ resolver: zodResolver(schema) });
+
+  React.useEffect(() => {
+    if (data) reset(toFormValues(data));
+  }, [data, reset]);
+
+  async function onSubmit(values: FormValues) {
+    try {
+      const saved = await api.patch<HotelSettings>("/api/settings/hotel", values);
+      queryClient.setQueryData(HOTEL_SETTINGS_QUERY_KEY, saved);
+      reset(toFormValues(saved));
+      toast.success("Settings saved.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't save settings. Please try again.");
+    }
+  }
+
+  if (isLoading) return <Skeleton className="h-96 w-full" />;
+  if (isError || !data) {
+    return (
+      <Card className="p-6">
+        <PageError
+          description="Couldn't load settings."
+          action={
+            <Button variant="outline" onClick={() => refetch()}>
+              Retry
+            </Button>
+          }
+        />
+      </Card>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="max-w-3xl space-y-6">
+      {!canEdit && (
+        <Alert variant="info" title="View only">
+          Only the owner or an admin can change hotel settings.
+        </Alert>
+      )}
+
+      <fieldset disabled={!canEdit} className="space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Hotel profile</CardTitle>
+            <CardDescription>Printed at the top of every invoice.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField label="Hotel name" error={errors.name?.message} required>
+              <Input {...register("name")} />
+            </FormField>
+            <FormField label="City" error={errors.city?.message} required>
+              <Input {...register("city")} />
+            </FormField>
+            <div className="sm:col-span-2">
+              <FormField label="Address" error={errors.address?.message} required>
+                <Input {...register("address")} />
+              </FormField>
+            </div>
+            <FormField label="Phone" error={errors.phone?.message} optional>
+              <Input placeholder="+8801…" {...register("phone")} />
+            </FormField>
+            <FormField label="Email" error={errors.email?.message} optional>
+              <Input type="email" placeholder="frontdesk@hotel.com" {...register("email")} />
+            </FormField>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Taxes &amp; charges</CardTitle>
+            <CardDescription>
+              Service charge is added to the subtotal; VAT is charged on subtotal + service charge. Changes apply to
+              folios not yet invoiced — issued invoices keep their rates.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <FormField label="VAT (%)" error={errors.vatRate?.message} required>
+              <Input inputMode="decimal" placeholder="15" {...register("vatRate")} />
+            </FormField>
+            <FormField label="Service charge (%)" error={errors.serviceChargeRate?.message} required>
+              <Input inputMode="decimal" placeholder="10" {...register("serviceChargeRate")} />
+            </FormField>
+            <FormField label="BIN (VAT registration)" error={errors.vatRegistrationNo?.message} optional>
+              <Input placeholder="000000000-0000" {...register("vatRegistrationNo")} />
+            </FormField>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Front desk</CardTitle>
+            <CardDescription>Your standard check-in and check-out times.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField label="Check-in time" error={errors.checkInTime?.message} required>
+              <Input type="time" {...register("checkInTime")} />
+            </FormField>
+            <FormField label="Check-out time" error={errors.checkOutTime?.message} required>
+              <Input type="time" {...register("checkOutTime")} />
+            </FormField>
+          </CardContent>
+        </Card>
+      </fieldset>
+
+      {canEdit && (
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" disabled={!isDirty || isSubmitting} onClick={() => reset(toFormValues(data))}>
+            Discard
+          </Button>
+          <Button type="submit" disabled={!isDirty} loading={isSubmitting} loadingText="Saving…">
+            Save changes
+          </Button>
+        </div>
+      )}
+    </form>
+  );
+}

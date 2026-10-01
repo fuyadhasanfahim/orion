@@ -26,7 +26,7 @@ export function InvoiceView({ invoiceId }: { invoiceId: string }) {
   const toolbar = (
     <div className="flex items-center justify-between gap-3 print:hidden">
       <Button asChild variant="ghost" icon={<ArrowLeft />}>
-        <Link href="/invoices">All invoices</Link>
+        <Link href="/billing?tab=invoices">All invoices</Link>
       </Button>
       {invoice && (
         <Button icon={<Printer />} onClick={() => window.print()}>

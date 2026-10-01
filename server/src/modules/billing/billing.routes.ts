@@ -12,6 +12,7 @@ import {
     getInvoiceHandler,
     issueInvoiceHandler,
     listInvoicesHandler,
+    listOpenFoliosHandler,
     postChargeHandler,
     recordPaymentHandler,
     voidChargeHandler,
@@ -34,5 +35,6 @@ billingRoutes.post("/reservations/:id/charges/:chargeId/void", canVoid, voidChar
 billingRoutes.post("/reservations/:id/payments", canBill, recordPaymentHandler);
 billingRoutes.post("/reservations/:id/payments/:paymentId/void", canVoid, voidPaymentHandler);
 billingRoutes.post("/reservations/:id/invoice", canBill, issueInvoiceHandler);
+billingRoutes.get("/folios", listOpenFoliosHandler);
 billingRoutes.get("/invoices", listInvoicesHandler);
 billingRoutes.get("/invoices/:id", getInvoiceHandler);

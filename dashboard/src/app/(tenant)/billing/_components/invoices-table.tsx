@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Lock } from "lucide-react";
+import { FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,24 +13,13 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { api } from "@/lib/api";
 import { formatMoney } from "@/lib/format-currency";
 import { formatDateTime } from "@/lib/format-date";
-import type { TenantContext } from "@/lib/tenant/context";
-import { INVOICES_QUERY_KEY, canReadBilling, type InvoiceListItem } from "@/lib/billing";
+import { INVOICES_QUERY_KEY, type InvoiceListItem } from "@/lib/billing";
 
-export function InvoicesTable({ access }: { access: TenantContext["access"] }) {
-  const allowed = canReadBilling(access);
+export function InvoicesTable() {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: INVOICES_QUERY_KEY,
     queryFn: () => api.get<{ invoices: InvoiceListItem[] }>("/api/billing/invoices"),
-    enabled: allowed,
   });
-
-  if (!allowed) {
-    return (
-      <Card className="p-6">
-        <EmptyState icon={<Lock />} title="No access" description="Your role doesn't include billing." />
-      </Card>
-    );
-  }
 
   if (isLoading) {
     return (
@@ -63,7 +52,7 @@ export function InvoicesTable({ access }: { access: TenantContext["access"] }) {
         <EmptyState
           icon={<FileText />}
           title="No invoices yet"
-          description="Issue an invoice from a checked-in or checked-out reservation's folio."
+          description="Invoices appear here once you issue one from a folio (after the guest checks in). See Open folios."
         />
       </Card>
     );
@@ -75,8 +64,6 @@ export function InvoicesTable({ access }: { access: TenantContext["access"] }) {
         <TableRow>
           <TableHead>Invoice</TableHead>
           <TableHead>Guest</TableHead>
-          <TableHead>Room</TableHead>
-          <TableHead>Issued</TableHead>
           <TableHead className="text-right">Total</TableHead>
           <TableHead className="text-right">Paid</TableHead>
           <TableHead className="text-right">Balance</TableHead>
@@ -88,10 +75,14 @@ export function InvoicesTable({ access }: { access: TenantContext["access"] }) {
           const balance = Number(invoice.balance);
           return (
             <TableRow key={invoice.id}>
-              <TableCell className="font-medium">{invoice.number}</TableCell>
-              <TableCell>{invoice.guestName}</TableCell>
-              <TableCell>{invoice.roomNumber}</TableCell>
-              <TableCell>{formatDateTime(invoice.issuedAt)}</TableCell>
+              <TableCell>
+                <p className="font-medium whitespace-nowrap text-foreground">{invoice.number}</p>
+                <p className="text-xs whitespace-nowrap text-muted-foreground">{formatDateTime(invoice.issuedAt)}</p>
+              </TableCell>
+              <TableCell>
+                <p className="text-foreground">{invoice.guestName}</p>
+                <p className="text-xs text-muted-foreground">Room {invoice.roomNumber}</p>
+              </TableCell>
               <TableCell className="text-right">{formatMoney(invoice.total)}</TableCell>
               <TableCell className="text-right">{formatMoney(invoice.paid)}</TableCell>
               <TableCell className="text-right">
@@ -107,7 +98,7 @@ export function InvoicesTable({ access }: { access: TenantContext["access"] }) {
               </TableCell>
               <TableCell className="text-right">
                 <Button asChild variant="outline" size="sm" icon={<FileText />}>
-                  <Link href={`/invoices/${invoice.id}`}>View</Link>
+                  <Link href={`/billing/invoices/${invoice.id}`}>View</Link>
                 </Button>
               </TableCell>
             </TableRow>

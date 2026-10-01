@@ -13,6 +13,7 @@ import type {
     FolioTotals,
     InvoiceDetail,
     InvoiceListItem,
+    OpenFolioItem,
 } from "./billing.types.js";
 
 type Decimal = Prisma.Decimal;
@@ -117,14 +118,40 @@ function roomLine(r: FolioReservation): FolioLine {
         ? computeNights(r.checkInDate, r.checkOutDate)
         : 0;
     return {
-        description: `Room ${r.room.roomNumber} · ${r.room.roomType.name} (${formatCalendarDate(r.checkInDate)} → ${formatCalendarDate(r.checkOutDate)})`,
+        // Stay dates are on the folio/invoice header; the line just says what was sold.
+        description: `Room ${r.room.roomNumber} · ${r.room.roomType.name} · ${nights === 1 ? "1 night" : `${nights} nights`}`,
         quantity: nights,
         unitPrice: money(r.nightlyRate),
         amount: money(r.nightlyRate.times(nights)),
     };
 }
 
-function buildFolio(r: FolioReservation): Folio {
+// The one rule for "can this stay be invoiced now?" — shown in the UI as the
+// reason the button is disabled, and enforced by issueInvoice.
+function invoiceBlockedReason(r: FolioReservation, invoiceLineCount: number): string | null {
+    if (r.invoice) return `Already invoiced as ${r.invoice.number}.`;
+    if (NOT_YET_INVOICEABLE.has(r.status)) {
+        return "The final invoice can be issued once the guest has checked in. Advance payments can be recorded now.";
+    }
+    if (invoiceLineCount === 0) return "There's nothing to invoice on this stay yet.";
+    return null;
+}
+
+function invoiceLines(room: FolioLine, charges: FolioCharge[]): FolioLine[] {
+    return [
+        ...(room.quantity > 0 ? [room] : []),
+        ...charges
+            .filter((c) => !c.voided)
+            .map((c) => ({
+                description: c.description,
+                quantity: c.quantity,
+                unitPrice: c.unitPrice,
+                amount: c.amount,
+            })),
+    ];
+}
+
+function buildFolioBase(r: FolioReservation): Folio {
     const room = roomLine(r);
     const activeCharges = r.charges.filter((c) => !c.voidedAt);
     const { paid, refunded } = netPayments(r.payments);
@@ -197,6 +224,7 @@ function buildFolio(r: FolioReservation): Folio {
               }
             : null,
         locked: r.invoice !== null,
+        invoiceBlockedReason: null, // filled in below, needs the mapped charges
     };
 }
 
@@ -204,6 +232,15 @@ function buildFolio(r: FolioReservation): Folio {
 // interactive transaction, Prisma's pg adapter runs an include of 3+
 // relations concurrently on the single transaction client (a pg deprecation
 // that becomes an error in pg@9). Each query here includes at most two.
+function buildFolio(r: FolioReservation): Folio {
+    const folio = buildFolioBase(r);
+    folio.invoiceBlockedReason = invoiceBlockedReason(
+        r,
+        invoiceLines(folio.roomCharge, folio.charges).length,
+    );
+    return folio;
+}
+
 async function loadFolioReservation(
     db: Prisma.TransactionClient,
     organizationId: string,
@@ -393,32 +430,9 @@ export async function issueInvoice(
     return prisma.$transaction(async (tx) => {
         await lockReservation(tx, organizationId, reservationId);
         const r = await loadFolioReservation(tx, organizationId, reservationId);
-        assertNotInvoiced(r.invoice);
-        if (NOT_YET_INVOICEABLE.has(r.status)) {
-            throw new AppError(409, "An invoice can be issued once the guest has checked in.");
-        }
-
         const folio = buildFolio(r);
-        const room = folio.roomCharge;
-        const lines: {
-            description: string;
-            quantity: number;
-            unitPrice: string;
-            amount: string;
-        }[] = [
-            ...(room.quantity > 0 ? [room] : []),
-            ...folio.charges
-                .filter((c) => !c.voided)
-                .map((c) => ({
-                    description: c.description,
-                    quantity: c.quantity,
-                    unitPrice: c.unitPrice,
-                    amount: c.amount,
-                })),
-        ];
-        if (lines.length === 0) {
-            throw new AppError(409, "There's nothing to invoice on this stay.");
-        }
+        if (folio.invoiceBlockedReason) throw new AppError(409, folio.invoiceBlockedReason);
+        const lines = invoiceLines(folio.roomCharge, folio.charges);
 
         // Atomic UPDATE holds the organization row lock until commit, so two
         // hotels' clerks never race to the same number and numbers stay
@@ -455,6 +469,53 @@ export async function issueInvoice(
             },
         });
         return buildFolio(await loadFolioReservation(tx, organizationId, reservationId));
+    });
+}
+
+// Stays with billing activity not yet invoiced: everyone in house or checked
+// out, plus any earlier stay that already has a charge or (advance) payment.
+export async function listOpenFolios(organizationId: string): Promise<OpenFolioItem[]> {
+    const { room, organization, charges: chargesArgs, payments: paymentsArgs } = FOLIO_INCLUDE;
+    const reservations = await prisma.reservation.findMany({
+        where: {
+            organizationId,
+            invoice: null,
+            OR: [
+                { status: { in: ["CHECKED_IN", "CHECKED_OUT"] } },
+                { charges: { some: {} } },
+                { payments: { some: {} } },
+            ],
+        },
+        include: { room, organization },
+        orderBy: { checkInDate: "desc" },
+        take: 500,
+    });
+    const ids = reservations.map((r) => r.id);
+    const [charges, payments] = await Promise.all([
+        prisma.folioCharge.findMany({ where: { reservationId: { in: ids } }, ...chargesArgs }),
+        prisma.payment.findMany({ where: { reservationId: { in: ids } }, ...paymentsArgs }),
+    ]);
+
+    return reservations.map((r) => {
+        const folio = buildFolio({
+            ...r,
+            invoice: null,
+            charges: charges.filter((c) => c.reservationId === r.id),
+            payments: payments.filter((p) => p.reservationId === r.id),
+        });
+        const { total, paid, refunded, balance } = folio.totals;
+        return {
+            reservationId: r.id,
+            status: r.status,
+            guestName: r.guestName,
+            roomNumber: folio.reservation.roomNumber,
+            checkInDate: folio.reservation.checkInDate,
+            checkOutDate: folio.reservation.checkOutDate,
+            total,
+            paid: money(new Prisma.Decimal(paid).minus(refunded)),
+            balance,
+            invoiceBlockedReason: folio.invoiceBlockedReason,
+        };
     });
 }
 

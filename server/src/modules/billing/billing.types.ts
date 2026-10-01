@@ -74,6 +74,23 @@ export interface Folio {
     invoice: InvoiceSummary | null;
     // Charges are frozen once the invoice is issued; payments never are.
     locked: boolean;
+    // Why "Issue invoice" isn't available yet, in words for the front desk —
+    // null when it can be issued right now. The server enforces the same rule.
+    invoiceBlockedReason: string | null;
+}
+
+// A stay with billing activity that hasn't been invoiced yet.
+export interface OpenFolioItem {
+    reservationId: string;
+    status: ReservationStatus;
+    guestName: string;
+    roomNumber: string;
+    checkInDate: string;
+    checkOutDate: string;
+    total: string;
+    paid: string;
+    balance: string;
+    invoiceBlockedReason: string | null;
 }
 
 export interface InvoiceListItem extends InvoiceSummary {

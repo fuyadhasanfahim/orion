@@ -21,6 +21,7 @@ import {
     getInvoice,
     issueInvoice,
     listInvoices,
+    listOpenFolios,
     postCharge,
     recordPayment,
     voidCharge,
@@ -203,6 +204,22 @@ async function main() {
         assert.equal(createPaymentSchema.safeParse({ method: "CASH", amount: "0" }).success, false);
         console.log("✓ payments/refunds update the balance; refund and void limits hold");
 
+        // A pre-arrival stay with an advance payment is an open folio, and the
+        // UI is told why it can't be invoiced yet.
+        assert.match(folio.invoiceBlockedReason ?? "", /checked in/);
+        const openBefore = (await listOpenFolios(org.id)).find((f) => f.reservationId === r.id);
+        assert.ok(openBefore, "advance-paid stay is listed as an open folio");
+        assert.equal(openBefore.paid, "10000.00");
+        assert.equal(openBefore.balance, folio.totals.balance);
+        const untouched = await stay("2020-06-01", "2020-06-02");
+        assert.ok(
+            !(await listOpenFolios(org.id)).some((f) => f.reservationId === untouched.id),
+            "a future stay with no billing activity isn't an open folio",
+        );
+        console.log(
+            "✓ open folios list advance-paid stays with the reason they can't be invoiced yet",
+        );
+
         // --- 6. Invoice: not before arrival, then issue + lock ---
         await confirmReservation(org.id, r.id);
         await assert.rejects(
@@ -217,7 +234,17 @@ async function main() {
             quantity: 2,
             unitPrice: "150",
         });
+        assert.equal(
+            folio.invoiceBlockedReason,
+            null,
+            "checked-in stay with charges is invoiceable",
+        );
         folio = await issueInvoice(org.id, r.id, user.id);
+        assert.ok(
+            !(await listOpenFolios(org.id)).some((f) => f.reservationId === r.id),
+            "an invoiced stay leaves the open folio list",
+        );
+        assert.match(folio.invoiceBlockedReason ?? "", /Already invoiced/);
         const year = todayBusinessDate().slice(0, 4);
         assert.equal(folio.invoice?.number, `INV-${year}-00001`);
         assert.equal(folio.locked, true);

@@ -13,6 +13,7 @@ import {
     getInvoice,
     issueInvoice,
     listInvoices,
+    listOpenFolios,
     postCharge,
     recordPayment,
     voidCharge,
@@ -86,3 +87,7 @@ export const listInvoicesHandler = handle(200, async ({ organizationId }) => ({
 export const getInvoiceHandler = handle(200, ({ organizationId, req }) =>
     getInvoice(organizationId, invoiceIdParamSchema.parse(req.params).id),
 );
+
+export const listOpenFoliosHandler = handle(200, async ({ organizationId }) => ({
+    folios: await listOpenFolios(organizationId),
+}));

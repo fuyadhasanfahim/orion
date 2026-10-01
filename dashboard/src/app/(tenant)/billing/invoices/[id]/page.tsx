@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { InvoiceView } from "../_components/invoice-view";
+import { InvoiceView } from "../../_components/invoice-view";
 
 export const metadata: Metadata = { title: "Invoice — Orion" };
 

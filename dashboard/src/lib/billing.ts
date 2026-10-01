@@ -73,6 +73,21 @@ export interface Folio {
   totals: FolioTotals;
   invoice: InvoiceSummary | null;
   locked: boolean;
+  /** Why "Issue invoice" isn't available yet; null = it can be issued now. */
+  invoiceBlockedReason: string | null;
+}
+
+export interface OpenFolioItem {
+  reservationId: string;
+  status: string;
+  guestName: string;
+  roomNumber: string;
+  checkInDate: string;
+  checkOutDate: string;
+  total: string;
+  paid: string;
+  balance: string;
+  invoiceBlockedReason: string | null;
 }
 
 export interface InvoiceListItem extends InvoiceSummary {
@@ -124,6 +139,7 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
 
 export const folioQueryKey = (reservationId: string) => ["billing", "folio", reservationId] as const;
 export const INVOICES_QUERY_KEY = ["billing", "invoices"] as const;
+export const OPEN_FOLIOS_QUERY_KEY = ["billing", "folios"] as const;
 export const invoiceQueryKey = (id: string) => ["billing", "invoices", id] as const;
 
 // Mirror the server's BILLING_ROLES / BILLING_VOID_ROLES / SETTINGS_ROLES

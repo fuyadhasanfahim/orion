@@ -10,7 +10,7 @@ import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import { NotificationsButton } from "@/components/layout/notifications-button";
 import { UserMenu } from "@/components/layout/user-menu";
 import { Breadcrumb } from "./breadcrumb";
-import { NAV_ITEMS } from "./nav-config";
+import { navForAccess } from "./nav-config";
 import { PlatformViewBanner } from "./platform-view-banner";
 
 export function Header({
@@ -24,7 +24,7 @@ export function Header({
 }) {
   return (
     <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-glass-surface px-4 py-3 backdrop-blur-xl sm:px-6">
-      <MobileSidebar items={NAV_ITEMS} />
+      <MobileSidebar items={navForAccess(access)} />
       {/* Real organization identity from the resolved tenant context — not
           switchable yet, just an accurate label for the current tenant. */}
       <div className="flex min-w-0 items-center gap-2 px-2">

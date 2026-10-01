@@ -27,7 +27,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <div className="flex min-h-screen">
       {/* App chrome is hidden when printing (e.g. an invoice). */}
       <div className="contents print:hidden">
-        <TenantSidebar />
+        <TenantSidebar access={tenant.access} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="contents print:hidden">

@@ -19,6 +19,9 @@ function NavLink({ item, pathname, onNavigate }: { item: NavLeaf; pathname: stri
       >
         <item.icon className="size-4 shrink-0" />
         {item.label}
+        <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+          Soon
+        </span>
       </div>
     );
   }
@@ -67,15 +70,15 @@ export function SidebarNav({
         <span className="text-sm font-semibold tracking-wide text-foreground uppercase">{brand}</span>
       </div>
 
-      <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
         {items.map((item) =>
           item.children ? (
             <div key={item.label} className="space-y-1">
-              <p className="flex items-center gap-2 px-2.5 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                <item.icon className="size-3.5" />
+              {/* A plain section label — not a link, so it shouldn't look like one. */}
+              <p className="px-2.5 text-[11px] font-semibold tracking-wider text-muted-foreground/70 uppercase">
                 {item.label}
               </p>
-              <div className="space-y-0.5 pl-2">
+              <div className="space-y-0.5">
                 {item.children.map((child) => (
                   <NavLink key={child.label} item={child} pathname={pathname} onNavigate={onNavigate} />
                 ))}

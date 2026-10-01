@@ -35,6 +35,7 @@ import { formatCalendarDate, formatDateTime } from "@/lib/format-date";
 import {
   CHARGE_CATEGORY_LABEL,
   INVOICES_QUERY_KEY,
+  OPEN_FOLIOS_QUERY_KEY,
   PAYMENT_METHOD_LABEL,
   folioQueryKey,
   type ChargeCategory,
@@ -67,8 +68,6 @@ const paymentSchema = z.object({
 });
 type PaymentValues = z.infer<typeof paymentSchema>;
 
-// Only after arrival — mirrors NOT_YET_INVOICEABLE in billing.service.ts.
-const INVOICEABLE_STATUSES = new Set(["CHECKED_IN", "CHECKED_OUT", "CANCELLED", "NO_SHOW"]);
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
@@ -124,7 +123,10 @@ export function FolioDialog({
   // Every mutation returns the fresh folio — write it straight to the cache.
   async function applyFolio(next: Folio) {
     queryClient.setQueryData(folioQueryKey(next.reservation.id), next);
-    await queryClient.invalidateQueries({ queryKey: INVOICES_QUERY_KEY });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: INVOICES_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: OPEN_FOLIOS_QUERY_KEY }),
+    ]);
   }
 
   async function onAddCharge(values: ChargeValues) {
@@ -186,7 +188,9 @@ export function FolioDialog({
   }
 
   const balance = folio ? Number(folio.totals.balance) : 0;
-  const canIssue = canBill && folio && !folio.invoice && INVOICEABLE_STATUSES.has(folio.reservation.status);
+  // The server decides when a stay can be invoiced and says why not.
+  const showIssue = canBill && folio && !folio.invoice;
+  const issueReady = folio?.invoiceBlockedReason === null;
 
   return (
     <>
@@ -227,11 +231,34 @@ export function FolioDialog({
               </Alert>
             ) : (
               <>
-                {folio.locked && (
-                  <Alert variant="info" title={`Invoice ${folio.invoice!.number} issued`}>
-                    Charges are locked. Payments can still be recorded to settle the balance.
+                {/* Where this stay is in the billing flow, and what happens next. */}
+                {folio.invoice ? (
+                  <Alert variant="info" title={`Invoice ${folio.invoice.number} issued`}>
+                    Charges are locked. Payments can still be recorded here to settle the balance — they show on
+                    the invoice automatically.
+                  </Alert>
+                ) : issueReady ? (
+                  <Alert variant="success" title="Ready to invoice">
+                    Add any last charges, then issue the final invoice (usually at check-out). It will appear under
+                    Billing → Invoices.
+                  </Alert>
+                ) : (
+                  <Alert variant="info" title="Not invoiced yet">
+                    {folio.invoiceBlockedReason} Everything recorded here stays on this folio and goes onto the
+                    invoice when it&rsquo;s issued.
                   </Alert>
                 )}
+
+                {/* At-a-glance money — the detailed breakdown is at the bottom. */}
+                <div className="grid grid-cols-3 gap-3">
+                  <SummaryTile label="Total" value={formatMoney(folio.totals.total)} />
+                  <SummaryTile label="Paid" value={formatMoney(folio.totals.paid)} />
+                  <SummaryTile
+                    label={balance < 0 ? "Owed to guest" : "Balance due"}
+                    value={formatMoney(String(Math.abs(balance)))}
+                    tone={balance > 0 ? "due" : balance < 0 ? "owed" : "settled"}
+                  />
+                </div>
 
                 {/* ── Charges ── */}
                 <section className="space-y-3">
@@ -442,11 +469,7 @@ export function FolioDialog({
                         />
                       </FormField>
                       <FormField label="Amount (৳)" error={paymentForm.formState.errors.amount?.message}>
-                        <Input
-                          inputMode="decimal"
-                          placeholder={balance > 0 ? folio.totals.balance : "0.00"}
-                          {...paymentForm.register("amount")}
-                        />
+                        <Input inputMode="decimal" placeholder="0.00" {...paymentForm.register("amount")} />
                       </FormField>
                       <FormField label="Reference" optional error={paymentForm.formState.errors.reference?.message}>
                         <Input placeholder="bKash TrxID, card slip…" {...paymentForm.register("reference")} />
@@ -460,6 +483,18 @@ export function FolioDialog({
                       >
                         Record
                       </Button>
+                      {balance > 0 && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="sm:col-span-5 sm:justify-self-start"
+                          onClick={() =>
+                            paymentForm.setValue("amount", folio.totals.balance, { shouldValidate: true })
+                          }
+                        >
+                          Fill full balance ({formatMoney(folio.totals.balance)})
+                        </Button>
+                      )}
                     </form>
                   )}
                 </section>
@@ -499,11 +534,16 @@ export function FolioDialog({
             </DialogClose>
             {folio?.invoice && (
               <Button asChild variant="outline" icon={<FileText />}>
-                <Link href={`/invoices/${folio.invoice.id}`}>View invoice</Link>
+                <Link href={`/billing/invoices/${folio.invoice.id}`}>View invoice</Link>
               </Button>
             )}
-            {canIssue && (
-              <Button icon={<FileText />} onClick={() => setIssueOpen(true)}>
+            {showIssue && (
+              <Button
+                icon={<FileText />}
+                disabled={!issueReady}
+                title={folio.invoiceBlockedReason ?? undefined}
+                onClick={() => setIssueOpen(true)}
+              >
                 Issue invoice
               </Button>
             )}
@@ -564,6 +604,32 @@ function TotalRow({ label, value, strong }: { label: string; value: string; stro
     <div className={cn("flex justify-between", strong ? "font-semibold text-foreground" : "text-muted-foreground")}>
       <span>{label}</span>
       <span>{formatMoney(value)}</span>
+    </div>
+  );
+}
+
+function SummaryTile({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone?: "due" | "owed" | "settled";
+}) {
+  return (
+    <div className="rounded-lg border border-border px-3 py-2">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p
+        className={cn(
+          "text-base font-semibold text-foreground",
+          tone === "due" && "text-destructive",
+          tone === "owed" && "text-warning",
+          tone === "settled" && "text-success",
+        )}
+      >
+        {value}
+      </p>
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { formatCalendarDate, todayBusinessDate } from "@/lib/format-date";
 import { formatMoney } from "@/lib/format-currency";
-import { INVOICES_QUERY_KEY, folioQueryKey, type Folio } from "@/lib/billing";
+import { INVOICES_QUERY_KEY, OPEN_FOLIOS_QUERY_KEY, folioQueryKey, type Folio } from "@/lib/billing";
 import { ROOMS_QUERY_KEY } from "@/app/(tenant)/rooms/_components/rooms-query";
 import { HOUSEKEEPING_QUERY_KEY } from "@/app/(tenant)/housekeeping/_components/housekeeping-query";
 import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
@@ -81,6 +81,7 @@ export function ReservationStatusControl({
         // Cancel/no-show drop the room charge from the folio.
         queryClient.invalidateQueries({ queryKey: folioQueryKey(reservation.id) }),
         queryClient.invalidateQueries({ queryKey: INVOICES_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: OPEN_FOLIOS_QUERY_KEY }),
       ]);
     } catch (err) {
       const message =
