@@ -108,6 +108,7 @@ async function main() {
                 checkInDate: new Date("2029-01-01T00:00:00.000Z"),
                 checkOutDate: new Date("2029-01-05T00:00:00.000Z"),
                 nightlyRate: "5000",
+                nightlyRates: ["5000", "5000", "5000", "5000"],
                 status: "CHECKED_IN",
             },
         });

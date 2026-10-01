@@ -157,6 +157,7 @@ model Organization {
   rolePermissions   RolePermission[]
   memberPermissions MemberPermission[]
   activityLogs      ActivityLog[]
+  ratePlans         RatePlan[]
 
   @@map("organization")
 }
@@ -206,10 +207,59 @@ model RoomType {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   rooms        Room[]
+  ratePlans    RatePlan[]
 
   @@unique([organizationId, name])
   @@index([organizationId])
   @@map("room_type")
+}
+
+// ─── Rate plans ─────────────────────────────────────────────────────────────
+// Price rules on top of RoomType.basePrice. SEASONAL and WEEKEND apply on
+// their own to every booking whose night matches; CORPORATE only when picked
+// on the booking. For each night the most specific rule wins — the picked
+// plan, then a season, then a weekend rate, then the base price (see
+// rate-plans/pricing.ts). The result is snapshotted per night on the
+// reservation, so editing a plan never reprices an existing booking.
+
+enum RatePlanKind {
+  SEASONAL
+  WEEKEND
+  CORPORATE
+}
+
+enum RateAdjustment {
+  // `value` is a percentage of the base price, e.g. 20 (= +20%) or -15.
+  PERCENT
+  // `value` is the nightly price itself.
+  FIXED
+}
+
+model RatePlan {
+  id             String         @id @default(cuid())
+  organizationId String
+  name           String
+  kind           RatePlanKind
+  // Null = every room type.
+  roomTypeId     String?
+  // Optional validity window, both days inclusive (a season, a contract).
+  startDate      DateTime?      @db.Date
+  endDate        DateTime?      @db.Date
+  // Nights this applies to, 0 = Sunday … 6 = Saturday. Empty = every night.
+  weekdays       Int[]
+  adjustment     RateAdjustment
+  value          Decimal        @db.Decimal(10, 2)
+  active         Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  roomType     RoomType?     @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+  reservations Reservation[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("rate_plan")
 }
 
 // Housekeeping/operational state — a separate concern from Reservation
@@ -354,6 +404,12 @@ model Reservation {
   // the live RoomType, so historical reservations keep their original
   // price even after the room type's price changes later.
   nightlyRate Decimal @db.Decimal(10, 2)
+  // What each night actually costs, in order from checkInDate — one entry per
+  // night (CHECK constraint). Priced from the rate plans when the night was
+  // added; the room charge is their sum.
+  nightlyRates Decimal[] @db.Decimal(10, 2)
+  // The corporate (or other) plan picked for this booking, if any.
+  ratePlanId   String?
 
   notes String?
 
@@ -368,6 +424,7 @@ model Reservation {
   // deleted out from under them (moot today with no Guest CRUD, but the
   // FK is the DB-level backstop for whenever that exists).
   guest        Guest        @relation(fields: [guestId], references: [id], onDelete: Restrict)
+  ratePlan     RatePlan?    @relation(fields: [ratePlanId], references: [id], onDelete: SetNull)
 
   charges  FolioCharge[]
   payments Payment[]

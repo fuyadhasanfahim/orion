@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../core/errors.js";
-import { resolvePermissions, type Permission } from "../lib/permissions.js";
+import { PERMISSION_KEYS, resolvePermissions, type Permission } from "../lib/permissions.js";
 import { getTenantContext, loadMemberPermissions } from "../modules/tenant/tenant.service.js";
 import {
     getMemberPermissions,
@@ -70,6 +70,7 @@ async function main() {
                 "reservations.manage",
                 "rooms.manage",
                 "rooms.status",
+                "rates.manage",
                 "billing.view",
                 "billing.manage",
                 "billing.void",
@@ -83,6 +84,7 @@ async function main() {
                 "reservations.manage",
                 "rooms.manage",
                 "rooms.status",
+                "rates.manage",
                 "billing.view",
                 "billing.manage",
                 "billing.void",
@@ -96,6 +98,7 @@ async function main() {
                 "reservations.manage",
                 "rooms.manage",
                 "rooms.status",
+                "rates.manage",
                 "billing.view",
                 "billing.manage",
                 "billing.void",
@@ -212,7 +215,10 @@ async function main() {
                 }),
             (err: unknown) => JSON.stringify(err).includes("role_permission_not_owner"),
         );
-        assert.equal((await getMemberPermissions(org.id, owner.user.id)).effective.length, 11);
+        assert.equal(
+            (await getMemberPermissions(org.id, owner.user.id)).effective.length,
+            PERMISSION_KEYS.length,
+        );
         await resetRolePermissions(org.id, "RECEPTIONIST");
         assert.ok(
             (await loadMemberPermissions(org.id, rec.membership.id, "RECEPTIONIST")).includes(

@@ -172,7 +172,12 @@ async function main() {
 
         // --- 7. Postgres constraints hold even when app checks are bypassed. ---
         const guestId = (await getReservation(org.id, nextGuest.id)).guest.id;
-        const raw = (checkInDate: string, checkOutDate: string, status: "PENDING" | "CHECKED_IN") =>
+        const raw = (
+            checkInDate: string,
+            checkOutDate: string,
+            status: "PENDING" | "CHECKED_IN",
+            nights = (Date.parse(checkOutDate) - Date.parse(checkInDate)) / 86_400_000,
+        ) =>
             prisma.reservation.create({
                 data: {
                     organizationId: org.id,
@@ -183,9 +188,15 @@ async function main() {
                     checkInDate: new Date(`${checkInDate}T00:00:00Z`),
                     checkOutDate: new Date(`${checkOutDate}T00:00:00Z`),
                     nightlyRate: "1",
+                    nightlyRates: Array<string>(nights).fill("1"),
                     status,
                 },
             });
+        await assert.rejects(
+            () => raw("2033-01-01", "2033-01-04", "PENDING", 2),
+            (err: unknown) => JSON.stringify(err).includes("reservation_nightly_rates_per_night"),
+            "DB must reject a stay without exactly one rate per night",
+        );
         await assert.rejects(
             () => raw("2020-02-04", "2020-02-06", "PENDING"),
             (err: unknown) => JSON.stringify(err).includes("reservation_no_overlap"),

@@ -49,6 +49,8 @@ const baseReservationFields = z.object({
     checkInDate: calendarDateSchema,
     checkOutDate: calendarDateSchema,
     notes: z.string().trim().max(2000).optional(),
+    // A corporate (or other) rate plan for this booking; null clears it.
+    ratePlanId: z.string().min(1).nullable().optional(),
 });
 
 export const createReservationSchema = baseReservationFields.refine(

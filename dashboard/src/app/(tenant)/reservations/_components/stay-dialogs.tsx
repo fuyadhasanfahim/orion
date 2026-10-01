@@ -32,6 +32,7 @@ import { RESERVATIONS_QUERY_KEY } from "./reservations-query";
 import { isRoomReadyForCheckIn } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
 import type { HousekeepingRoomItem } from "@/app/(tenant)/housekeeping/_components/types";
+import { useStayQuote } from "@/app/(tenant)/rate-plans/_components/use-stay-quote";
 
 function nightsBetween(from: string, to: string) {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -199,6 +200,17 @@ export function ExtendStayDialog({
   const [busy, setBusy] = React.useState(false);
   const minDate = shift(reservation.checkOutDate, 1);
   const extraNights = date ? nightsBetween(reservation.checkOutDate, date) : 0;
+  // The added nights are priced now, by the same rules as a new booking.
+  const { data: quote } = useStayQuote(
+    extraNights > 0
+      ? {
+          roomId: reservation.roomId,
+          checkInDate: reservation.checkOutDate,
+          checkOutDate: date,
+          ratePlanId: reservation.ratePlan?.id,
+        }
+      : null,
+  );
 
   async function save() {
     setBusy(true);
@@ -231,8 +243,9 @@ export function ExtendStayDialog({
           </FormField>
           {extraNights > 0 && (
             <p className="text-sm text-muted-foreground">
-              +{extraNights} night{extraNights === 1 ? "" : "s"} at {formatMoney(reservation.nightlyRate)} — the room
-              must be free for those dates.
+              +{extraNights} night{extraNights === 1 ? "" : "s"}
+              {quote ? ` for ${formatMoney(quote.total)} at current rates` : ""} — the room must be free for those
+              dates.
             </p>
           )}
         </DialogBody>
@@ -297,8 +310,8 @@ export function MoveRoomDialog({
         <DialogHeader>
           <DialogTitle>Move to another room</DialogTitle>
           <DialogDescription>
-            {reservation.guestName} is in room {reservation.roomNumber}. The rate stays at{" "}
-            {formatMoney(reservation.nightlyRate)}/night — post an upgrade as a folio charge if needed.
+            {reservation.guestName} is in room {reservation.roomNumber}. The nightly rates stay as booked — post an
+            upgrade as a folio charge if needed.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>

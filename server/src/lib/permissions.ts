@@ -28,6 +28,13 @@ export const PERMISSIONS = [
         defaultRoles: ["ADMIN", "MANAGER"],
     },
     {
+        key: "rates.manage",
+        group: "Rooms",
+        label: "Manage rate plans",
+        description: "Seasonal, weekend and corporate prices on top of each room type's base price.",
+        defaultRoles: ["ADMIN", "MANAGER"],
+    },
+    {
         key: "billing.view",
         group: "Billing",
         label: "View billing",

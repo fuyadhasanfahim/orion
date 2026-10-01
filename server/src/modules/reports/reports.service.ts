@@ -80,7 +80,7 @@ export async function getReportSummary(
             select: {
                 checkInDate: true,
                 checkOutDate: true,
-                nightlyRate: true,
+                nightlyRates: true,
                 room: { select: { roomType: { select: { name: true } } } },
             },
         }),
@@ -125,22 +125,20 @@ export async function getReportSummary(
     const byType = new Map<string, { nights: number; revenue: Decimal }>();
     let stayNights = 0;
 
-    // Each sold night inside the range counts once, at the stay's snapshot rate.
+    // Each sold night inside the range counts once, at that night's snapshot rate.
     for (const stay of stays) {
         stayNights += computeNights(stay.checkInDate, stay.checkOutDate);
         const typeName = stay.room.roomType.name;
         const bucket = byType.get(typeName) ?? { nights: 0, revenue: ZERO };
-        for (
-            let d = formatCalendarDate(stay.checkInDate);
-            d < formatCalendarDate(stay.checkOutDate);
-            d = addBusinessDays(d, 1)
-        ) {
-            if (!occupied.has(d)) continue;
+        const checkIn = formatCalendarDate(stay.checkInDate);
+        stay.nightlyRates.forEach((rate, i) => {
+            const d = addBusinessDays(checkIn, i);
+            if (!occupied.has(d)) return;
             occupied.set(d, occupied.get(d)! + 1);
-            roomRevenue.set(d, roomRevenue.get(d)!.plus(stay.nightlyRate));
+            roomRevenue.set(d, roomRevenue.get(d)!.plus(rate));
             bucket.nights += 1;
-            bucket.revenue = bucket.revenue.plus(stay.nightlyRate);
-        }
+            bucket.revenue = bucket.revenue.plus(rate);
+        });
         byType.set(typeName, bucket);
     }
 

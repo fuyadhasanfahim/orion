@@ -26,7 +26,10 @@ export interface ReservationListItem {
   checkInDate: string;
   checkOutDate: string;
   totalNights: number;
+  /** Room type base price when booked; what each night costs is nightlyRates. */
   nightlyRate: string;
+  nightlyRates: string[];
+  ratePlan: { id: string; name: string } | null;
   totalAmount: string;
   status: ReservationStatus;
   createdAt: string;

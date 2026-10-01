@@ -136,8 +136,9 @@ async function main() {
         // --- 2. Folio math: 3 nights × 5000, SC 10%, VAT 15% on (sub + SC) ---
         const r = await stay();
         let folio = await getFolio(org.id, r.id);
-        assert.equal(folio.roomCharge.quantity, 3);
-        assert.equal(folio.roomCharge.amount, "15000.00");
+        assert.equal(folio.roomCharges.length, 1);
+        assert.equal(folio.roomCharges[0]!.quantity, 3);
+        assert.equal(folio.roomCharges[0]!.amount, "15000.00");
         assert.equal(folio.totals.serviceCharge, "1500.00");
         assert.equal(folio.totals.vatAmount, "2475.00");
         assert.equal(folio.totals.total, "18975.00");
@@ -335,7 +336,7 @@ async function main() {
         const cancelled = await stay("2020-05-01", "2020-05-03");
         await cancelReservation(org.id, cancelled.id);
         folio = await getFolio(org.id, cancelled.id);
-        assert.equal(folio.roomCharge.amount, "0.00");
+        assert.equal(folio.roomCharges[0]!.amount, "0.00");
         await assert.rejects(
             () => issueInvoice(org.id, cancelled.id, user.id),
             is(409),

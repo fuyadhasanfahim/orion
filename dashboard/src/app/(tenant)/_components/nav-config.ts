@@ -7,6 +7,7 @@ import {
   Mail,
   Settings,
   Sparkles,
+  Tags,
   UserCog,
   Users,
   Wallet,
@@ -35,6 +36,7 @@ export const NAV_ITEMS: NavGroup[] = [
     children: [
       { label: "Rooms", href: "/rooms", icon: BedDouble },
       { label: "Room types", href: "/room-types", icon: Layers },
+      { label: "Rate plans", href: "/rate-plans", icon: Tags },
       { label: "Housekeeping", href: "/housekeeping", icon: Sparkles },
     ],
   },

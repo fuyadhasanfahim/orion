@@ -3,7 +3,8 @@ import type { ReservationStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
 import { todayBusinessDate } from "../../lib/business-date.js";
-import { computeNights, formatCalendarDate } from "../reservations/reservation.service.js";
+import { formatCalendarDate } from "../reservations/reservation.service.js";
+import { addBusinessDays } from "../../lib/business-date.js";
 import type { CreateChargeInput, CreatePaymentInput, DiscountInput } from "./billing.schema.js";
 import type {
     Folio,
@@ -122,17 +123,41 @@ function netPayments(payments: { type: string; amount: Decimal; voidedAt: Date |
     return { paid, refunded };
 }
 
-function roomLine(r: FolioReservation): FolioLine {
-    const nights = ROOM_BILLED_STATUSES.has(r.status)
-        ? computeNights(r.checkInDate, r.checkOutDate)
-        : 0;
-    return {
-        // Stay dates are on the folio/invoice header; the line just says what was sold.
-        description: `Room ${r.room.roomNumber} · ${r.room.roomType.name} · ${nights === 1 ? "1 night" : `${nights} nights`}`,
-        quantity: nights,
-        unitPrice: money(r.nightlyRate),
-        amount: money(r.nightlyRate.times(nights)),
-    };
+const nightsLabel = (n: number) => (n === 1 ? "1 night" : `${n} nights`);
+
+// The room charge as invoice lines: one per run of consecutive nights at the
+// same rate (a weekend or season splits the stay). A single run reads like
+// before; several runs carry their dates. A stay that sold no nights
+// (cancelled / no-show) gets one zero line so the folio still shows the room.
+function roomLines(r: FolioReservation): FolioLine[] {
+    const room = `Room ${r.room.roomNumber} · ${r.room.roomType.name}`;
+    const rates = ROOM_BILLED_STATUSES.has(r.status) ? r.nightlyRates : [];
+    if (rates.length === 0) {
+        return [
+            {
+                description: `${room} · 0 nights`,
+                quantity: 0,
+                unitPrice: money(r.nightlyRate),
+                amount: money(ZERO),
+            },
+        ];
+    }
+    const checkIn = formatCalendarDate(r.checkInDate);
+    const runs: { start: number; nights: number; rate: Decimal }[] = [];
+    rates.forEach((rate, i) => {
+        const last = runs[runs.length - 1];
+        if (last && last.rate.equals(rate)) last.nights++;
+        else runs.push({ start: i, nights: 1, rate });
+    });
+    return runs.map((run) => ({
+        description:
+            runs.length === 1
+                ? `${room} · ${nightsLabel(run.nights)}`
+                : `${room} · ${nightsLabel(run.nights)} (${addBusinessDays(checkIn, run.start)} → ${addBusinessDays(checkIn, run.start + run.nights)})`,
+        quantity: run.nights,
+        unitPrice: money(run.rate),
+        amount: money(run.rate.times(run.nights)),
+    }));
 }
 
 // The one rule for "can this stay be invoiced now?" — shown in the UI as the
@@ -146,9 +171,9 @@ function invoiceBlockedReason(r: FolioReservation, invoiceLineCount: number): st
     return null;
 }
 
-function invoiceLines(room: FolioLine, charges: FolioCharge[]): FolioLine[] {
+function invoiceLines(room: FolioLine[], charges: FolioCharge[]): FolioLine[] {
     return [
-        ...(room.quantity > 0 ? [room] : []),
+        ...room.filter((line) => line.quantity > 0),
         ...charges
             .filter((c) => !c.voided)
             .map((c) => ({
@@ -161,7 +186,7 @@ function invoiceLines(room: FolioLine, charges: FolioCharge[]): FolioLine[] {
 }
 
 function buildFolioBase(r: FolioReservation): Folio {
-    const room = roomLine(r);
+    const room = roomLines(r);
     const activeCharges = r.charges.filter((c) => !c.voidedAt);
     const { paid, refunded } = netPayments(r.payments);
 
@@ -180,7 +205,7 @@ function buildFolioBase(r: FolioReservation): Folio {
             total: money(r.invoice.total),
         };
     } else {
-        const subtotal = new Prisma.Decimal(room.amount).plus(
+        const subtotal = sum(room.map((line) => new Prisma.Decimal(line.amount))).plus(
             sum(activeCharges.map((c) => c.amount)),
         );
         const { serviceChargeRate, vatRate } = r.organization;
@@ -205,7 +230,7 @@ function buildFolioBase(r: FolioReservation): Folio {
             checkInDate: formatCalendarDate(r.checkInDate),
             checkOutDate: formatCalendarDate(r.checkOutDate),
         },
-        roomCharge: room,
+        roomCharges: room,
         charges: r.charges.map((c) => ({
             id: c.id,
             category: c.category,
@@ -245,7 +270,7 @@ function buildFolio(r: FolioReservation): Folio {
     const folio = buildFolioBase(r);
     folio.invoiceBlockedReason = invoiceBlockedReason(
         r,
-        invoiceLines(folio.roomCharge, folio.charges).length,
+        invoiceLines(folio.roomCharges, folio.charges).length,
     );
     return folio;
 }
@@ -449,7 +474,7 @@ export async function issueInvoice(
         const r = await loadFolioReservation(tx, organizationId, reservationId);
         const folio = buildFolio(r);
         if (folio.invoiceBlockedReason) throw new AppError(409, folio.invoiceBlockedReason);
-        const lines = invoiceLines(folio.roomCharge, folio.charges);
+        const lines = invoiceLines(folio.roomCharges, folio.charges);
 
         // Atomic UPDATE holds the organization row lock until commit, so two
         // hotels' clerks never race to the same number and numbers stay

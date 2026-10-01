@@ -1,7 +1,11 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
-import { formatCalendarDate, computeNights } from "../reservations/reservation.service.js";
+import {
+    formatCalendarDate,
+    computeNights,
+    stayRoomTotal,
+} from "../reservations/reservation.service.js";
 import type { GuestListQuery, UpdateGuestInput } from "./guest.schema.js";
 import type {
     GuestDetail,
@@ -39,7 +43,6 @@ const WITH_ROOM = {
 type ReservationWithRoom = Prisma.ReservationGetPayload<{ include: typeof WITH_ROOM }>;
 
 function toHistoryItem(reservation: ReservationWithRoom): GuestReservationHistoryItem {
-    const nights = computeNights(reservation.checkInDate, reservation.checkOutDate);
     return {
         id: reservation.id,
         roomNumber: reservation.room.roomNumber,
@@ -47,7 +50,7 @@ function toHistoryItem(reservation: ReservationWithRoom): GuestReservationHistor
         checkInDate: formatCalendarDate(reservation.checkInDate),
         checkOutDate: formatCalendarDate(reservation.checkOutDate),
         status: reservation.status,
-        totalAmount: reservation.nightlyRate.times(nights).toString(),
+        totalAmount: stayRoomTotal(reservation.nightlyRates).toString(),
     };
 }
 

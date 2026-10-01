@@ -6,6 +6,8 @@ import { normalizeBangladeshPhone } from "../../lib/phone.js";
 import { todayBusinessDate } from "../../lib/business-date.js";
 import type { CreateReservationInput, UpdateReservationInput } from "./reservation.schema.js";
 import type { GuestSummary, ReservationDetail } from "./reservation.types.js";
+import { assertSelectablePlan, priceNights } from "../rate-plans/rate-plan.service.js";
+import { snapshotByDate } from "../rate-plans/pricing.js";
 
 // Only these statuses represent an active booking that occupies the room.
 // Reused everywhere availability is decided (create, update, future
@@ -51,6 +53,7 @@ const WITH_ROOM = {
         },
     },
     guest: { select: { id: true, name: true, phone: true, email: true } },
+    ratePlan: { select: { id: true, name: true } },
 };
 
 type ReservationWithRoom = Prisma.ReservationGetPayload<{ include: typeof WITH_ROOM }>;
@@ -70,9 +73,14 @@ export function computeNights(checkIn: Date, checkOut: Date): number {
     return Math.round((checkOut.getTime() - checkIn.getTime()) / 86_400_000);
 }
 
+/** The room charge: the sum of the per-night snapshot rates. */
+export function stayRoomTotal(nightlyRates: readonly Prisma.Decimal[]): Prisma.Decimal {
+    return nightlyRates.reduce((sum, rate) => sum.plus(rate), new Prisma.Decimal(0));
+}
+
 function toDetail(reservation: ReservationWithRoom): ReservationDetail {
     const nights = computeNights(reservation.checkInDate, reservation.checkOutDate);
-    const totalAmount = reservation.nightlyRate.times(nights);
+    const totalAmount = stayRoomTotal(reservation.nightlyRates);
     return {
         id: reservation.id,
         roomId: reservation.room.id,
@@ -87,6 +95,8 @@ function toDetail(reservation: ReservationWithRoom): ReservationDetail {
         checkOutDate: formatCalendarDate(reservation.checkOutDate),
         totalNights: nights,
         nightlyRate: reservation.nightlyRate.toString(),
+        nightlyRates: reservation.nightlyRates.map((r) => r.toFixed(2)),
+        ratePlan: reservation.ratePlan,
         totalAmount: totalAmount.toString(),
         status: reservation.status,
         notes: reservation.notes,
@@ -230,6 +240,14 @@ export async function createReservation(
         assertRoomOperational(room.status, room.roomNumber);
 
         await assertRoomAvailable(tx, room.id, room.roomNumber, checkInDate, checkOutDate);
+        await assertSelectablePlan(tx, organizationId, input.ratePlanId);
+        const nights = await priceNights(tx, organizationId, {
+            roomTypeId: room.roomTypeId,
+            base: room.roomType.basePrice,
+            checkIn: input.checkInDate,
+            checkOut: input.checkOutDate,
+            ratePlanId: input.ratePlanId,
+        });
 
         const guest = await upsertGuest(
             tx,
@@ -251,6 +269,8 @@ export async function createReservation(
                 checkOutDate,
                 notes: input.notes,
                 nightlyRate: room.roomType.basePrice,
+                nightlyRates: nights.map((n) => n.rate),
+                ratePlanId: input.ratePlanId ?? null,
                 status: "PENDING",
             },
             include: WITH_ROOM,
@@ -301,7 +321,8 @@ export async function updateReservation(
         const stayChanging =
             input.roomId !== undefined ||
             input.checkInDate !== undefined ||
-            input.checkOutDate !== undefined;
+            input.checkOutDate !== undefined ||
+            input.ratePlanId !== undefined;
         if (stayChanging) {
             const invoice = await tx.invoice.findFirst({
                 where: { reservationId: id, voidedAt: null },
@@ -326,7 +347,7 @@ export async function updateReservation(
                     id: true,
                     roomNumber: true,
                     status: true,
-                    roomType: { select: { id: true, name: true } },
+                    roomType: { select: { id: true, name: true, basePrice: true } },
                 },
             });
             if (!room) throw new AppError(404, "Room not found");
@@ -364,6 +385,42 @@ export async function updateReservation(
         }
 
         const data: Prisma.ReservationUpdateInput = { checkInDate, checkOutDate };
+
+        // Reprice: a different room type or rate plan prices the whole stay
+        // afresh; otherwise nights already on the booking keep their rate and
+        // only added nights are priced (extend stay, earlier arrival).
+        if (stayChanging) {
+            const ratePlanId =
+                input.ratePlanId !== undefined ? input.ratePlanId : existing.ratePlanId;
+            if (input.ratePlanId !== undefined) {
+                await assertSelectablePlan(tx, organizationId, input.ratePlanId);
+                data.ratePlan = input.ratePlanId
+                    ? { connect: { id: input.ratePlanId } }
+                    : { disconnect: true };
+            }
+            // Added nights are priced at today's base price and plans.
+            const typeChanged = targetRoom.roomType.id !== existing.room.roomType.id;
+            const { basePrice: base } = await tx.roomType.findUniqueOrThrow({
+                where: { id: targetRoom.roomType.id },
+                select: { basePrice: true },
+            });
+            const nights = await priceNights(tx, organizationId, {
+                roomTypeId: targetRoom.roomType.id,
+                base,
+                checkIn: formatCalendarDate(checkInDate),
+                checkOut: formatCalendarDate(checkOutDate),
+                ratePlanId,
+                keep:
+                    typeChanged || input.ratePlanId !== undefined
+                        ? undefined
+                        : snapshotByDate(
+                              formatCalendarDate(existing.checkInDate),
+                              existing.nightlyRates,
+                          ),
+            });
+            data.nightlyRates = nights.map((n) => n.rate);
+            data.nightlyRate = base;
+        }
         if (input.roomId !== undefined) data.room = { connect: { id: targetRoom.id } };
         if (input.notes !== undefined) data.notes = input.notes;
 
@@ -503,7 +560,18 @@ export async function transitionReservationStatus(
 
         const updated = await tx.reservation.update({
             where: { id },
-            data: { status: to, ...(shortenedTo ? { checkOutDate: shortenedTo } : {}) },
+            data: {
+                status: to,
+                ...(shortenedTo
+                    ? {
+                          checkOutDate: shortenedTo,
+                          nightlyRates: existing.nightlyRates.slice(
+                              0,
+                              computeNights(existing.checkInDate, shortenedTo),
+                          ),
+                      }
+                    : {}),
+            },
             include: WITH_ROOM,
         });
         return toDetail(updated);

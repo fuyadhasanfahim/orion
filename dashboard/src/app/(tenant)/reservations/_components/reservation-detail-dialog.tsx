@@ -21,6 +21,14 @@ import { RESERVATION_STATUS_LABEL, RESERVATION_STATUS_VARIANT } from "./reservat
 import type { ReservationDetail } from "./types";
 import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
 
+/** "৳5,000" when every night costs the same, else "৳5,000 – ৳8,000". */
+function describeRates(rates: string[]): string {
+  if (rates.length === 0) return "—";
+  const nums = rates.map(Number);
+  const [min, max] = [Math.min(...nums), Math.max(...nums)];
+  return min === max ? formatBDT(String(min)) : `${formatBDT(String(min))} – ${formatBDT(String(max))}`;
+}
+
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
@@ -78,7 +86,8 @@ export function ReservationDetailDialog({
               <Field label="Nights" value={data.totalNights} />
               <Field label="Check-in" value={formatCalendarDate(data.checkInDate)} />
               <Field label="Check-out" value={formatCalendarDate(data.checkOutDate)} />
-              <Field label="Nightly Rate" value={formatBDT(data.nightlyRate)} />
+              <Field label="Nightly Rate" value={describeRates(data.nightlyRates)} />
+              {data.ratePlan && <Field label="Rate Plan" value={data.ratePlan.name} />}
               <Field label="Total" value={formatBDT(data.totalAmount)} />
               <Field label="Created" value={formatDateTime(data.createdAt)} />
               {data.notes && <Field label="Notes" value={data.notes} />}

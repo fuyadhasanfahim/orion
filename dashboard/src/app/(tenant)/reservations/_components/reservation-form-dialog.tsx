@@ -30,6 +30,8 @@ import { formatBDT } from "@/lib/format-currency";
 import { RESERVATIONS_QUERY_KEY, ROOM_OPTIONS_QUERY_KEY } from "./reservations-query";
 import type { GuestSummary, ReservationListItem, RoomOption } from "./types";
 import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
+import { RATE_PLANS_QUERY_KEY, type RatePlan } from "@/app/(tenant)/rate-plans/_components/types";
+import { useStayQuote } from "@/app/(tenant)/rate-plans/_components/use-stay-quote";
 
 const schema = z
   .object({
@@ -41,6 +43,7 @@ const schema = z
     checkInDate: z.string().min(1, "Select a check-in date"),
     checkOutDate: z.string().min(1, "Select a check-out date"),
     notes: z.string().trim().max(2000).optional(),
+    ratePlanId: z.string(),
   })
   .refine((v) => v.checkOutDate > v.checkInDate, {
     message: "Check-out date must be after check-in date",
@@ -57,7 +60,11 @@ const EMPTY_VALUES: FormValues = {
   checkInDate: "",
   checkOutDate: "",
   notes: "",
+  ratePlanId: "",
 };
+
+// Select needs a non-empty value for "no plan".
+const NO_PLAN = "NONE";
 
 // A phone needs to look roughly complete before it's worth a lookup —
 // avoids firing a request on every keystroke while still being generous
@@ -89,6 +96,19 @@ export function ReservationFormDialog({
   const roomId = useWatch({ control, name: "roomId" });
   const checkInDate = useWatch({ control, name: "checkInDate" });
   const guestPhone = useWatch({ control, name: "guestPhone" });
+  const checkOutDate = useWatch({ control, name: "checkOutDate" });
+  const ratePlanId = useWatch({ control, name: "ratePlanId" });
+
+  // Season and weekend rates apply by themselves; only plans picked per
+  // booking (corporate) are offered here.
+  const { data: plansData } = useQuery({
+    queryKey: RATE_PLANS_QUERY_KEY,
+    queryFn: () => api.get<{ ratePlans: RatePlan[] }>("/api/rate-plans"),
+    enabled: open,
+  });
+  const pickablePlans = (plansData?.ratePlans ?? []).filter(
+    (p) => p.kind === "CORPORATE" && (p.active || p.id === reservation?.ratePlan?.id),
+  );
 
   const { data: roomsData, isLoading: roomsLoading } = useQuery({
     queryKey: ROOM_OPTIONS_QUERY_KEY,
@@ -175,18 +195,22 @@ export function ReservationFormDialog({
             checkInDate: reservation.checkInDate,
             checkOutDate: reservation.checkOutDate,
             notes: "",
+            ratePlanId: reservation.ratePlan?.id ?? NO_PLAN,
           }
-        : EMPTY_VALUES,
+        : { ...EMPTY_VALUES, ratePlanId: NO_PLAN },
     );
   }, [open, reservation, reset]);
 
-  async function onSubmit(values: FormValues) {
+  async function onSubmit({ ratePlanId: plan, ...rest }: FormValues) {
+    const ratePlanId = plan === NO_PLAN ? null : plan;
     try {
       if (reservation) {
-        await api.patch(`/api/reservations/${reservation.id}`, values);
+        // Changing the plan reprices the whole stay, so only send it when it changed.
+        const planChanged = ratePlanId !== (reservation.ratePlan?.id ?? null);
+        await api.patch(`/api/reservations/${reservation.id}`, planChanged ? { ...rest, ratePlanId } : rest);
         toast.success("Reservation updated.");
       } else {
-        await api.post("/api/reservations", values);
+        await api.post("/api/reservations", { ...rest, ratePlanId });
         toast.success("Reservation created.");
       }
       onOpenChange(false);
@@ -204,6 +228,12 @@ export function ReservationFormDialog({
   }
 
   const noRooms = !roomsLoading && rooms.length === 0;
+  const { data: quote } = useStayQuote(
+    roomId && checkInDate && checkOutDate
+      ? { roomId, checkInDate, checkOutDate, ratePlanId: ratePlanId && ratePlanId !== NO_PLAN ? ratePlanId : undefined }
+      : null,
+  );
+  const planNames = [...new Set((quote?.nights ?? []).map((n) => n.plan).filter(Boolean))];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -293,8 +323,32 @@ export function ReservationFormDialog({
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <BedDouble className="size-3.5" />
                   Room {selectedRoom.roomNumber} · {selectedRoom.roomType.name} ·{" "}
-                  {formatBDT(selectedRoom.roomType.basePrice)} / night
+                  {formatBDT(selectedRoom.roomType.basePrice)} / night base
                 </p>
+              )}
+
+              {pickablePlans.length > 0 && (
+                <FormField label="Rate plan" optional>
+                  <Controller
+                    control={control}
+                    name="ratePlanId"
+                    render={({ field }) => (
+                      <Select value={field.value || NO_PLAN} onValueChange={field.onChange}>
+                        <SelectTrigger>
+                          {pickablePlans.find((p) => p.id === field.value)?.name ?? "Standard rates"}
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NO_PLAN}>Standard rates</SelectItem>
+                          {pickablePlans.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>
+                              {p.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -326,6 +380,23 @@ export function ReservationFormDialog({
                   />
                 </FormField>
               </div>
+
+              {quote && (
+                <div className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">
+                      {quote.nights.length} night{quote.nights.length === 1 ? "" : "s"}
+                      {planNames.length > 0 ? ` · ${planNames.join(", ")}` : " · base price"}
+                    </span>
+                    <span className="font-semibold tabular-nums text-foreground">{formatBDT(quote.total)}</span>
+                  </div>
+                  {reservation && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      At current rates — nights already booked keep their price unless the room type or plan changes.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <FormField label="Notes" error={errors.notes?.message} optional>
                 <Textarea placeholder="Late arrival, extra pillows, etc." rows={3} {...register("notes")} />

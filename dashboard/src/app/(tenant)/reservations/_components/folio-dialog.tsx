@@ -284,19 +284,21 @@ export function FolioDialog({
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      <TableRow>
-                        <TableCell className="text-muted-foreground">—</TableCell>
-                        <TableCell>
-                          {folio.roomCharge.description}
-                          {folio.roomCharge.quantity === 0 && (
-                            <p className="text-xs text-muted-foreground">No room charge for a cancelled/no-show stay</p>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">{folio.roomCharge.quantity}</TableCell>
-                        <TableCell className="text-right">{formatMoney(folio.roomCharge.unitPrice)}</TableCell>
-                        <TableCell className="text-right">{formatMoney(folio.roomCharge.amount)}</TableCell>
-                        {canVoid && !folio.locked && <TableCell />}
-                      </TableRow>
+                      {folio.roomCharges.map((line) => (
+                        <TableRow key={line.description}>
+                          <TableCell className="text-muted-foreground">—</TableCell>
+                          <TableCell>
+                            {line.description}
+                            {line.quantity === 0 && (
+                              <p className="text-xs text-muted-foreground">No room charge for a cancelled/no-show stay</p>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">{line.quantity}</TableCell>
+                          <TableCell className="text-right">{formatMoney(line.unitPrice)}</TableCell>
+                          <TableCell className="text-right">{formatMoney(line.amount)}</TableCell>
+                          {canVoid && !folio.locked && <TableCell />}
+                        </TableRow>
+                      ))}
                       {folio.charges.map((charge) => (
                         <TableRow key={charge.id} className={cn(charge.voided && "opacity-60")}>
                           <TableCell>{formatCalendarDate(charge.serviceDate)}</TableCell>

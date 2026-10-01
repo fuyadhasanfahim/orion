@@ -75,7 +75,8 @@ export interface Folio {
     checkInDate: string;
     checkOutDate: string;
   };
-  roomCharge: FolioLine;
+  /** One line per run of nights at the same rate. */
+  roomCharges: FolioLine[];
   charges: FolioCharge[];
   payments: FolioPayment[];
   totals: FolioTotals;

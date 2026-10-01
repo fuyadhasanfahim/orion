@@ -18,6 +18,7 @@ export type Permission =
   | "reservations.manage"
   | "rooms.manage"
   | "rooms.status"
+  | "rates.manage"
   | "billing.view"
   | "billing.manage"
   | "billing.void"
