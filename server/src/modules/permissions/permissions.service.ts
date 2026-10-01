@@ -21,6 +21,8 @@ export interface PermissionCatalogEntry {
 export interface RolePermissions {
     role: TenantRole;
     editable: boolean;
+    // Staff currently holding this role — shown next to each role.
+    memberCount: number;
     // What the role effectively gets, and whether that's the shipped default.
     permissions: Record<Permission, { granted: boolean; isDefault: boolean }>;
 }
@@ -47,16 +49,25 @@ const catalog: PermissionCatalogEntry[] = PERMISSIONS.map((p) => ({
     requires: [...(("requires" in p ? p.requires : []) as readonly Permission[])],
 }));
 
+function memberCount(organizationId: string, role: TenantRole) {
+    return prisma.organizationMembership.count({ where: { organizationId, role } });
+}
+
 async function roleOverrides(organizationId: string, role: TenantRole) {
     const rows = await prisma.rolePermission.findMany({ where: { organizationId, role } });
     return new Map(rows.map((r) => [r.permission, r.granted]));
 }
 
-function describeRole(role: TenantRole, overrides: Map<string, boolean>): RolePermissions {
+function describeRole(
+    role: TenantRole,
+    overrides: Map<string, boolean>,
+    memberCount: number,
+): RolePermissions {
     const effective = new Set(resolvePermissions(role, overrides));
     return {
         role,
         editable: role !== "OWNER",
+        memberCount,
         permissions: Object.fromEntries(
             PERMISSION_KEYS.map((key) => [
                 key,
@@ -70,14 +81,23 @@ function describeRole(role: TenantRole, overrides: Map<string, boolean>): RolePe
 }
 
 export async function getPermissionsOverview(organizationId: string): Promise<PermissionsOverview> {
-    const rows = await prisma.rolePermission.findMany({ where: { organizationId } });
+    const [rows, counts] = await Promise.all([
+        prisma.rolePermission.findMany({ where: { organizationId } }),
+        prisma.organizationMembership.groupBy({
+            by: ["role"],
+            where: { organizationId },
+            _count: { _all: true },
+        }),
+    ]);
     const roles: TenantRole[] = ["OWNER", ...EDITABLE_ROLES];
+    const countOf = (role: TenantRole) => counts.find((c) => c.role === role)?._count._all ?? 0;
     return {
         catalog,
         roles: roles.map((role) =>
             describeRole(
                 role,
                 new Map(rows.filter((r) => r.role === role).map((r) => [r.permission, r.granted])),
+                countOf(role),
             ),
         ),
     };
@@ -110,7 +130,11 @@ export async function updateRolePermissions(
             }
         }
     });
-    return describeRole(role, await roleOverrides(organizationId, role));
+    return describeRole(
+        role,
+        await roleOverrides(organizationId, role),
+        await memberCount(organizationId, role),
+    );
 }
 
 export async function resetRolePermissions(
@@ -118,7 +142,7 @@ export async function resetRolePermissions(
     role: (typeof EDITABLE_ROLES)[number],
 ): Promise<RolePermissions> {
     await prisma.rolePermission.deleteMany({ where: { organizationId, role } });
-    return describeRole(role, new Map());
+    return describeRole(role, new Map(), await memberCount(organizationId, role));
 }
 
 async function findMembership(organizationId: string, userId: string) {

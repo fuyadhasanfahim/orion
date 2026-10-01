@@ -2,14 +2,13 @@
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Lock, RotateCcw, ShieldCheck, UserCog, X } from "lucide-react";
+import { Check, Columns3, ListChecks, Lock, Minus, RotateCcw, ShieldCheck, UserCog, Users, X } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, PageError } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { toast } from "@/components/ui/toast";
@@ -30,6 +29,7 @@ interface CatalogEntry {
 interface RolePermissions {
   role: TenantRole;
   editable: boolean;
+  memberCount: number;
   permissions: Record<string, { granted: boolean; isDefault: boolean }>;
 }
 
@@ -77,7 +77,18 @@ export function PermissionsPanel() {
   );
 }
 
-// ─── Role matrix ────────────────────────────────────────────────────────────
+// ─── Role permissions ───────────────────────────────────────────────────────
+
+// One line on what each role is for, shown in the role list.
+const ROLE_BLURB: Record<TenantRole, string> = {
+  OWNER: "Full access, always",
+  ADMIN: "Runs the hotel day to day",
+  MANAGER: "Supervises front desk and rooms",
+  RECEPTIONIST: "Bookings, check-in/out, payments",
+  HOUSEKEEPER: "Cleans and readies rooms",
+  ACCOUNTANT: "Billing and reports",
+  MAINTENANCE: "Repairs and upkeep",
+};
 
 function RoleMatrix() {
   const queryClient = useQueryClient();
@@ -87,6 +98,8 @@ function RoleMatrix() {
   });
   // Only the user's unsaved edits live in state; the draft is derived.
   const [edits, setEdits] = React.useState<Draft>({});
+  const [selectedRole, setSelectedRole] = React.useState<TenantRole>("RECEPTIONIST");
+  const [view, setView] = React.useState<"role" | "compare">("role");
   const [saving, setSaving] = React.useState(false);
 
   const saved = React.useMemo<Draft>(() => {
@@ -95,7 +108,6 @@ function RoleMatrix() {
       data.roles.map((r) => [r.role, Object.fromEntries(Object.entries(r.permissions).map(([k, v]) => [k, v.granted]))]),
     );
   }, [data]);
-
   const draft = React.useMemo<Draft>(
     () => Object.fromEntries(Object.entries(saved).map(([role, row]) => [role, { ...row, ...edits[role] }])),
     [saved, edits],
@@ -117,17 +129,15 @@ function RoleMatrix() {
     );
   }
 
-  const changedRoles = data.roles.filter(
-    (r) => r.editable && data.catalog.some((c) => draft[r.role]?.[c.key] !== saved[r.role]?.[c.key]),
-  );
-  const changeCount = data.roles.reduce(
-    (n, r) => n + data.catalog.filter((c) => draft[r.role]?.[c.key] !== saved[r.role]?.[c.key]).length,
-    0,
-  );
+  const isChanged = (role: string, key: string) => draft[role]?.[key] !== saved[role]?.[key];
+  const changedRoles = data.roles.filter((r) => r.editable && data.catalog.some((c) => isChanged(r.role, c.key)));
+  const changeCount = data.roles.reduce((n, r) => n + data.catalog.filter((c) => isChanged(r.role, c.key)).length, 0);
   const groups = [...new Set(data.catalog.map((c) => c.group))];
+  const role = data.roles.find((r) => r.role === selectedRole)!;
+  const grantedCount = (r: TenantRole) => data.catalog.filter((c) => draft[r]?.[c.key]).length;
 
-  function toggle(role: TenantRole, key: string, value: boolean) {
-    setEdits((e) => ({ ...e, [role]: withDependents(data!.catalog, draft[role] ?? {}, key, value) }));
+  function toggle(r: TenantRole, key: string, value: boolean) {
+    setEdits((e) => ({ ...e, [r]: withDependents(data!.catalog, draft[r] ?? {}, key, value) }));
   }
 
   async function save() {
@@ -146,136 +156,255 @@ function RoleMatrix() {
     }
   }
 
-  async function reset(role: TenantRole) {
+  async function reset(r: TenantRole) {
     try {
-      await api.post(`/api/permissions/roles/${role}/reset`);
+      await api.post(`/api/permissions/roles/${r}/reset`);
+      setEdits((e) => {
+        const next = { ...e };
+        delete next[r];
+        return next;
+      });
       await queryClient.invalidateQueries({ queryKey: ["permissions"] });
-      toast.success(`${TENANT_ROLE_LABEL[role]} reset to defaults.`);
+      toast.success(`${TENANT_ROLE_LABEL[r]} reset to defaults.`);
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't reset this role."));
     }
   }
 
+  const customised = Object.values(role.permissions).some((p) => !p.isDefault);
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ShieldCheck className="size-4 text-accent" /> Role permissions
-        </CardTitle>
-        <CardDescription>What each role can do in this hotel. A dot marks a change from the default.</CardDescription>
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+        <div>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="size-4 text-accent" /> Role permissions
+          </CardTitle>
+          <CardDescription>Pick a role to see and change what it can do.</CardDescription>
+        </div>
+        <div role="radiogroup" aria-label="View" className="inline-flex rounded-lg border border-border bg-surface-muted p-0.5">
+          {(
+            [
+              ["role", "By role", ListChecks],
+              ["compare", "Compare roles", Columns3],
+            ] as const
+          ).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={view === value}
+              onClick={() => setView(value)}
+              className={cn(
+                "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                view === value ? "bg-tab-active text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Icon className="size-3.5" /> {label}
+            </button>
+          ))}
+        </div>
       </CardHeader>
+
       <CardContent className="space-y-4">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="min-w-64">Permission</TableHead>
+        {view === "role" ? (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_1fr]">
+            {/* Role list */}
+            <div role="listbox" aria-label="Roles" className="flex flex-col gap-1">
               {data.roles.map((r) => {
-                const customised = Object.values(r.permissions).some((p) => !p.isDefault);
+                const active = r.role === selectedRole;
+                const dirty = data.catalog.some((c) => isChanged(r.role, c.key));
                 return (
-                  <TableHead key={r.role} className="text-center">
-                    <div className="flex flex-col items-center gap-0.5">
-                      <span className="flex items-center gap-1">
-                        {!r.editable && <Lock className="size-3" />}
+                  <button
+                    key={r.role}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onClick={() => setSelectedRole(r.role)}
+                    className={cn(
+                      "flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                      active ? "border-accent/50 bg-accent/10" : "border-transparent hover:bg-muted/50",
+                    )}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                        {!r.editable && <Lock className="size-3 text-muted-foreground" />}
                         {TENANT_ROLE_LABEL[r.role]}
-                      </span>
-                      {customised && (
-                        <button
-                          type="button"
-                          onClick={() => reset(r.role)}
-                          className="flex items-center gap-0.5 text-[10px] font-medium normal-case text-accent hover:underline"
-                        >
-                          <RotateCcw className="size-2.5" /> Reset
-                        </button>
-                      )}
+                        {dirty && <span className="size-1.5 rounded-full bg-warning" aria-label="Unsaved changes" />}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">{ROLE_BLURB[r.role]}</p>
                     </div>
-                  </TableHead>
+                    <div className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                      <p>
+                        {grantedCount(r.role)}/{data.catalog.length}
+                      </p>
+                      <p className="flex items-center justify-end gap-0.5">
+                        <Users className="size-3" />
+                        {r.memberCount}
+                      </p>
+                    </div>
+                  </button>
                 );
               })}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {groups.map((group) => (
-              <React.Fragment key={group}>
-                <TableRow className="hover:bg-transparent">
-                  <TableCell
-                    colSpan={data.roles.length + 1}
-                    className="bg-muted/40 py-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
-                  >
-                    {group}
-                  </TableCell>
-                </TableRow>
-                {data.catalog
-                  .filter((c) => c.group === group)
-                  .map((entry) => (
-                    <TableRow key={entry.key}>
-                      <TableCell>
-                        <p className="font-medium text-foreground">{entry.label}</p>
-                        <p className="text-xs text-muted-foreground">{entry.description}</p>
-                      </TableCell>
-                      {data.roles.map((r) => {
-                        const value = draft[r.role]?.[entry.key] ?? false;
-                        const missing = entry.requires.find((req) => !draft[r.role]?.[req]);
+            </div>
+
+            {/* Selected role */}
+            <div className="space-y-4 rounded-lg border border-border p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-base font-semibold text-foreground">{TENANT_ROLE_LABEL[role.role]}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {role.memberCount === 0
+                      ? "Nobody has this role yet."
+                      : `${role.memberCount} staff member${role.memberCount === 1 ? "" : "s"}`}{" "}
+                    · {grantedCount(role.role)} of {data.catalog.length} permissions
+                  </p>
+                </div>
+                {role.editable && customised && (
+                  <Button variant="ghost" size="sm" icon={<RotateCcw />} onClick={() => reset(role.role)}>
+                    Reset to defaults
+                  </Button>
+                )}
+              </div>
+              {!role.editable && (
+                <Alert variant="info" title="The owner always has every permission">
+                  This keeps the hotel from ever being locked out of its own settings.
+                </Alert>
+              )}
+
+              {groups.map((group) => (
+                <section key={group} className="space-y-1">
+                  <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{group}</p>
+                  <div className="divide-y divide-border rounded-lg border border-border">
+                    {data.catalog
+                      .filter((c) => c.group === group)
+                      .map((entry) => {
+                        const value = draft[role.role]?.[entry.key] ?? false;
+                        const missing = entry.requires.find((req) => !draft[role.role]?.[req]);
                         const missingLabel = data.catalog.find((c) => c.key === missing)?.label;
-                        const changed = value !== saved[r.role]?.[entry.key];
-                        const nonDefault = !r.permissions[entry.key]?.isDefault;
-                        const box = (
-                          <span className="relative inline-flex">
-                            <Checkbox
-                              checked={value}
-                              disabled={!r.editable || Boolean(missing)}
-                              onCheckedChange={(next) => toggle(r.role, entry.key, next === true)}
-                              aria-label={`${entry.label} for ${TENANT_ROLE_LABEL[r.role]}`}
-                            />
-                            {(changed || nonDefault) && (
-                              <span
-                                className={cn(
-                                  "absolute -top-1 -right-1 size-1.5 rounded-full",
-                                  changed ? "bg-warning" : "bg-accent",
-                                )}
-                                aria-hidden="true"
-                              />
-                            )}
-                          </span>
-                        );
+                        const changed = isChanged(role.role, entry.key);
+                        const custom = !role.permissions[entry.key]?.isDefault;
+                        const id = `perm-${role.role}-${entry.key}`;
                         return (
-                          <TableCell key={r.role} className="text-center">
-                            {!r.editable ? (
-                              <SimpleTooltip label="The owner always has every permission">{box}</SimpleTooltip>
-                            ) : missing ? (
-                              <SimpleTooltip label={`Needs “${missingLabel}” first`}>{box}</SimpleTooltip>
-                            ) : (
-                              box
-                            )}
-                          </TableCell>
+                          <div key={entry.key} className="flex items-center justify-between gap-4 px-3 py-2.5">
+                            <label htmlFor={id} className="min-w-0 cursor-pointer">
+                              <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
+                                {entry.label}
+                                {changed ? (
+                                  <Badge variant="warning">Unsaved</Badge>
+                                ) : custom ? (
+                                  <Badge variant="info">Custom</Badge>
+                                ) : null}
+                              </span>
+                              <span className="block text-xs text-muted-foreground">{entry.description}</span>
+                              {missing && role.editable && (
+                                <span className="mt-0.5 flex items-center gap-1 text-xs text-warning">
+                                  <Lock className="size-3" /> Turn on “{missingLabel}” first
+                                </span>
+                              )}
+                            </label>
+                            <Switch
+                              id={id}
+                              checked={value}
+                              disabled={!role.editable || Boolean(missing)}
+                              onCheckedChange={(next) => toggle(role.role, entry.key, next === true)}
+                            />
+                          </div>
                         );
                       })}
-                    </TableRow>
-                  ))}
-              </React.Fragment>
-            ))}
-          </TableBody>
-        </Table>
-
-        <div
-          className={cn(
-            "flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3 transition-opacity",
-            changeCount === 0 && "pointer-events-none opacity-50",
-          )}
-        >
-          <p className="text-sm text-muted-foreground">
-            {changeCount === 0 ? "No unsaved changes" : `${changeCount} unsaved change${changeCount === 1 ? "" : "s"}`}
-          </p>
-          <div className="flex gap-2">
-            <Button variant="ghost" disabled={changeCount === 0 || saving} onClick={() => setEdits({})}>
-              Discard
-            </Button>
-            <Button disabled={changeCount === 0} loading={saving} loadingText="Saving…" onClick={save}>
-              Save changes
-            </Button>
+                  </div>
+                </section>
+              ))}
+            </div>
           </div>
-        </div>
+        ) : (
+          <CompareTable data={data} draft={draft} isChanged={isChanged} />
+        )}
+
+        {/* Save bar — sticks to the bottom while there are unsaved edits. */}
+        {changeCount > 0 && (
+          <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-surface-elevated px-4 py-3 shadow-lg">
+            <p className="text-sm text-foreground">
+              {changeCount} unsaved change{changeCount === 1 ? "" : "s"} across{" "}
+              {changedRoles.map((r) => TENANT_ROLE_LABEL[r.role]).join(", ")}
+            </p>
+            <div className="flex gap-2">
+              <Button variant="ghost" disabled={saving} onClick={() => setEdits({})}>
+                Discard
+              </Button>
+              <Button loading={saving} loadingText="Saving…" onClick={save}>
+                Save changes
+              </Button>
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Read-only overview of every role side by side. */
+function CompareTable({
+  data,
+  draft,
+  isChanged,
+}: {
+  data: Overview;
+  draft: Draft;
+  isChanged: (role: string, key: string) => boolean;
+}) {
+  const groups = [...new Set(data.catalog.map((c) => c.group))];
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="min-w-56">Permission</TableHead>
+          {data.roles.map((r) => (
+            <TableHead key={r.role} className="text-center">
+              {TENANT_ROLE_LABEL[r.role]}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {groups.map((group) => (
+          <React.Fragment key={group}>
+            <TableRow className="hover:bg-transparent">
+              <TableCell
+                colSpan={data.roles.length + 1}
+                className="bg-muted/40 py-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+              >
+                {group}
+              </TableCell>
+            </TableRow>
+            {data.catalog
+              .filter((c) => c.group === group)
+              .map((entry) => (
+                <TableRow key={entry.key}>
+                  <TableCell className="font-medium text-foreground">{entry.label}</TableCell>
+                  {data.roles.map((r) => {
+                    const on = draft[r.role]?.[entry.key];
+                    return (
+                      <TableCell key={r.role} className="text-center">
+                        <span
+                          className={cn(
+                            "inline-flex size-6 items-center justify-center rounded-full",
+                            on ? "bg-success/15 text-success" : "text-muted-foreground/40",
+                            isChanged(r.role, entry.key) && "ring-2 ring-warning/60",
+                          )}
+                          aria-label={on ? "Allowed" : "Not allowed"}
+                        >
+                          {on ? <Check className="size-3.5" /> : <Minus className="size-3.5" />}
+                        </span>
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              ))}
+          </React.Fragment>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 

@@ -170,3 +170,65 @@ export async function getStaffStats(organizationId: string): Promise<StaffStats>
         pendingInvitations,
     };
 }
+
+export interface TodayStay {
+    reservationId: string;
+    guestName: string;
+    guestPhone: string;
+    roomNumber: string;
+    roomType: string;
+    roomStatus: string;
+    status: string;
+    checkInDate: string;
+    checkOutDate: string;
+    // Departure date already passed but the guest is still checked in.
+    overdue: boolean;
+}
+
+// The front desk's two lists for today: who's arriving (not yet checked in)
+// and who's due out (checked in, departing today or overdue).
+export async function getTodayBoard(
+    organizationId: string,
+): Promise<{ arrivals: TodayStay[]; departures: TodayStay[] }> {
+    const todayStr = todayBusinessDate();
+    const today = calendarDate(todayStr);
+    const select = {
+        id: true,
+        guestName: true,
+        guestPhone: true,
+        status: true,
+        checkInDate: true,
+        checkOutDate: true,
+        room: { select: { roomNumber: true, status: true, roomType: { select: { name: true } } } },
+    } as const;
+    const [arrivals, departures] = await Promise.all([
+        prisma.reservation.findMany({
+            where: { organizationId, checkInDate: today, status: { in: ["PENDING", "CONFIRMED"] } },
+            select,
+            orderBy: { room: { roomNumber: "asc" } },
+            take: 100,
+        }),
+        prisma.reservation.findMany({
+            where: { organizationId, status: "CHECKED_IN", checkOutDate: { lte: today } },
+            select,
+            orderBy: { checkOutDate: "asc" },
+            take: 100,
+        }),
+    ]);
+    const toItem = (r: (typeof arrivals)[number]): TodayStay => {
+        const checkOut = r.checkOutDate.toISOString().slice(0, 10);
+        return {
+            reservationId: r.id,
+            guestName: r.guestName,
+            guestPhone: r.guestPhone,
+            roomNumber: r.room.roomNumber,
+            roomType: r.room.roomType.name,
+            roomStatus: r.room.status,
+            status: r.status,
+            checkInDate: r.checkInDate.toISOString().slice(0, 10),
+            checkOutDate: checkOut,
+            overdue: r.status === "CHECKED_IN" && checkOut < todayStr,
+        };
+    };
+    return { arrivals: arrivals.map(toItem), departures: departures.map(toItem) };
+}

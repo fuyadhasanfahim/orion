@@ -10,6 +10,7 @@ import {
     getFrontDeskStats,
     getGuestStats,
     getStaffStats,
+    getTodayBoard,
 } from "./stats.service.js";
 
 function handle(run: (organizationId: string) => Promise<unknown>) {
@@ -27,6 +28,7 @@ export const statsRoutes: Router = Router();
 statsRoutes.use(requireSession, requireTenantContext);
 
 statsRoutes.get("/front-desk", handle(getFrontDeskStats));
+statsRoutes.get("/today", handle(getTodayBoard));
 statsRoutes.get("/guests", handle(getGuestStats));
 statsRoutes.get("/staff", handle(getStaffStats));
 // Money stays behind the same gate as the billing pages.
