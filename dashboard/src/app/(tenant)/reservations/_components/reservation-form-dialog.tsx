@@ -222,16 +222,21 @@ export function ReservationFormDialog({
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} noValidate>
             <DialogBody className="space-y-4">
-              <FormField label="Guest Name" error={errors.guestName?.message} required>
-                <Input placeholder="John Doe" prefix={<User />} {...register("guestName")} />
+              {/* Phone first: it's how a returning guest is found, and a match
+                  fills in the name and email below. */}
+              <FormField label="Guest Phone" error={errors.guestPhone?.message} required>
+                <Input placeholder="01XXXXXXXXX" prefix={<Phone />} autoFocus {...register("guestPhone")} />
               </FormField>
+              {showExistingGuestIndicator && (
+                <p className="flex items-center gap-1.5 text-xs text-success">
+                  <BadgeCheck className="size-3.5" />
+                  Existing guest — name and email filled in from their last visit.
+                </p>
+              )}
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <FormField label="Guest Phone" error={errors.guestPhone?.message} required>
-                  <Input
-                    placeholder="01XXXXXXXXX"
-                    prefix={<Phone />}
-                    {...register("guestPhone")}
-                  />
+                <FormField label="Guest Name" error={errors.guestName?.message} required>
+                  <Input placeholder="John Doe" prefix={<User />} {...register("guestName")} />
                 </FormField>
                 <FormField label="Guest Email" error={errors.guestEmail?.message} optional>
                   <Input
@@ -242,12 +247,6 @@ export function ReservationFormDialog({
                   />
                 </FormField>
               </div>
-              {showExistingGuestIndicator && (
-                <p className="flex items-center gap-1.5 text-xs text-success">
-                  <BadgeCheck className="size-3.5" />
-                  Existing guest — name and email filled in from their last visit.
-                </p>
-              )}
 
               <FormField label="Room" error={errors.roomId?.message} required>
                 <Controller

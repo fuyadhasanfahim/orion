@@ -76,6 +76,10 @@ export function DialogContent({
               <motion.div
                 className={cn(
                   "pointer-events-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-glass-border bg-surface-elevated shadow-2xl outline-none glow-accent-sm sm:max-h-[calc(100dvh-3rem)]",
+                  // A <form> wrapping DialogBody + DialogFooter must pass the flex
+                  // column through, or the body can't scroll and the footer is
+                  // pushed off-screen.
+                  "[&>form]:flex [&>form]:min-h-0 [&>form]:flex-1 [&>form]:flex-col",
                   SIZES[size],
                   className,
                 )}
