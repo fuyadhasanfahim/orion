@@ -16,6 +16,13 @@ async function shutdown(signal: string): Promise<void> {
         logger.info("Shutdown complete");
         process.exit(0);
     });
+    // close() waits for every open connection; a browser's idle keep-alive
+    // sockets would hold it (and `tsx watch` restarts) open indefinitely.
+    server.closeIdleConnections();
+    setTimeout(() => {
+        logger.warn("Forcing shutdown after 10s");
+        process.exit(1);
+    }, 10_000).unref();
 }
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

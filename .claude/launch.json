@@ -4,8 +4,22 @@
     {
       "name": "orion-dashboard",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--dir", "dashboard", "dev"],
+      "runtimeArgs": [
+        "--dir",
+        "dashboard",
+        "dev"
+      ],
       "port": 3000
+    },
+    {
+      "name": "orion-server",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "server",
+        "dev"
+      ],
+      "port": 5050
     }
   ]
 }
