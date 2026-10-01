@@ -19,6 +19,7 @@ export type Permission =
   | "rooms.manage"
   | "rooms.status"
   | "rates.manage"
+  | "tasks.manage"
   | "billing.view"
   | "billing.manage"
   | "billing.void"

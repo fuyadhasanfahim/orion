@@ -35,6 +35,14 @@ export const PERMISSIONS = [
         defaultRoles: ["ADMIN", "MANAGER"],
     },
     {
+        key: "tasks.manage",
+        group: "Rooms",
+        label: "Manage maintenance & tasks",
+        description:
+            "Assign, edit and cancel repair and housekeeping tasks. Anyone can report a task; the assignee updates their own.",
+        defaultRoles: ["ADMIN", "MANAGER", "RECEPTIONIST"],
+    },
+    {
         key: "billing.view",
         group: "Billing",
         label: "View billing",

@@ -23,6 +23,7 @@ import { statsRoutes } from "./modules/stats/stats.routes.js";
 import { permissionsRoutes } from "./modules/permissions/permissions.routes.js";
 import { reportsRoutes } from "./modules/reports/reports.routes.js";
 import { ratePlanRoutes } from "./modules/rate-plans/rate-plan.routes.js";
+import { taskRoutes } from "./modules/tasks/task.routes.js";
 
 export function createApp(): Application {
     const app: Application = express();
@@ -57,6 +58,7 @@ export function createApp(): Application {
     app.use("/api/permissions", permissionsRoutes);
     app.use("/api/reports", reportsRoutes);
     app.use("/api/rate-plans", ratePlanRoutes);
+    app.use("/api/tasks", taskRoutes);
 
     app.use(notFoundHandler);
     app.use(errorHandler);

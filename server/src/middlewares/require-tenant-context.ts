@@ -150,3 +150,7 @@ export const requireReportsRead = requirePermission(
     "reports.view",
     "Your role does not allow viewing reports",
 );
+export const requireTasksManage = requirePermission(
+    "tasks.manage",
+    "Your role does not allow managing tasks",
+);

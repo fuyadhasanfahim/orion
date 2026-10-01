@@ -12,6 +12,7 @@ import {
   UserCog,
   Users,
   Wallet,
+  Wrench,
 } from "lucide-react";
 import type { NavGroup } from "@/components/layout/nav-types";
 import type { TenantContext } from "@/lib/tenant/context";
@@ -40,6 +41,7 @@ export const NAV_ITEMS: NavGroup[] = [
       { label: "Room types", href: "/room-types", icon: Layers },
       { label: "Rate plans", href: "/rate-plans", icon: Tags },
       { label: "Housekeeping", href: "/housekeeping", icon: Sparkles },
+      { label: "Maintenance", href: "/tasks", icon: Wrench },
     ],
   },
   {
