@@ -18,7 +18,7 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format-date";
 import type { TenantContext } from "@/lib/tenant/context";
-import { hasTenantRole } from "@/lib/tenant/access";
+import { can } from "@/lib/tenant/access";
 import { TENANT_ROLE_LABEL } from "@/app/(tenant)/staff/_components/staff-role";
 import { INVITATIONS_QUERY_KEY } from "./invitations-query";
 import { InvitationsSummary } from "./invitations-summary";
@@ -32,7 +32,6 @@ const PAGE_SIZE = 20;
 // Mirrors the server's requireStaffInvitationAccess (require-tenant-context.ts)
 // — same OWNER/ADMIN-only gate the Invite Staff button already uses. UI hint
 // only, the backend re-checks every request.
-const INVITATION_MUTATION_ROLES = ["OWNER", "ADMIN"];
 
 type FilterTab = "ALL" | InvitationStatus;
 
@@ -61,7 +60,7 @@ function errorMessage(err: unknown, fallback: string): string {
 
 export function InvitationsTable({ access }: { access: TenantContext["access"] }) {
   const queryClient = useQueryClient();
-  const canManage = hasTenantRole(access, INVITATION_MUTATION_ROLES);
+  const canManage = can(access, "staff.invite");
 
   const [search, setSearch] = React.useState("");
   const [filter, setFilter] = React.useState<FilterTab>("ALL");

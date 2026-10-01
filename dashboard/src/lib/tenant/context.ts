@@ -13,7 +13,11 @@ export interface TenantContext {
     city: string;
     address: string;
   };
-  access: { mode: "TENANT"; role: string } | { mode: "PLATFORM_VIEW"; role: "SUPER_ADMIN" };
+  // `permissions`: effective permission keys from the server
+  // (server/src/lib/permissions.ts) — what every show/hide check uses.
+  access:
+    | { mode: "TENANT"; role: string; permissions: string[] }
+    | { mode: "PLATFORM_VIEW"; role: "SUPER_ADMIN"; permissions: string[] };
 }
 
 // Cached per request (React `cache`) so layout + page can both call this

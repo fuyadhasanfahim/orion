@@ -1,11 +1,10 @@
 import { Router } from "express";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
-    BILLING_ROLES,
-    BILLING_VOID_ROLES,
     requireBillingRead,
+    requireBillingVoid,
+    requireBillingWrite,
     requireTenantContext,
-    requireTenantRole,
 } from "../../middlewares/require-tenant-context.js";
 import {
     getFolioHandler,
@@ -19,11 +18,8 @@ import {
     voidPaymentHandler,
 } from "./billing.controller.js";
 
-const canBill = requireTenantRole(BILLING_ROLES, "Your role does not allow billing");
-const canVoid = requireTenantRole(
-    BILLING_VOID_ROLES,
-    "Your role does not allow voiding billing entries",
-);
+const canBill = requireBillingWrite;
+const canVoid = requireBillingVoid;
 
 export const billingRoutes: Router = Router();
 

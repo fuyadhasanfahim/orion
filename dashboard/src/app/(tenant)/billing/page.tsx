@@ -6,6 +6,6 @@ export const metadata: Metadata = { title: "Billing — Orion" };
 
 export default async function BillingPage() {
   const tenant = await getTenantContext();
-  const access = tenant?.access ?? { mode: "TENANT" as const, role: "" };
+  const access = tenant?.access ?? { mode: "TENANT" as const, role: "", permissions: [] };
   return <BillingPageClient access={access} />;
 }

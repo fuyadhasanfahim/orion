@@ -14,7 +14,7 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { formatBDT } from "@/lib/format-currency";
 import type { TenantContext } from "@/lib/tenant/context";
-import { hasTenantRole } from "@/lib/tenant/access";
+import { can } from "@/lib/tenant/access";
 import { ROOMS_QUERY_KEY } from "./rooms-query";
 import { RoomFormDialog } from "./room-form-dialog";
 import { RoomStatusControl } from "./room-status-control";
@@ -25,13 +25,11 @@ import type { RoomListItem } from "./types";
 import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 import { IconButton } from "@/components/ui/icon-button";
 
-// Mirrors the server's INVENTORY_MUTATION_ROLES (require-tenant-context.ts)
-// — UI hint only, the backend re-checks every request.
-const ROOM_STATUS_MUTATION_ROLES = ["OWNER", "ADMIN", "MANAGER"];
 
 export function RoomsTable({ access }: { access: TenantContext["access"] }) {
   const queryClient = useQueryClient();
-  const canEditStatus = hasTenantRole(access, ROOM_STATUS_MUTATION_ROLES);
+  const canEditStatus = can(access, "rooms.status");
+  const canManageRooms = can(access, "rooms.manage");
   const [editing, setEditing] = React.useState<{ open: boolean; room: RoomListItem | null }>({
     open: false,
     room: null,
@@ -138,8 +136,12 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
               <TableCell>
                 <div className="flex items-center justify-end gap-1">
                   <IconButton label="Maintenance schedule" icon={<Wrench />} onClick={() => setMaintenanceRoom(room)} />
-                  <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, room })} />
-                  <IconButton label="Delete" icon={<Trash2 />} onClick={() => setDeleting(room)} />
+                  {canManageRooms && (
+                    <>
+                      <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, room })} />
+                      <IconButton label="Delete" icon={<Trash2 />} onClick={() => setDeleting(room)} />
+                    </>
+                  )}
                 </div>
               </TableCell>
             </TableRow>
@@ -155,7 +157,7 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
 
       <RoomBlocksDialog
         room={maintenanceRoom}
-        canEdit={canEditStatus}
+        canEdit={canManageRooms}
         onOpenChange={(open) => !open && setMaintenanceRoom(null)}
       />
 

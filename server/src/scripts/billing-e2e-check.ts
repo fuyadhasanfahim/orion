@@ -31,10 +31,9 @@ import { createPaymentSchema, moneySchema } from "../modules/billing/billing.sch
 import { updateHotelSettings, getHotelSettings } from "../modules/settings/settings.service.js";
 import { updateHotelSettingsSchema } from "../modules/settings/settings.schema.js";
 import {
-    BILLING_ROLES,
-    BILLING_VOID_ROLES,
     requireBillingRead,
-    requireTenantRole,
+    requireBillingVoid,
+    requireBillingWrite,
     type TenantScopedRequest,
 } from "../middlewares/require-tenant-context.js";
 import { todayBusinessDate } from "../lib/business-date.js";
@@ -349,8 +348,8 @@ async function main() {
         console.log("✓ cancelled stays bill no nights; a posted fee can be invoiced");
 
         // --- 9. Role gates ---
-        const canBill = requireTenantRole(BILLING_ROLES, "no");
-        const canVoid = requireTenantRole(BILLING_VOID_ROLES, "no");
+        const canBill = requireBillingWrite;
+        const canVoid = requireBillingVoid;
         const tenant = (role: TenantRole) => ({ mode: "TENANT" as const, role });
         const platform = { mode: "PLATFORM_VIEW" as const, role: "SUPER_ADMIN" as const };
         assert.equal(runGate(canBill, tenant("RECEPTIONIST")), null);

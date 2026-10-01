@@ -14,9 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, PageError } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
-import { hasTenantRole } from "@/lib/tenant/access";
+import { can } from "@/lib/tenant/access";
 import type { TenantContext } from "@/lib/tenant/context";
-import { SETTINGS_ROLES } from "@/lib/billing";
 
 interface HotelSettings {
   name: string;
@@ -68,7 +67,7 @@ function toFormValues(s: HotelSettings): FormValues {
 
 export function HotelSettingsForm({ access }: { access: TenantContext["access"] }) {
   const queryClient = useQueryClient();
-  const canEdit = hasTenantRole(access, SETTINGS_ROLES);
+  const canEdit = can(access, "settings.manage");
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: HOTEL_SETTINGS_QUERY_KEY,
     queryFn: () => api.get<HotelSettings>("/api/settings/hotel"),

@@ -1,9 +1,8 @@
 import { Router } from "express";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
-    SETTINGS_ROLES,
     requireTenantContext,
-    requireTenantRole,
+    requireSettingsWrite,
     type TenantScopedRequest,
 } from "../../middlewares/require-tenant-context.js";
 import { updateHotelSettingsSchema } from "./settings.schema.js";
@@ -24,16 +23,12 @@ settingsRoutes.get("/hotel", async (req, res, next) => {
     }
 });
 
-settingsRoutes.patch(
-    "/hotel",
-    requireTenantRole(SETTINGS_ROLES, "Only the owner or an admin can change hotel settings"),
-    async (req, res, next) => {
-        try {
-            const { organizationId } = (req as TenantScopedRequest).tenant;
-            const input = updateHotelSettingsSchema.parse(req.body);
-            res.status(200).json(await updateHotelSettings(organizationId, input));
-        } catch (err) {
-            next(err);
-        }
-    },
-);
+settingsRoutes.patch("/hotel", requireSettingsWrite, async (req, res, next) => {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const input = updateHotelSettingsSchema.parse(req.body);
+        res.status(200).json(await updateHotelSettings(organizationId, input));
+    } catch (err) {
+        next(err);
+    }
+});

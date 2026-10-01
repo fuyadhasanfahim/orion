@@ -140,16 +140,18 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships  OrganizationMembership[]
-  roomTypes    RoomType[]
-  rooms        Room[]
-  guests       Guest[]
-  reservations Reservation[]
-  roomBlocks   RoomBlock[]
-  invitations  Invitation[]
-  folioCharges FolioCharge[]
-  payments     Payment[]
-  invoices     Invoice[]
+  memberships       OrganizationMembership[]
+  roomTypes         RoomType[]
+  rooms             Room[]
+  guests            Guest[]
+  reservations      Reservation[]
+  roomBlocks        RoomBlock[]
+  invitations       Invitation[]
+  folioCharges      FolioCharge[]
+  payments          Payment[]
+  invoices          Invoice[]
+  rolePermissions   RolePermission[]
+  memberPermissions MemberPermission[]
 
   @@map("organization")
 }
@@ -163,6 +165,8 @@ model OrganizationMembership {
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+
+  permissionOverrides MemberPermission[]
 
   @@unique([userId, organizationId])
   @@index([organizationId])
@@ -488,4 +492,44 @@ model InvoiceLine {
 
   @@unique([invoiceId, position])
   @@map("invoice_line")
+}
+
+// ─── Permissions ────────────────────────────────────────────────────────────
+// The catalog and role defaults live in code (lib/permissions.ts). These
+// tables only hold a hotel's deviations from those defaults, so a new
+// permission added in code gets its sensible default everywhere without a
+// data migration. `permission` is validated against the catalog at the API
+// boundary. OWNER is never stored here — it always has every permission.
+
+// "In this hotel, role X does / doesn't get permission Y."
+model RolePermission {
+  id             String     @id @default(cuid())
+  organizationId String
+  role           TenantRole
+  permission     String
+  granted        Boolean
+  updatedAt      DateTime   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, role, permission])
+  @@map("role_permission")
+}
+
+// "This one staff member does / doesn't get permission Y, whatever their
+// role says." Removed with the membership.
+model MemberPermission {
+  id             String   @id @default(cuid())
+  organizationId String
+  membershipId   String
+  permission     String
+  granted        Boolean
+  updatedAt      DateTime @updatedAt
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   OrganizationMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, permission])
+  @@index([organizationId])
+  @@map("member_permission")
 }

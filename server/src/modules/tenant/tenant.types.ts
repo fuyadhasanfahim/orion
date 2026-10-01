@@ -1,4 +1,5 @@
 import type { TenantRole } from "../../generated/prisma/enums.js";
+import type { Permission } from "../../lib/permissions.js";
 
 export interface TenantContext {
     user: { id: string; name: string; email: string };
@@ -12,5 +13,9 @@ export interface TenantContext {
         city: string;
         address: string;
     };
-    access: { mode: "TENANT"; role: TenantRole } | { mode: "PLATFORM_VIEW"; role: "SUPER_ADMIN" };
+    // `permissions` are the effective permission keys (lib/permissions.ts) —
+    // what every requirePermission gate and the UI's show/hide checks use.
+    access:
+        | { mode: "TENANT"; role: TenantRole; permissions: Permission[] }
+        | { mode: "PLATFORM_VIEW"; role: "SUPER_ADMIN"; permissions: Permission[] };
 }

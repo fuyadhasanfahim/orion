@@ -4,9 +4,22 @@ import { getTenantContext } from "../modules/tenant/tenant.service.js";
 import { readPlatformViewOrganizationId } from "../lib/platform-view-cookie.js";
 import type { AuthedRequest } from "./require-session.js";
 import type { TenantContext } from "../modules/tenant/tenant.types.js";
+import {
+    platformViewPermissions,
+    resolvePermissions,
+    type Permission,
+} from "../lib/permissions.js";
+
+// `permissions` is always set by requireTenantContext; it's optional here only
+// so a hand-built request (unit-style checks) falls back to role defaults.
+type ScopedAccess = TenantContext["access"] extends infer A
+    ? A extends { permissions: unknown }
+        ? Omit<A, "permissions"> & { permissions?: readonly string[] }
+        : never
+    : never;
 
 export interface TenantScopedRequest extends AuthedRequest {
-    tenant: { organizationId: string; access: TenantContext["access"] };
+    tenant: { organizationId: string; access: ScopedAccess };
 }
 
 // Must run after requireSession. Resolves the same server-authoritative
@@ -41,107 +54,91 @@ export async function requireTenantContext(
     }
 }
 
-// The smallest reusable mutation policy for inventory data (Room/RoomType):
-// PLATFORM_VIEW is read-only, and only OWNER/ADMIN/MANAGER may mutate.
-// RECEPTIONIST/HOUSEKEEPER/ACCOUNTANT/MAINTENANCE don't get inventory writes
-// until a real permission system replaces this. Must run after
-// requireTenantContext.
-const INVENTORY_MUTATION_ROLES = new Set(["OWNER", "ADMIN", "MANAGER"]);
+// ─── Permission gates ───────────────────────────────────────────────────────
+// Every tenant mutation is gated by a permission key (lib/permissions.ts),
+// resolved per hotel from role defaults + stored overrides by
+// requireTenantContext. Must run after requireTenantContext.
 
-export function requireTenantMutationAccess(
-    req: Request,
-    _res: Response,
-    next: NextFunction,
-): void {
-    const { access } = (req as TenantScopedRequest).tenant;
-    if (access.mode === "PLATFORM_VIEW") {
-        next(new AppError(403, "Platform view is read-only"));
-        return;
-    }
-    if (!INVENTORY_MUTATION_ROLES.has(access.role)) {
-        next(new AppError(403, "Your role does not allow managing room inventory"));
-        return;
-    }
-    next();
+// A request built without requireTenantContext (unit-style checks) carries
+// no resolved permissions — fall back to the role's defaults.
+function effectivePermissions(access: TenantScopedRequest["tenant"]["access"]): readonly string[] {
+    if ("permissions" in access && Array.isArray(access.permissions)) return access.permissions;
+    return access.mode === "PLATFORM_VIEW"
+        ? platformViewPermissions()
+        : resolvePermissions(access.role);
 }
 
-// Reservations are hotel front-desk operations: OWNER/ADMIN/MANAGER plus
-// RECEPTIONIST (who doesn't get inventory writes) may create/update/cancel
-// them. HOUSEKEEPER/ACCOUNTANT/MAINTENANCE stay read-only until they get
-// specific reservation permissions. Must run after requireTenantContext.
-const RESERVATION_MUTATION_ROLES = new Set(["OWNER", "ADMIN", "MANAGER", "RECEPTIONIST"]);
-
-export function requireReservationMutationAccess(
-    req: Request,
-    _res: Response,
-    next: NextFunction,
-): void {
-    const { access } = (req as TenantScopedRequest).tenant;
-    if (access.mode === "PLATFORM_VIEW") {
-        next(new AppError(403, "Platform view is read-only"));
-        return;
-    }
-    if (!RESERVATION_MUTATION_ROLES.has(access.role)) {
-        next(new AppError(403, "Your role does not allow managing reservations"));
-        return;
-    }
-    next();
+export function hasPermission(
+    access: TenantScopedRequest["tenant"]["access"],
+    permission: Permission,
+): boolean {
+    return effectivePermissions(access).includes(permission);
 }
 
-// Inviting staff is narrower than every other tenant mutation gate: only
-// OWNER/ADMIN, not MANAGER. Must run after requireTenantContext.
-const STAFF_INVITATION_ROLES = new Set(["OWNER", "ADMIN"]);
-
-export function requireStaffInvitationAccess(
-    req: Request,
-    _res: Response,
-    next: NextFunction,
-): void {
-    const { access } = (req as TenantScopedRequest).tenant;
-    if (access.mode === "PLATFORM_VIEW") {
-        next(new AppError(403, "Platform view is read-only"));
-        return;
-    }
-    if (!STAFF_INVITATION_ROLES.has(access.role)) {
-        next(new AppError(403, "Your role does not allow inviting staff"));
-        return;
-    }
-    next();
-}
-
-// Generic form of the gates above for newer modules: PLATFORM_VIEW is always
-// read-only, and only `roles` pass. Must run after requireTenantContext.
-export function requireTenantRole(roles: readonly string[], deniedMessage: string) {
-    const allowed = new Set(roles);
+export function requirePermission(permission: Permission, deniedMessage?: string) {
     return (req: Request, _res: Response, next: NextFunction): void => {
         const { access } = (req as TenantScopedRequest).tenant;
-        if (access.mode === "PLATFORM_VIEW") {
-            next(new AppError(403, "Platform view is read-only"));
+        if (hasPermission(access, permission)) {
+            next();
             return;
         }
-        if (!allowed.has(access.role)) {
-            next(new AppError(403, deniedMessage));
-            return;
-        }
-        next();
+        next(
+            new AppError(
+                403,
+                access.mode === "PLATFORM_VIEW"
+                    ? "Platform view is read-only"
+                    : (deniedMessage ?? "You don't have permission to do this"),
+            ),
+        );
     };
 }
 
-// Money is readable by the front desk and finance, not by housekeeping or
-// maintenance. PLATFORM_VIEW (Super Admin) may read, never write.
-export const BILLING_ROLES = ["OWNER", "ADMIN", "MANAGER", "RECEPTIONIST", "ACCOUNTANT"] as const;
-// Voiding reverses money already on the books — supervisors and finance only.
-export const BILLING_VOID_ROLES = ["OWNER", "ADMIN", "MANAGER", "ACCOUNTANT"] as const;
-export const SETTINGS_ROLES = ["OWNER", "ADMIN"] as const;
-
-export function requireBillingRead(req: Request, _res: Response, next: NextFunction): void {
+// Changing who-can-do-what is reserved for the hotel OWNER and isn't itself
+// a grantable permission — otherwise anyone granted it could grant
+// themselves everything.
+export function requireOwner(req: Request, _res: Response, next: NextFunction): void {
     const { access } = (req as TenantScopedRequest).tenant;
-    if (
-        access.mode === "PLATFORM_VIEW" ||
-        (BILLING_ROLES as readonly string[]).includes(access.role)
-    ) {
+    if (access.mode === "TENANT" && access.role === "OWNER") {
         next();
         return;
     }
-    next(new AppError(403, "Your role does not allow viewing billing"));
+    next(new AppError(403, "Only the hotel owner can change permissions"));
 }
+
+// Named gates used across the route files.
+export const requireTenantMutationAccess = requirePermission(
+    "rooms.manage",
+    "Your role does not allow managing room inventory",
+);
+export const requireRoomStatusAccess = requirePermission(
+    "rooms.status",
+    "Your role does not allow changing room status",
+);
+export const requireReservationMutationAccess = requirePermission(
+    "reservations.manage",
+    "Your role does not allow managing reservations",
+);
+export const requireStaffInvitationAccess = requirePermission(
+    "staff.invite",
+    "Your role does not allow inviting staff",
+);
+export const requireBillingRead = requirePermission(
+    "billing.view",
+    "Your role does not allow viewing billing",
+);
+export const requireBillingWrite = requirePermission(
+    "billing.manage",
+    "Your role does not allow billing",
+);
+export const requireBillingVoid = requirePermission(
+    "billing.void",
+    "Your role does not allow voiding billing entries",
+);
+export const requireSettingsWrite = requirePermission(
+    "settings.manage",
+    "Your role does not allow changing hotel settings",
+);
+export const requireReportsRead = requirePermission(
+    "reports.view",
+    "Your role does not allow viewing reports",
+);

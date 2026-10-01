@@ -11,3 +11,24 @@ export function hasTenantRole(
 ): boolean {
   return access.mode === "TENANT" && roles.includes(access.role);
 }
+
+// Permission keys (server/src/lib/permissions.ts). UI hint only — the server
+// enforces the same key on every request.
+export type Permission =
+  | "reservations.manage"
+  | "rooms.manage"
+  | "rooms.status"
+  | "billing.view"
+  | "billing.manage"
+  | "billing.void"
+  | "reports.view"
+  | "staff.invite"
+  | "settings.manage";
+
+export function can(access: { permissions?: readonly string[] }, permission: Permission): boolean {
+  return access.permissions?.includes(permission) ?? false;
+}
+
+export function isOwner(access: TenantContext["access"]): boolean {
+  return access.mode === "TENANT" && access.role === "OWNER";
+}

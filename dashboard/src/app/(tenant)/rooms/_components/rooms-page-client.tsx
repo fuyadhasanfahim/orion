@@ -7,6 +7,7 @@ import type { TenantContext } from "@/lib/tenant/context";
 import { RoomFormDialog } from "./room-form-dialog";
 import { RoomsTable } from "./rooms-table";
 import { RoomStatCards } from "@/app/(tenant)/_components/page-stats";
+import { can } from "@/lib/tenant/access";
 
 export function RoomsPageClient({ access }: { access: TenantContext["access"] }) {
   const [addOpen, setAddOpen] = React.useState(false);
@@ -18,9 +19,11 @@ export function RoomsPageClient({ access }: { access: TenantContext["access"] })
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Rooms</h1>
           <p className="text-sm text-muted-foreground">Manage your hotel&rsquo;s room inventory.</p>
         </div>
-        <Button icon={<Plus />} onClick={() => setAddOpen(true)}>
-          Add Room
-        </Button>
+        {can(access, "rooms.manage") && (
+          <Button icon={<Plus />} onClick={() => setAddOpen(true)}>
+            Add Room
+          </Button>
+        )}
       </div>
 
       <RoomStatCards />

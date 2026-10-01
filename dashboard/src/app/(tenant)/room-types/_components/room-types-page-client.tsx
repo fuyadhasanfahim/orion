@@ -5,8 +5,11 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RoomTypeFormDialog } from "./room-type-form-dialog";
 import { RoomTypesTable } from "./room-types-table";
+import type { TenantContext } from "@/lib/tenant/context";
+import { can } from "@/lib/tenant/access";
 
-export function RoomTypesPageClient() {
+export function RoomTypesPageClient({ access }: { access: TenantContext["access"] }) {
+  const canManage = can(access, "rooms.manage");
   const [addOpen, setAddOpen] = React.useState(false);
 
   return (
@@ -18,12 +21,14 @@ export function RoomTypesPageClient() {
             Define the room categories and pricing used by your hotel.
           </p>
         </div>
-        <Button icon={<Plus />} onClick={() => setAddOpen(true)}>
-          Add Room Type
-        </Button>
+        {canManage && (
+          <Button icon={<Plus />} onClick={() => setAddOpen(true)}>
+            Add Room Type
+          </Button>
+        )}
       </div>
 
-      <RoomTypesTable />
+      <RoomTypesTable canManage={canManage} />
 
       <RoomTypeFormDialog open={addOpen} roomType={null} onOpenChange={setAddOpen} />
     </div>

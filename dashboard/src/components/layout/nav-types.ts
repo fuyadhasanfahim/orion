@@ -8,8 +8,8 @@ export interface NavLeaf {
   disabled?: boolean;
   /** Match only this exact pathname, not its descendants (e.g. an Overview root). */
   exact?: boolean;
-  /** Tenant roles that see this link; omitted = everyone. UI hint only. */
-  roles?: readonly string[];
+  /** Permission key needed to see this link; omitted = everyone. UI hint only. */
+  permission?: string;
 }
 
 export interface NavGroup {

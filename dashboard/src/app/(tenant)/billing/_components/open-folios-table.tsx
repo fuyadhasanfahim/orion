@@ -13,11 +13,9 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { api } from "@/lib/api";
 import { formatMoney } from "@/lib/format-currency";
 import { formatCalendarDate } from "@/lib/format-date";
-import { hasTenantRole } from "@/lib/tenant/access";
+import { can } from "@/lib/tenant/access";
 import type { TenantContext } from "@/lib/tenant/context";
 import {
-  BILLING_ROLES,
-  BILLING_VOID_ROLES,
   OPEN_FOLIOS_QUERY_KEY,
   type OpenFolioItem,
 } from "@/lib/billing";
@@ -131,8 +129,8 @@ export function OpenFoliosTable({ access }: { access: TenantContext["access"] })
       <FolioDialog
         reservationId={folioId}
         onOpenChange={(open) => !open && setFolioId(null)}
-        canBill={hasTenantRole(access, BILLING_ROLES)}
-        canVoid={hasTenantRole(access, BILLING_VOID_ROLES)}
+        canBill={can(access, "billing.manage")}
+        canVoid={can(access, "billing.void")}
       />
     </>
   );

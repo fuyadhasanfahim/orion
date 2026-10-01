@@ -142,13 +142,7 @@ export const INVOICES_QUERY_KEY = ["billing", "invoices"] as const;
 export const OPEN_FOLIOS_QUERY_KEY = ["billing", "folios"] as const;
 export const invoiceQueryKey = (id: string) => ["billing", "invoices", id] as const;
 
-// Mirror the server's BILLING_ROLES / BILLING_VOID_ROLES / SETTINGS_ROLES
-// (require-tenant-context.ts) — UI hints only; the server re-checks.
-export const BILLING_ROLES = ["OWNER", "ADMIN", "MANAGER", "RECEPTIONIST", "ACCOUNTANT"];
-export const BILLING_VOID_ROLES = ["OWNER", "ADMIN", "MANAGER", "ACCOUNTANT"];
-export const SETTINGS_ROLES = ["OWNER", "ADMIN"];
-
-// Reading billing is also allowed in platform view (read-only).
-export function canReadBilling(access: { mode: string; role: string }): boolean {
-  return access.mode === "PLATFORM_VIEW" || BILLING_ROLES.includes(access.role);
+// Reading billing — see can() in lib/tenant/access for every other check.
+export function canReadBilling(access: { permissions?: readonly string[] }): boolean {
+  return access.permissions?.includes("billing.view") ?? false;
 }

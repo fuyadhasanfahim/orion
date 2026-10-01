@@ -6,6 +6,6 @@ export const metadata: Metadata = { title: "Staff — Orion" };
 
 export default async function StaffPage() {
   const tenant = await getTenantContext();
-  const access = tenant?.access ?? { mode: "TENANT" as const, role: "" };
+  const access = tenant?.access ?? { mode: "TENANT" as const, role: "", permissions: [] };
   return <StaffPageClient access={access} />;
 }

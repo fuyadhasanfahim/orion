@@ -13,17 +13,13 @@ import { PageError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import type { TenantContext } from "@/lib/tenant/context";
-import { hasTenantRole } from "@/lib/tenant/access";
+import { can } from "@/lib/tenant/access";
 import { RoomStatusControl } from "@/app/(tenant)/rooms/_components/room-status-control";
 import { ROOM_STATUS_LABEL, ROOM_STATUS_VARIANT } from "@/app/(tenant)/rooms/_components/room-status";
 import { HOUSEKEEPING_QUERY_KEY } from "./housekeeping-query";
 import { HousekeepingSummary } from "./housekeeping-summary";
 import type { HousekeepingRoomItem, RoomStatus } from "./types";
 
-// Mirrors the server's INVENTORY_MUTATION_ROLES (require-tenant-context.ts)
-// — the same role gate the Rooms page uses for room-status mutation, since
-// Housekeeping mutates status through that same endpoint.
-const ROOM_STATUS_MUTATION_ROLES = ["OWNER", "ADMIN", "MANAGER"];
 
 type FilterTab = "ALL" | RoomStatus;
 
@@ -37,7 +33,7 @@ const FILTER_TABS: { value: FilterTab; label: string }[] = [
 ];
 
 export function HousekeepingTable({ access }: { access: TenantContext["access"] }) {
-  const canEditStatus = hasTenantRole(access, ROOM_STATUS_MUTATION_ROLES);
+  const canEditStatus = can(access, "rooms.status");
   const [filter, setFilter] = React.useState<FilterTab>("ALL");
 
   const { data, isLoading, isError, refetch } = useQuery({

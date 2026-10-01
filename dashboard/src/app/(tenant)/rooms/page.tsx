@@ -9,6 +9,6 @@ export default async function RoomsPage() {
   // calls this once, so this is a free re-read, not a second round trip.
   // The layout guarantees a tenant exists by the time this page renders.
   const tenant = await getTenantContext();
-  const access = tenant?.access ?? { mode: "TENANT" as const, role: "" };
+  const access = tenant?.access ?? { mode: "TENANT" as const, role: "", permissions: [] };
   return <RoomsPageClient access={access} />;
 }

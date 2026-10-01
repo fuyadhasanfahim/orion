@@ -20,6 +20,7 @@ import { staffRoutes } from "./modules/staff/staff.routes.js";
 import { billingRoutes } from "./modules/billing/billing.routes.js";
 import { settingsRoutes } from "./modules/settings/settings.routes.js";
 import { statsRoutes } from "./modules/stats/stats.routes.js";
+import { permissionsRoutes } from "./modules/permissions/permissions.routes.js";
 
 export function createApp(): Application {
     const app: Application = express();
@@ -51,6 +52,7 @@ export function createApp(): Application {
     app.use("/api/billing", billingRoutes);
     app.use("/api/settings", settingsRoutes);
     app.use("/api/stats", statsRoutes);
+    app.use("/api/permissions", permissionsRoutes);
 
     app.use(notFoundHandler);
     app.use(errorHandler);

@@ -13,11 +13,11 @@ import {
 } from "lucide-react";
 import type { NavGroup } from "@/components/layout/nav-types";
 import type { TenantContext } from "@/lib/tenant/context";
-import { BILLING_ROLES } from "@/lib/billing";
+import { can, isOwner } from "@/lib/tenant/access";
 
 // Grouped by who works there, not by data type: the front desk lives in
-// Front desk, housekeeping in Rooms, owners/admins in Team. `roles` only
-// hides links a role can't use — the server still enforces every request.
+// Front desk, housekeeping in Rooms, owners/admins in Team. `permission` only
+// hides links a member can't use — the server still enforces every request.
 export const NAV_ITEMS: NavGroup[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard },
   {
@@ -26,7 +26,7 @@ export const NAV_ITEMS: NavGroup[] = [
     children: [
       { label: "Reservations", href: "/reservations", icon: CalendarCheck },
       { label: "Guests", href: "/guests", icon: Users },
-      { label: "Billing", href: "/billing", icon: Wallet, roles: BILLING_ROLES },
+      { label: "Billing", href: "/billing", icon: Wallet, permission: "billing.view" },
     ],
   },
   {
@@ -43,14 +43,14 @@ export const NAV_ITEMS: NavGroup[] = [
     icon: UserCog,
     children: [
       { label: "Staff", href: "/staff", icon: UserCog },
-      { label: "Invitations", href: "/invitations", icon: Mail, roles: ["OWNER", "ADMIN"] },
+      { label: "Invitations", href: "/invitations", icon: Mail, permission: "staff.invite" },
     ],
   },
   {
     label: "Hotel",
     icon: Settings,
     children: [
-      { label: "Reports", href: "/reports", icon: BarChart3, disabled: true },
+      { label: "Reports", href: "/reports", icon: BarChart3, permission: "reports.view" },
       { label: "Settings", href: "/settings", icon: Settings },
     ],
   },
@@ -58,9 +58,9 @@ export const NAV_ITEMS: NavGroup[] = [
 
 // Platform view (Super Admin, read-only) sees every page.
 export function navForAccess(access: TenantContext["access"]): NavGroup[] {
-  const allowed = (roles?: readonly string[]) =>
-    !roles || access.mode === "PLATFORM_VIEW" || roles.includes(access.role);
+  const allowed = (permission?: string) =>
+    !permission || access.mode === "PLATFORM_VIEW" || isOwner(access) || can(access, permission as never);
   return NAV_ITEMS.map((group) =>
-    group.children ? { ...group, children: group.children.filter((child) => allowed(child.roles)) } : group,
+    group.children ? { ...group, children: group.children.filter((child) => allowed(child.permission)) } : group,
   ).filter((group) => !group.children || group.children.length > 0);
 }

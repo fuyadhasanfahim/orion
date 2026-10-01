@@ -13,7 +13,7 @@ import { api } from "@/lib/api";
 import { formatBDT } from "@/lib/format-currency";
 import { formatCalendarDate } from "@/lib/format-date";
 import type { TenantContext } from "@/lib/tenant/context";
-import { hasTenantRole } from "@/lib/tenant/access";
+import { can } from "@/lib/tenant/access";
 import { RESERVATIONS_QUERY_KEY } from "./reservations-query";
 import { ReservationFormDialog } from "./reservation-form-dialog";
 import { ReservationDetailDialog } from "./reservation-detail-dialog";
@@ -21,19 +21,16 @@ import { Badge } from "@/components/ui/badge";
 import { ROOM_STATUS_LABEL, ROOM_STATUS_VARIANT } from "@/app/(tenant)/rooms/_components/room-status";
 import { ReservationStatusControl } from "./reservation-status-control";
 import { FolioDialog } from "./folio-dialog";
-import { BILLING_ROLES, BILLING_VOID_ROLES, canReadBilling } from "@/lib/billing";
+import { canReadBilling } from "@/lib/billing";
 import { isRoomReadyForCheckIn } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
 import { IconButton } from "@/components/ui/icon-button";
 
 const CANCELLABLE_STATUSES = new Set(["PENDING", "CONFIRMED"]);
 
-// Mirrors the server's RESERVATION_MUTATION_ROLES (require-tenant-context.ts)
-// — UI hint only, the backend re-checks every request.
-const RESERVATION_STATUS_MUTATION_ROLES = ["OWNER", "ADMIN", "MANAGER", "RECEPTIONIST"];
 
 export function ReservationsTable({ access }: { access: TenantContext["access"] }) {
-  const canEditStatus = hasTenantRole(access, RESERVATION_STATUS_MUTATION_ROLES);
+  const canEditStatus = can(access, "reservations.manage");
   const [editing, setEditing] = React.useState<{ open: boolean; reservation: ReservationListItem | null }>({
     open: false,
     reservation: null,
@@ -164,8 +161,8 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
       <FolioDialog
         reservationId={folioId}
         onOpenChange={(open) => !open && setFolioId(null)}
-        canBill={hasTenantRole(access, BILLING_ROLES)}
-        canVoid={hasTenantRole(access, BILLING_VOID_ROLES)}
+        canBill={can(access, "billing.manage")}
+        canVoid={can(access, "billing.void")}
       />
     </>
   );

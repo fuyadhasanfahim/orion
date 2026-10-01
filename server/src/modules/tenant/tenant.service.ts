@@ -1,6 +1,30 @@
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
 import type { TenantContext } from "./tenant.types.js";
+import {
+    platformViewPermissions,
+    resolvePermissions,
+    type Permission,
+} from "../../lib/permissions.js";
+import type { TenantRole } from "../../generated/prisma/enums.js";
+
+// The hotel's stored overrides applied on top of the role defaults.
+export async function loadMemberPermissions(
+    organizationId: string,
+    membershipId: string,
+    role: TenantRole,
+): Promise<Permission[]> {
+    if (role === "OWNER") return resolvePermissions(role);
+    const [roleRows, memberRows] = await Promise.all([
+        prisma.rolePermission.findMany({ where: { organizationId, role } }),
+        prisma.memberPermission.findMany({ where: { membershipId } }),
+    ]);
+    return resolvePermissions(
+        role,
+        new Map(roleRows.map((r) => [r.permission, r.granted])),
+        new Map(memberRows.map((r) => [r.permission, r.granted])),
+    );
+}
 
 // The one place that resolves "which organization does this authenticated
 // user belong to." Every tenant-scoped route (rooms, reservations, guests,
@@ -71,7 +95,11 @@ export async function getTenantContext(params: GetTenantContextParams): Promise<
                 city: organization.city,
                 address: organization.address,
             },
-            access: { mode: "PLATFORM_VIEW", role: "SUPER_ADMIN" },
+            access: {
+                mode: "PLATFORM_VIEW",
+                role: "SUPER_ADMIN",
+                permissions: platformViewPermissions(),
+            },
         };
     }
 
@@ -90,6 +118,14 @@ export async function getTenantContext(params: GetTenantContextParams): Promise<
             city: organization.city,
             address: organization.address,
         },
-        access: { mode: "TENANT", role: membership.role },
+        access: {
+            mode: "TENANT",
+            role: membership.role,
+            permissions: await loadMemberPermissions(
+                organization.id,
+                membership.id,
+                membership.role,
+            ),
+        },
     };
 }

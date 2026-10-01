@@ -3,6 +3,7 @@ import { requireSession } from "../../middlewares/require-session.js";
 import {
     requireTenantContext,
     requireTenantMutationAccess,
+    requireRoomStatusAccess,
 } from "../../middlewares/require-tenant-context.js";
 import {
     listRoomsHandler,
@@ -27,7 +28,7 @@ roomRoutes.patch("/:id", requireTenantMutationAccess, updateRoomHandler);
 // Dedicated endpoint rather than allowing status through the generic PATCH
 // above — keeps the transition matrix (room.service.ts) as the only path
 // that can ever change status.
-roomRoutes.patch("/:id/status", requireTenantMutationAccess, updateRoomStatusHandler);
+roomRoutes.patch("/:id/status", requireRoomStatusAccess, updateRoomStatusHandler);
 roomRoutes.delete("/:id", requireTenantMutationAccess, deleteRoomHandler);
 // Scheduled maintenance windows. Same inventory-mutation roles as room
 // status: taking a room out of the bookable pool is an inventory decision.

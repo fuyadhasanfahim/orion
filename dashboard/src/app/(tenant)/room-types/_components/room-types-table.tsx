@@ -18,7 +18,7 @@ import { RoomTypeFormDialog } from "./room-type-form-dialog";
 import type { RoomTypeListItem } from "./types";
 import { IconButton } from "@/components/ui/icon-button";
 
-export function RoomTypesTable() {
+export function RoomTypesTable({ canManage }: { canManage: boolean }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = React.useState<{ open: boolean; roomType: RoomTypeListItem | null }>({
     open: false,
@@ -109,8 +109,12 @@ export function RoomTypesTable() {
               <TableCell>{roomType.roomCount} rooms</TableCell>
               <TableCell>
                 <div className="flex items-center justify-end gap-1">
-                  <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, roomType })} />
-                  <IconButton label="Delete" icon={<Trash2 />} onClick={() => setDeleting(roomType)} />
+                  {canManage && (
+                    <>
+                      <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, roomType })} />
+                      <IconButton label="Delete" icon={<Trash2 />} onClick={() => setDeleting(roomType)} />
+                    </>
+                  )}
                 </div>
               </TableCell>
             </TableRow>
