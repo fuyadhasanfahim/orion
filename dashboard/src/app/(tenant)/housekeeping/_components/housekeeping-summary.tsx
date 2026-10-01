@@ -1,8 +1,15 @@
-import { Card } from "@/components/ui/card";
+import { BedDouble, CheckCircle2, Sparkles, Trash2, Wrench, type LucideIcon } from "lucide-react";
+import { StatCard } from "@/components/ui/stat-card";
 import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
 import type { HousekeepingRoomItem, RoomStatus } from "./types";
 
-const SUMMARY_STATUSES: RoomStatus[] = ["DIRTY", "CLEANING", "INSPECTED", "CLEAN", "OUT_OF_SERVICE"];
+const SUMMARY: { status: RoomStatus; icon: LucideIcon; tone: "warning" | "info" | "success" | "accent" | "destructive" }[] = [
+  { status: "DIRTY", icon: Trash2, tone: "warning" },
+  { status: "CLEANING", icon: Sparkles, tone: "info" },
+  { status: "INSPECTED", icon: CheckCircle2, tone: "accent" },
+  { status: "CLEAN", icon: BedDouble, tone: "success" },
+  { status: "OUT_OF_SERVICE", icon: Wrench, tone: "destructive" },
+];
 
 export function HousekeepingSummary({ rooms }: { rooms: HousekeepingRoomItem[] }) {
   const counts = rooms.reduce(
@@ -15,11 +22,15 @@ export function HousekeepingSummary({ rooms }: { rooms: HousekeepingRoomItem[] }
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      {SUMMARY_STATUSES.map((status) => (
-        <Card key={status} className="p-4">
-          <p className="text-sm text-muted-foreground">{ROOM_STATUS_LABEL[status]}</p>
-          <p className="text-2xl font-semibold tracking-tight text-foreground">{counts[status]}</p>
-        </Card>
+      {SUMMARY.map(({ status, icon, tone }, index) => (
+        <StatCard
+          key={status}
+          index={index}
+          icon={icon}
+          tone={tone}
+          label={ROOM_STATUS_LABEL[status]}
+          value={counts[status]}
+        />
       ))}
     </div>
   );

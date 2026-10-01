@@ -26,6 +26,7 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { ROOMS_QUERY_KEY, ROOM_TYPE_OPTIONS_QUERY_KEY } from "./rooms-query";
 import type { RoomListItem } from "./types";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 
 interface RoomTypeOption {
   id: string;
@@ -87,7 +88,10 @@ export function RoomFormDialog({
         toast.success("Room created.");
       }
       onOpenChange(false);
-      await queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+      ]);
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Couldn't save this room. Please try again.";
       toast.error(message);

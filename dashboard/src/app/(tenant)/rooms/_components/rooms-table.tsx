@@ -22,6 +22,7 @@ import { RoomBlocksDialog } from "./room-blocks-dialog";
 import { Badge } from "@/components/ui/badge";
 import { formatCalendarDate } from "@/lib/format-date";
 import type { RoomListItem } from "./types";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 
 // Mirrors the server's INVENTORY_MUTATION_ROLES (require-tenant-context.ts)
 // — UI hint only, the backend re-checks every request.
@@ -50,7 +51,10 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
       await api.delete(`/api/rooms/${deleting.id}`);
       toast.success("Room deleted.");
       setDeleting(null);
-      await queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+      ]);
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Couldn't delete this room. Please try again.";
       toast.error(message);

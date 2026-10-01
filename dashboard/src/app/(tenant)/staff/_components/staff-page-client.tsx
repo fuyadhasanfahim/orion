@@ -7,6 +7,7 @@ import type { TenantContext } from "@/lib/tenant/context";
 import { hasTenantRole } from "@/lib/tenant/access";
 import { StaffTable } from "./staff-table";
 import { InviteStaffDialog } from "./invite-staff-dialog";
+import { StaffStatCards } from "@/app/(tenant)/_components/page-stats";
 
 // Mirrors the server's requireStaffInvitationAccess (require-tenant-context.ts)
 // — narrower than every other tenant mutation gate: OWNER/ADMIN only, not
@@ -30,6 +31,8 @@ export function StaffPageClient({ access }: { access: TenantContext["access"] })
           </Button>
         )}
       </div>
+
+      <StaffStatCards />
 
       <StaffTable />
 

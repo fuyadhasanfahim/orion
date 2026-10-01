@@ -14,6 +14,7 @@ import { HOUSEKEEPING_QUERY_KEY } from "@/app/(tenant)/housekeeping/_components/
 import { RESERVATIONS_QUERY_KEY } from "@/app/(tenant)/reservations/_components/reservations-query";
 import { ROOM_STATUS_LABEL, ROOM_STATUS_VARIANT, ROOM_STATUS_TRANSITIONS } from "./room-status";
 import type { RoomListItem, RoomStatus } from "./types";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 
 /**
  * Status badge that doubles as the room's status-change control: clicking it
@@ -54,6 +55,7 @@ export function RoomStatusControl({
       toast.success("Room status updated.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: HOUSEKEEPING_QUERY_KEY }),
         // Reservations show each room's readiness for check-in.
         queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY }),

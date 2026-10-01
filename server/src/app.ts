@@ -19,6 +19,7 @@ import { housekeepingRoutes } from "./modules/housekeeping/housekeeping.routes.j
 import { staffRoutes } from "./modules/staff/staff.routes.js";
 import { billingRoutes } from "./modules/billing/billing.routes.js";
 import { settingsRoutes } from "./modules/settings/settings.routes.js";
+import { statsRoutes } from "./modules/stats/stats.routes.js";
 
 export function createApp(): Application {
     const app: Application = express();
@@ -49,6 +50,7 @@ export function createApp(): Application {
     app.use("/api/staff", staffRoutes);
     app.use("/api/billing", billingRoutes);
     app.use("/api/settings", settingsRoutes);
+    app.use("/api/stats", statsRoutes);
 
     app.use(notFoundHandler);
     app.use(errorHandler);

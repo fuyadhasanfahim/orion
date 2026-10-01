@@ -1,6 +1,7 @@
 "use client";
 
 import { GuestsTable } from "./guests-table";
+import { GuestStatCards } from "@/app/(tenant)/_components/page-stats";
 
 export function GuestsPageClient() {
   return (
@@ -11,6 +12,8 @@ export function GuestsPageClient() {
           Manage your hotel&rsquo;s guests and reservation history.
         </p>
       </div>
+
+      <GuestStatCards />
 
       <GuestsTable />
     </div>

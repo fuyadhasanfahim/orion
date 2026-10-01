@@ -25,6 +25,7 @@ import { InvitationsSummary } from "./invitations-summary";
 import { InvitationDetailDialog } from "./invitation-detail-dialog";
 import { InvitationRowActions } from "./invitation-row-actions";
 import type { InvitationStatus, StaffInvitationListItem, StaffInvitationListResponse } from "./types";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 
 const PAGE_SIZE = 20;
 
@@ -105,7 +106,10 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
     try {
       await api.post(`/api/staff/invitations/${invitation.id}/resend`);
       toast.success("Invitation resent.");
-      await queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+      ]);
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't resend this invitation. Please try again."));
     } finally {
@@ -120,7 +124,10 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
       await api.post(`/api/staff/invitations/${revoking.id}/revoke`);
       toast.success("Invitation revoked.");
       setRevoking(null);
-      await queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+      ]);
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't revoke this invitation. Please try again."));
     } finally {
@@ -140,7 +147,10 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
       if (invitations.length === 1 && page > 1) {
         setPage(page - 1);
       } else {
-        await queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY }),
+          queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+        ]);
       }
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't delete this invitation. Please try again."));

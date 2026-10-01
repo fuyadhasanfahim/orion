@@ -28,6 +28,7 @@ import type { StaffInvitableRole } from "./types";
 // both query keys keeps whichever page is open in sync, without a second
 // invite dialog/component.
 import { INVITATIONS_QUERY_KEY } from "@/app/(tenant)/invitations/_components/invitations-query";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 
 const INVITABLE_ROLES: StaffInvitableRole[] = [
   "MANAGER",
@@ -74,6 +75,7 @@ export function InviteStaffDialog({
       handleOpenChange(false);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY }),
       ]);
     } catch (err) {

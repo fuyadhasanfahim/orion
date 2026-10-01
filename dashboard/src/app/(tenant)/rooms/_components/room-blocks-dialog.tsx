@@ -28,6 +28,7 @@ import { formatCalendarDate, todayBusinessDate } from "@/lib/format-date";
 import { RESERVATIONS_QUERY_KEY } from "@/app/(tenant)/reservations/_components/reservations-query";
 import { ROOMS_QUERY_KEY, roomBlocksQueryKey } from "./rooms-query";
 import type { RoomBlock, RoomListItem } from "./types";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 
 // endDate is exclusive on the API (same as a reservation's check-out), so the
 // form asks "available again on" rather than a "last day" that would be off
@@ -96,6 +97,7 @@ export function RoomBlocksDialog({
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: roomBlocksQueryKey(room.id) }),
       queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
       // Reservation errors/availability depend on blocks too.
       queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY }),
     ]);

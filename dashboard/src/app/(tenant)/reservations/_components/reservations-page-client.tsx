@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { TenantContext } from "@/lib/tenant/context";
 import { ReservationFormDialog } from "./reservation-form-dialog";
 import { ReservationsTable } from "./reservations-table";
+import { FrontDeskStatCards } from "@/app/(tenant)/_components/page-stats";
 
 export function ReservationsPageClient({ access }: { access: TenantContext["access"] }) {
   const [addOpen, setAddOpen] = React.useState(false);
@@ -21,6 +22,8 @@ export function ReservationsPageClient({ access }: { access: TenantContext["acce
           New Reservation
         </Button>
       </div>
+
+      <FrontDeskStatCards />
 
       <ReservationsTable access={access} />
 

@@ -43,6 +43,7 @@ import {
   type PaymentMethod,
   type VoidInfo,
 } from "@/lib/billing";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 const moneyField = z
@@ -125,6 +126,7 @@ export function FolioDialog({
     queryClient.setQueryData(folioQueryKey(next.reservation.id), next);
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: INVOICES_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: OPEN_FOLIOS_QUERY_KEY }),
     ]);
   }

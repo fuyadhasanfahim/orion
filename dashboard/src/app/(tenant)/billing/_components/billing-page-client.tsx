@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { TenantContext } from "@/lib/tenant/context";
 import { canReadBilling } from "@/lib/billing";
+import { BillingStatCards } from "@/app/(tenant)/_components/page-stats";
 import { OpenFoliosTable } from "./open-folios-table";
 import { InvoicesTable } from "./invoices-table";
 
@@ -56,6 +57,8 @@ export function BillingPageClient({ access }: { access: TenantContext["access"] 
         </Card>
       ) : (
         <>
+          <BillingStatCards />
+
           <ol className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {STEPS.map((step) => (
               <li key={step.title} className="flex gap-3 rounded-lg border border-border bg-surface p-3">

@@ -29,6 +29,7 @@ import { api, ApiError } from "@/lib/api";
 import { formatBDT } from "@/lib/format-currency";
 import { RESERVATIONS_QUERY_KEY, ROOM_OPTIONS_QUERY_KEY } from "./reservations-query";
 import type { GuestSummary, ReservationListItem, RoomOption } from "./types";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 
 const schema = z
   .object({
@@ -189,7 +190,10 @@ export function ReservationFormDialog({
         toast.success("Reservation created.");
       }
       onOpenChange(false);
-      await queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+      ]);
     } catch (err) {
       const message =
         err instanceof ApiError

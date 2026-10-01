@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { TenantContext } from "@/lib/tenant/context";
 import { RoomFormDialog } from "./room-form-dialog";
 import { RoomsTable } from "./rooms-table";
+import { RoomStatCards } from "@/app/(tenant)/_components/page-stats";
 
 export function RoomsPageClient({ access }: { access: TenantContext["access"] }) {
   const [addOpen, setAddOpen] = React.useState(false);
@@ -21,6 +22,8 @@ export function RoomsPageClient({ access }: { access: TenantContext["access"] })
           Add Room
         </Button>
       </div>
+
+      <RoomStatCards />
 
       <RoomsTable access={access} />
 

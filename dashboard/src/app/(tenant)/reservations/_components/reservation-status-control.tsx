@@ -27,6 +27,7 @@ import {
   type LifecycleAction,
 } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 
 /**
  * Status badge that doubles as the reservation's lifecycle control: clicking
@@ -76,6 +77,7 @@ export function ReservationStatusControl({
       // occupancy flips), so the room and housekeeping views refresh too.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: RESERVATIONS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: HOUSEKEEPING_QUERY_KEY }),
         // Cancel/no-show drop the room charge from the folio.
