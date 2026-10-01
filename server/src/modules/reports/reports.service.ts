@@ -93,7 +93,11 @@ export async function getReportSummary(
             select: { amount: true, type: true, method: true, receivedAt: true },
         }),
         prisma.invoice.findMany({
-            where: { organizationId, issuedAt: { gte: instantStart, lt: instantEnd } },
+            where: {
+                organizationId,
+                voidedAt: null,
+                issuedAt: { gte: instantStart, lt: instantEnd },
+            },
             select: { total: true, issuedAt: true },
         }),
         prisma.folioCharge.groupBy({

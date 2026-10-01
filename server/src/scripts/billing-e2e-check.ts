@@ -26,6 +26,9 @@ import {
     recordPayment,
     voidCharge,
     voidPayment,
+    applyDiscount,
+    voidInvoice,
+    getReceipt,
 } from "../modules/billing/billing.service.js";
 import { createPaymentSchema, moneySchema } from "../modules/billing/billing.schema.js";
 import { updateHotelSettings, getHotelSettings } from "../modules/settings/settings.service.js";
@@ -39,6 +42,7 @@ import {
 import { todayBusinessDate } from "../lib/business-date.js";
 import type { TenantRole } from "../generated/prisma/enums.js";
 
+const latest = <T>(rows: T[]) => rows[rows.length - 1]!;
 const is = (status: number) => (err: unknown) =>
     err instanceof AppError && err.statusCode === status;
 
@@ -400,6 +404,135 @@ async function main() {
             (err: unknown) => JSON.stringify(err).includes("payment_amount_positive"),
         );
         console.log("✓ money input validation and DB CHECK constraints");
+
+        // --- 11. Discounts ---
+        const disc = await stay("2020-08-01", "2020-08-03"); // 2 × 5000 = 10000
+        await confirmReservation(org.id, disc.id);
+        await checkInReservation(org.id, disc.id);
+        folio = await applyDiscount(org.id, disc.id, user.id, {
+            kind: "PERCENT",
+            value: "10",
+            reason: "Loyal guest",
+        });
+        assert.equal(folio.totals.subtotal, "9000.00", "10% off the subtotal");
+        assert.equal(folio.totals.serviceCharge, "900.00", "SC on the discounted subtotal");
+        folio = await applyDiscount(org.id, disc.id, user.id, {
+            kind: "AMOUNT",
+            value: "500",
+            reason: "Late check-in",
+        });
+        assert.equal(folio.totals.subtotal, "8500.00");
+        await assert.rejects(
+            () =>
+                applyDiscount(org.id, disc.id, user.id, {
+                    kind: "AMOUNT",
+                    value: "9000",
+                    reason: "too much",
+                }),
+            is(409),
+            "a discount can't take the subtotal below zero",
+        );
+        await assert.rejects(
+            () =>
+                applyDiscount(org.id, disc.id, user.id, {
+                    kind: "PERCENT",
+                    value: "150",
+                    reason: "x",
+                }),
+            is(422),
+        );
+        const tenPct = folio.charges.find((c) => c.category === "DISCOUNT")!;
+        folio = await voidCharge(org.id, disc.id, tenPct.id, user.id, "Wrong guest");
+        assert.equal(folio.totals.subtotal, "9500.00", "a voided discount stops counting");
+        await assert.rejects(
+            () =>
+                prisma.folioCharge.create({
+                    data: {
+                        organizationId: org.id,
+                        reservationId: disc.id,
+                        category: "LAUNDRY",
+                        description: "negative laundry",
+                        quantity: 1,
+                        unitPrice: "-10",
+                        amount: "-10",
+                        serviceDate: new Date(),
+                        postedById: user.id,
+                    },
+                }),
+            (err: unknown) => JSON.stringify(err).includes("folio_charge_unit_price_sign"),
+            "only discounts may be negative (DB)",
+        );
+        console.log("✓ discounts: % and fixed, before SC/VAT, never below zero, voidable");
+
+        // --- 12. Voiding an invoice reopens the folio; reissue gets a new number ---
+        folio = await issueInvoice(org.id, disc.id, user.id);
+        const firstNumber = folio.invoice!.number;
+        await assert.rejects(
+            () =>
+                applyDiscount(org.id, disc.id, user.id, {
+                    kind: "AMOUNT",
+                    value: "1",
+                    reason: "x",
+                }),
+            is(409),
+            "invoiced folio is locked",
+        );
+        const voided = await voidInvoice(org.id, folio.invoice!.id, user.id, "Wrong discount");
+        assert.equal(voided.number, firstNumber);
+        await assert.rejects(
+            () => voidInvoice(org.id, folio.invoice!.id, user.id, "again"),
+            is(409),
+        );
+        folio = await getFolio(org.id, disc.id);
+        assert.equal(folio.invoice, null, "folio reopened");
+        assert.ok((await listOpenFolios(org.id)).some((f) => f.reservationId === disc.id));
+        folio = await applyDiscount(org.id, disc.id, user.id, {
+            kind: "AMOUNT",
+            value: "500",
+            reason: "Fixed",
+        });
+        folio = await issueInvoice(org.id, disc.id, user.id);
+        assert.notEqual(folio.invoice!.number, firstNumber, "re-issued under the next number");
+        const oldDetail = (await listInvoices(org.id)).find((i) => i.number === firstNumber)!;
+        assert.equal(oldDetail.voided?.reason, "Wrong discount");
+        assert.equal(oldDetail.balance, "0.00", "a void invoice bills nothing");
+        await assert.rejects(
+            () =>
+                prisma.invoice.update({
+                    where: { id: oldDetail.id },
+                    data: { voidedAt: null, voidedById: null, voidReason: null },
+                }),
+            (err: unknown) => JSON.stringify(err).includes("invoice_one_active_per_reservation"),
+            "DB allows one active invoice per stay",
+        );
+        console.log("✓ void invoice: keeps its number, reopens folio, next invoice renumbered");
+
+        // --- 13. Receipts ---
+        folio = await recordPayment(org.id, disc.id, user.id, {
+            type: "PAYMENT",
+            method: "BKASH",
+            amount: "1000",
+            reference: "TRX1",
+        });
+        const p1 = latest(folio.payments);
+        folio = await recordPayment(org.id, disc.id, user.id, {
+            type: "PAYMENT",
+            method: "CASH",
+            amount: "1000",
+        });
+        const p2 = latest(folio.payments);
+        assert.match(p1.receiptNumber ?? "", /^RCT-\d{4}-\d{5}$/);
+        assert.equal(
+            Number(p2.receiptNumber!.slice(-5)),
+            Number(p1.receiptNumber!.slice(-5)) + 1,
+            "receipt numbers are sequential",
+        );
+        const receipt = await getReceipt(org.id, p1.id);
+        assert.equal(receipt.receiptNumber, p1.receiptNumber);
+        assert.equal(receipt.amount, "1000.00");
+        assert.equal(receipt.folioBalance, folio.totals.balance);
+        await assert.rejects(() => getReceipt(otherOrg.id, p1.id), is(404));
+        console.log("✓ receipts: sequential numbers per hotel, printable detail, tenant isolated");
 
         console.log("\nAll billing checks passed.");
     } finally {

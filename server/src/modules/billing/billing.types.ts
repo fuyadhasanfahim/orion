@@ -42,6 +42,7 @@ export interface FolioCharge {
 
 export interface FolioPayment {
     id: string;
+    receiptNumber: string | null;
     type: PaymentType;
     method: PaymentMethod;
     amount: string;
@@ -93,7 +94,14 @@ export interface OpenFolioItem {
     invoiceBlockedReason: string | null;
 }
 
+export interface InvoiceVoid {
+    at: string;
+    by: string;
+    reason: string;
+}
+
 export interface InvoiceListItem extends InvoiceSummary {
+    voided: InvoiceVoid | null;
     reservationId: string;
     guestName: string;
     roomNumber: string;
@@ -103,6 +111,7 @@ export interface InvoiceListItem extends InvoiceSummary {
 }
 
 export interface InvoiceDetail extends InvoiceSummary {
+    voided: InvoiceVoid | null;
     reservationId: string;
     issuedBy: string;
     hotel: {
@@ -120,4 +129,23 @@ export interface InvoiceDetail extends InvoiceSummary {
     lines: FolioLine[];
     totals: FolioTotals;
     payments: FolioPayment[];
+}
+
+export interface PaymentReceipt {
+    id: string;
+    receiptNumber: string;
+    type: "PAYMENT" | "REFUND";
+    method: string;
+    amount: string;
+    reference: string | null;
+    note: string | null;
+    receivedAt: string;
+    receivedBy: string;
+    voided: { at: string; by: string; reason: string } | null;
+    hotel: InvoiceDetail["hotel"];
+    guest: { name: string; phone: string };
+    stay: { reservationId: string; roomNumber: string; checkInDate: string; checkOutDate: string };
+    // Folio position after this receipt's stay is settled so far.
+    folioTotal: string;
+    folioBalance: string;
 }

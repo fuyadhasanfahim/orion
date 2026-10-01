@@ -163,6 +163,7 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
         onOpenChange={(open) => !open && setFolioId(null)}
         canBill={can(access, "billing.manage")}
         canVoid={can(access, "billing.void")}
+        canDiscount={can(access, "billing.discount")}
       />
     </>
   );

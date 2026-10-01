@@ -73,6 +73,7 @@ async function main() {
                 "billing.view",
                 "billing.manage",
                 "billing.void",
+                "billing.discount",
                 "reports.view",
                 "staff.invite",
                 "staff.manage",
@@ -85,6 +86,7 @@ async function main() {
                 "billing.view",
                 "billing.manage",
                 "billing.void",
+                "billing.discount",
                 "reports.view",
                 "staff.invite",
                 "staff.manage",
@@ -97,6 +99,7 @@ async function main() {
                 "billing.view",
                 "billing.manage",
                 "billing.void",
+                "billing.discount",
                 "reports.view",
             ],
             RECEPTIONIST: ["reservations.manage", "billing.view", "billing.manage"],
@@ -209,7 +212,7 @@ async function main() {
                 }),
             (err: unknown) => JSON.stringify(err).includes("role_permission_not_owner"),
         );
-        assert.equal((await getMemberPermissions(org.id, owner.user.id)).effective.length, 10);
+        assert.equal((await getMemberPermissions(org.id, owner.user.id)).effective.length, 11);
         await resetRolePermissions(org.id, "RECEPTIONIST");
         assert.ok(
             (await loadMemberPermissions(org.id, rec.membership.id, "RECEPTIONIST")).includes(

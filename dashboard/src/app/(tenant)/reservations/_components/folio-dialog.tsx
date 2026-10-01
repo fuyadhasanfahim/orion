@@ -6,7 +6,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, FileText, Plus, Receipt } from "lucide-react";
+import { BadgePercent, Ban, FileText, Plus, Printer, Receipt } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,7 +30,7 @@ import {
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { formatMoney } from "@/lib/format-currency";
+import { formatMoney, formatSignedMoney } from "@/lib/format-currency";
 import { formatCalendarDate, formatDateTime } from "@/lib/format-date";
 import {
   CHARGE_CATEGORY_LABEL,
@@ -70,7 +70,6 @@ const paymentSchema = z.object({
 });
 type PaymentValues = z.infer<typeof paymentSchema>;
 
-
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
@@ -93,12 +92,14 @@ export function FolioDialog({
   onOpenChange,
   canBill,
   canVoid,
+  canDiscount = false,
 }: {
   /** null = closed. */
   reservationId: string | null;
   onOpenChange: (open: boolean) => void;
   canBill: boolean;
   canVoid: boolean;
+  canDiscount?: boolean;
 }) {
   const queryClient = useQueryClient();
   const open = reservationId !== null;
@@ -110,7 +111,12 @@ export function FolioDialog({
   const [issueOpen, setIssueOpen] = React.useState(false);
   const [issueBusy, setIssueBusy] = React.useState(false);
 
-  const { data: folio, isLoading, isError, refetch } = useQuery({
+  const {
+    data: folio,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: folioQueryKey(reservationId ?? ""),
     queryFn: () => api.get<Folio>(`/api/billing/reservations/${reservationId}/folio`),
     enabled: open,
@@ -237,8 +243,8 @@ export function FolioDialog({
                 {/* Where this stay is in the billing flow, and what happens next. */}
                 {folio.invoice ? (
                   <Alert variant="info" title={`Invoice ${folio.invoice.number} issued`}>
-                    Charges are locked. Payments can still be recorded here to settle the balance — they show on
-                    the invoice automatically.
+                    Charges are locked. Payments can still be recorded here to settle the balance — they show on the
+                    invoice automatically.
                   </Alert>
                 ) : issueReady ? (
                   <Alert variant="success" title="Ready to invoice">
@@ -247,8 +253,8 @@ export function FolioDialog({
                   </Alert>
                 ) : (
                   <Alert variant="info" title="Not invoiced yet">
-                    {folio.invoiceBlockedReason} Everything recorded here stays on this folio and goes onto the
-                    invoice when it&rsquo;s issued.
+                    {folio.invoiceBlockedReason} Everything recorded here stays on this folio and goes onto the invoice
+                    when it&rsquo;s issued.
                   </Alert>
                 )}
 
@@ -302,14 +308,26 @@ export function FolioDialog({
                             {charge.voided && <VoidedNote voided={charge.voided} />}
                           </TableCell>
                           <TableCell className="text-right">{charge.quantity}</TableCell>
-                          <TableCell className="text-right">{formatMoney(charge.unitPrice)}</TableCell>
-                          <TableCell className={cn("text-right", charge.voided && "line-through")}>
-                            {formatMoney(charge.amount)}
+                          <TableCell className="text-right">{formatSignedMoney(charge.unitPrice)}</TableCell>
+                          <TableCell
+                            className={cn(
+                              "text-right",
+                              charge.voided && "line-through",
+                              charge.category === "DISCOUNT" && "text-success",
+                            )}
+                          >
+                            {formatSignedMoney(charge.amount)}
                           </TableCell>
                           {canVoid && !folio.locked && (
                             <TableCell>
                               {!charge.voided && (
-                                <IconButton label="Void charge" icon={<Ban />} onClick={() => setVoiding({ kind: "charges", id: charge.id, label: charge.description })} />
+                                <IconButton
+                                  label="Void charge"
+                                  icon={<Ban />}
+                                  onClick={() =>
+                                    setVoiding({ kind: "charges", id: charge.id, label: charge.description })
+                                  }
+                                />
                               )}
                             </TableCell>
                           )}
@@ -332,11 +350,13 @@ export function FolioDialog({
                             <Select value={field.value} onValueChange={field.onChange}>
                               <SelectTrigger>{CHARGE_CATEGORY_LABEL[field.value as ChargeCategory]}</SelectTrigger>
                               <SelectContent>
-                                {Object.entries(CHARGE_CATEGORY_LABEL).map(([value, label]) => (
-                                  <SelectItem key={value} value={value}>
-                                    {label}
-                                  </SelectItem>
-                                ))}
+                                {Object.entries(CHARGE_CATEGORY_LABEL)
+                                  .filter(([value]) => value !== "DISCOUNT")
+                                  .map(([value, label]) => (
+                                    <SelectItem key={value} value={value}>
+                                      {label}
+                                    </SelectItem>
+                                  ))}
                               </SelectContent>
                             </Select>
                           )}
@@ -364,6 +384,10 @@ export function FolioDialog({
                   )}
                 </section>
 
+                {canDiscount && !folio.locked && (
+                  <DiscountForm reservationId={folio.reservation.id} onApplied={applyFolio} />
+                )}
+
                 {/* ── Payments ── */}
                 <section className="space-y-3">
                   <h3 className="text-sm font-semibold text-foreground">Payments</h3>
@@ -375,9 +399,9 @@ export function FolioDialog({
                         <TableRow>
                           <TableHead>Received</TableHead>
                           <TableHead>Method</TableHead>
-                          <TableHead>Reference</TableHead>
+                          <TableHead>Receipt / reference</TableHead>
                           <TableHead className="text-right">Amount</TableHead>
-                          {canVoid && <TableHead className="w-0" />}
+                          <TableHead className="w-0" />
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -396,24 +420,40 @@ export function FolioDialog({
                                 </Badge>
                               )}
                             </TableCell>
-                            <TableCell>{payment.reference ?? "—"}</TableCell>
+                            <TableCell>
+                              <p className="text-sm tabular-nums text-foreground">{payment.receiptNumber ?? "—"}</p>
+                              {payment.reference && (
+                                <p className="text-xs text-muted-foreground">{payment.reference}</p>
+                              )}
+                            </TableCell>
                             <TableCell className={cn("text-right", payment.voided && "line-through")}>
                               {payment.type === "REFUND" ? "−" : ""}
                               {formatMoney(payment.amount)}
                             </TableCell>
-                            {canVoid && (
-                              <TableCell>
-                                {!payment.voided && (
-                                  <IconButton label="Void payment" icon={<Ban />} onClick={() =>
+                            <TableCell>
+                              <div className="flex justify-end gap-1">
+                                {payment.receiptNumber && (
+                                  <IconButton
+                                    label="Print receipt"
+                                    icon={<Printer />}
+                                    href={`/billing/receipts/${payment.id}`}
+                                  />
+                                )}
+                                {canVoid && !payment.voided && (
+                                  <IconButton
+                                    label="Void payment"
+                                    icon={<Ban />}
+                                    onClick={() =>
                                       setVoiding({
                                         kind: "payments",
                                         id: payment.id,
                                         label: `${PAYMENT_METHOD_LABEL[payment.method]} ${formatMoney(payment.amount)}`,
                                       })
-                                    } />
+                                    }
+                                  />
                                 )}
-                              </TableCell>
-                            )}
+                              </div>
+                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -479,9 +519,7 @@ export function FolioDialog({
                           type="button"
                           variant="link"
                           className="sm:col-span-5 sm:justify-self-start"
-                          onClick={() =>
-                            paymentForm.setValue("amount", folio.totals.balance, { shouldValidate: true })
-                          }
+                          onClick={() => paymentForm.setValue("amount", folio.totals.balance, { shouldValidate: true })}
                         >
                           Fill full balance ({formatMoney(folio.totals.balance)})
                         </Button>
@@ -500,9 +538,7 @@ export function FolioDialog({
                   <TotalRow label={`VAT (${Number(folio.totals.vatRate)}%)`} value={folio.totals.vatAmount} />
                   <TotalRow label="Total" value={folio.totals.total} strong />
                   <TotalRow label="Paid" value={folio.totals.paid} />
-                  {Number(folio.totals.refunded) > 0 && (
-                    <TotalRow label="Refunded" value={folio.totals.refunded} />
-                  )}
+                  {Number(folio.totals.refunded) > 0 && <TotalRow label="Refunded" value={folio.totals.refunded} />}
                   <div
                     className={cn(
                       "flex justify-between border-t border-border pt-2 text-base font-semibold",
@@ -590,6 +626,99 @@ export function FolioDialog({
   );
 }
 
+/** Percentage or fixed discount with a reason; the server caps it at the subtotal. */
+function DiscountForm({ reservationId, onApplied }: { reservationId: string; onApplied: (f: Folio) => Promise<void> }) {
+  const [open, setOpen] = React.useState(false);
+  const [kind, setKind] = React.useState<"PERCENT" | "AMOUNT">("PERCENT");
+  const [value, setValue] = React.useState("");
+  const [reason, setReason] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const valid = MONEY.test(value) && Number(value) > 0 && reason.trim() !== "";
+
+  if (!open) {
+    return (
+      <Button variant="outline" size="sm" icon={<BadgePercent />} onClick={() => setOpen(true)}>
+        Apply discount
+      </Button>
+    );
+  }
+
+  async function apply() {
+    setBusy(true);
+    try {
+      await onApplied(
+        await api.post<Folio>(`/api/billing/reservations/${reservationId}/discounts`, { kind, value, reason }),
+      );
+      toast.success("Discount applied.");
+      setValue("");
+      setReason("");
+      setOpen(false);
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't apply the discount."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-3 rounded-lg border border-success/30 bg-success/5 p-3 sm:grid-cols-[auto_8rem_1fr_auto] sm:items-end">
+      {/* Not a FormField: it would pass `invalid` down onto the plain div. */}
+      <div className="space-y-1.5">
+        <span className="block text-sm font-medium text-foreground">Discount</span>
+        <div
+          role="radiogroup"
+          aria-label="Discount type"
+          className="inline-flex rounded-lg border border-border bg-surface-muted p-0.5"
+        >
+          {(
+            [
+              ["PERCENT", "%"],
+              ["AMOUNT", "৳"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={kind === k}
+              onClick={() => setKind(k)}
+              className={cn(
+                "h-7 w-9 rounded-md text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                kind === k ? "bg-tab-active text-foreground shadow-sm" : "text-muted-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <FormField label={kind === "PERCENT" ? "Percent" : "Amount (৳)"}>
+        <Input
+          inputMode="decimal"
+          placeholder={kind === "PERCENT" ? "10" : "500"}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </FormField>
+      <FormField label="Reason">
+        <Input
+          placeholder="Loyal guest, complaint, corporate rate…"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </FormField>
+      <div className="flex gap-2">
+        <Button variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+        <Button icon={<BadgePercent />} disabled={!valid} loading={busy} loadingText="Applying…" onClick={apply}>
+          Apply
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function TotalRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className={cn("flex justify-between", strong ? "font-semibold text-foreground" : "text-muted-foreground")}>
@@ -599,15 +728,7 @@ function TotalRow({ label, value, strong }: { label: string; value: string; stro
   );
 }
 
-function SummaryTile({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone?: "due" | "owed" | "settled";
-}) {
+function SummaryTile({ label, value, tone }: { label: string; value: string; tone?: "due" | "owed" | "settled" }) {
   return (
     <div className="rounded-lg border border-border px-3 py-2">
       <p className="text-xs text-muted-foreground">{label}</p>

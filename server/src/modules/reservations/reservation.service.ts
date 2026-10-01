@@ -303,8 +303,8 @@ export async function updateReservation(
             input.checkInDate !== undefined ||
             input.checkOutDate !== undefined;
         if (stayChanging) {
-            const invoice = await tx.invoice.findUnique({
-                where: { reservationId: id },
+            const invoice = await tx.invoice.findFirst({
+                where: { reservationId: id, voidedAt: null },
                 select: { number: true },
             });
             if (invoice) {
@@ -477,8 +477,8 @@ export async function transitionReservationStatus(
         if (action === "check-out" && options.shortenStay) {
             const today = todayBusinessDate();
             if (today < formatCalendarDate(existing.checkOutDate)) {
-                const invoice = await tx.invoice.findUnique({
-                    where: { reservationId: existing.id },
+                const invoice = await tx.invoice.findFirst({
+                    where: { reservationId: existing.id, voidedAt: null },
                     select: { number: true },
                 });
                 if (invoice) {

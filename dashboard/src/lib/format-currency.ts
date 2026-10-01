@@ -10,3 +10,8 @@ export function formatBDT(amount: string): string {
 export function formatMoney(amount: string): string {
   return `৳${Number(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+/** Like formatMoney, but negatives read "−৳500.00" (true minus, before the symbol). */
+export function formatSignedMoney(amount: string): string {
+  return amount.startsWith("-") ? `−${formatMoney(amount.slice(1))}` : formatMoney(amount);
+}

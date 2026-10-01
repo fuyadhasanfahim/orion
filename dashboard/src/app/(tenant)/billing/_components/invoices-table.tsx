@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PageError } from "@/components/ui/alert";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { formatMoney } from "@/lib/format-currency";
 import { formatDateTime } from "@/lib/format-date";
 import { INVOICES_QUERY_KEY, type InvoiceListItem } from "@/lib/billing";
@@ -76,7 +77,14 @@ export function InvoicesTable() {
           return (
             <TableRow key={invoice.id}>
               <TableCell>
-                <p className="font-medium whitespace-nowrap text-foreground">{invoice.number}</p>
+                <p
+                  className={cn(
+                    "font-medium whitespace-nowrap text-foreground",
+                    invoice.voided && "text-muted-foreground line-through",
+                  )}
+                >
+                  {invoice.number}
+                </p>
                 <p className="text-xs whitespace-nowrap text-muted-foreground">{formatDateTime(invoice.issuedAt)}</p>
               </TableCell>
               <TableCell>
@@ -86,7 +94,11 @@ export function InvoicesTable() {
               <TableCell className="text-right">{formatMoney(invoice.total)}</TableCell>
               <TableCell className="text-right">{formatMoney(invoice.paid)}</TableCell>
               <TableCell className="text-right">
-                {balance === 0 ? (
+                {invoice.voided ? (
+                  <Badge variant="neutral" title={invoice.voided.reason}>
+                    Void
+                  </Badge>
+                ) : balance === 0 ? (
                   <Badge variant="success" dot>
                     Paid
                   </Badge>

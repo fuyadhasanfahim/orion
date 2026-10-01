@@ -130,6 +130,10 @@ export const requireBillingWrite = requirePermission(
     "billing.manage",
     "Your role does not allow billing",
 );
+export const requireBillingDiscount = requirePermission(
+    "billing.discount",
+    "Your role does not allow giving discounts",
+);
 export const requireBillingVoid = requirePermission(
     "billing.void",
     "Your role does not allow voiding billing entries",

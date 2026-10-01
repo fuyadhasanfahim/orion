@@ -4,7 +4,7 @@ import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
 import { todayBusinessDate } from "../../lib/business-date.js";
 import { computeNights, formatCalendarDate } from "../reservations/reservation.service.js";
-import type { CreateChargeInput, CreatePaymentInput } from "./billing.schema.js";
+import type { CreateChargeInput, CreatePaymentInput, DiscountInput } from "./billing.schema.js";
 import type {
     Folio,
     FolioCharge,
@@ -14,6 +14,7 @@ import type {
     InvoiceDetail,
     InvoiceListItem,
     OpenFolioItem,
+    PaymentReceipt,
 } from "./billing.types.js";
 
 type Decimal = Prisma.Decimal;
@@ -73,10 +74,17 @@ const FOLIO_INCLUDE = {
         orderBy: { receivedAt: "asc" },
         include: { receivedBy: USER_NAME, voidedBy: USER_NAME },
     },
-    invoice: true,
 } satisfies Prisma.ReservationInclude;
 
-type FolioReservation = Prisma.ReservationGetPayload<{ include: typeof FOLIO_INCLUDE }>;
+// The stay plus its *active* invoice (a voided invoice no longer bills it).
+type FolioReservation = Prisma.ReservationGetPayload<{ include: typeof FOLIO_INCLUDE }> & {
+    invoice: Prisma.InvoiceGetPayload<object> | null;
+};
+
+/** The stay's current (non-voided) invoice, if any. */
+export function findActiveInvoice(db: Prisma.TransactionClient, reservationId: string) {
+    return db.invoice.findFirst({ where: { reservationId, voidedAt: null } });
+}
 type PaymentRow = FolioReservation["payments"][number];
 
 function voidInfo(row: {
@@ -98,6 +106,7 @@ function toFolioPayment(p: PaymentRow): FolioPayment {
         type: p.type,
         method: p.method,
         amount: money(p.amount),
+        receiptNumber: p.receiptNumber,
         reference: p.reference,
         note: p.note,
         receivedBy: p.receivedBy.name,
@@ -254,7 +263,7 @@ async function loadFolioReservation(
     if (!base) throw new AppError(404, "Reservation not found");
     return {
         ...base,
-        invoice: await db.invoice.findUnique({ where: { reservationId } }),
+        invoice: await findActiveInvoice(db, reservationId),
         charges: await db.folioCharge.findMany({ where: { reservationId }, ...charges }),
         payments: await db.payment.findMany({ where: { reservationId }, ...payments }),
     };
@@ -298,8 +307,7 @@ export async function postCharge(
 ): Promise<Folio> {
     return prisma.$transaction(async (tx) => {
         await lockReservation(tx, organizationId, reservationId);
-        const invoice = await tx.invoice.findUnique({ where: { reservationId } });
-        assertNotInvoiced(invoice);
+        assertNotInvoiced(await findActiveInvoice(tx, reservationId));
 
         const unitPrice = new Prisma.Decimal(input.unitPrice);
         await tx.folioCharge.create({
@@ -328,7 +336,7 @@ export async function voidCharge(
 ): Promise<Folio> {
     return prisma.$transaction(async (tx) => {
         await lockReservation(tx, organizationId, reservationId);
-        assertNotInvoiced(await tx.invoice.findUnique({ where: { reservationId } }));
+        assertNotInvoiced(await findActiveInvoice(tx, reservationId));
 
         const charge = await tx.folioCharge.findFirst({
             where: { id: chargeId, reservationId, organizationId },
@@ -368,10 +376,19 @@ export async function recordPayment(
             }
         }
 
+        // Same gap-free per-hotel counter scheme as invoice numbers.
+        const { receiptSequence } = await tx.organization.update({
+            where: { id: organizationId },
+            data: { receiptSequence: { increment: 1 } },
+            select: { receiptSequence: true },
+        });
+        const receiptNumber = `RCT-${todayBusinessDate().slice(0, 4)}-${String(receiptSequence).padStart(5, "0")}`;
+
         await tx.payment.create({
             data: {
                 organizationId,
                 reservationId,
+                receiptNumber,
                 type: input.type,
                 method: input.method,
                 amount,
@@ -479,7 +496,7 @@ export async function listOpenFolios(organizationId: string): Promise<OpenFolioI
     const reservations = await prisma.reservation.findMany({
         where: {
             organizationId,
-            invoice: null,
+            invoices: { none: { voidedAt: null } },
             OR: [
                 { status: { in: ["CHECKED_IN", "CHECKED_OUT"] } },
                 { charges: { some: {} } },
@@ -523,6 +540,7 @@ export async function listInvoices(organizationId: string): Promise<InvoiceListI
     const invoices = await prisma.invoice.findMany({
         where: { organizationId },
         include: {
+            voidedBy: USER_NAME,
             reservation: {
                 select: { payments: { select: { type: true, amount: true, voidedAt: true } } },
             },
@@ -542,9 +560,25 @@ export async function listInvoices(organizationId: string): Promise<InvoiceListI
             roomNumber: inv.roomNumber,
             total: money(inv.total),
             paid: money(net),
-            balance: money(inv.total.minus(net)),
+            // A voided invoice bills nothing.
+            balance: money(inv.voidedAt ? ZERO : inv.total.minus(net)),
+            voided: invoiceVoid(inv),
         };
     });
+}
+
+function invoiceVoid(inv: {
+    voidedAt: Date | null;
+    voidReason: string | null;
+    voidedBy: { name: string } | null;
+}) {
+    return inv.voidedAt
+        ? {
+              at: inv.voidedAt.toISOString(),
+              by: inv.voidedBy?.name ?? "",
+              reason: inv.voidReason ?? "",
+          }
+        : null;
 }
 
 export async function getInvoice(organizationId: string, id: string): Promise<InvoiceDetail> {
@@ -553,6 +587,7 @@ export async function getInvoice(organizationId: string, id: string): Promise<In
         include: {
             lines: { orderBy: { position: "asc" } },
             issuedBy: USER_NAME,
+            voidedBy: USER_NAME,
             organization: {
                 select: {
                     name: true,
@@ -582,6 +617,7 @@ export async function getInvoice(organizationId: string, id: string): Promise<In
         issuedAt: inv.issuedAt.toISOString(),
         reservationId: inv.reservationId,
         issuedBy: inv.issuedBy.name,
+        voided: invoiceVoid(inv),
         hotel: inv.organization,
         guest: { name: inv.guestName, phone: inv.guestPhone, email: inv.guestEmail },
         roomNumber: inv.roomNumber,
@@ -602,9 +638,141 @@ export async function getInvoice(organizationId: string, id: string): Promise<In
             total: money(inv.total),
             paid: money(paid),
             refunded: money(refunded),
-            balance: money(inv.total.minus(paid).plus(refunded)),
+            // A voided invoice bills nothing (same rule as the list).
+            balance: money(inv.voidedAt ? ZERO : inv.total.minus(paid).plus(refunded)),
         },
         // Voided payments stay off the printed invoice.
         payments: inv.reservation.payments.filter((p) => !p.voidedAt).map(toFolioPayment),
+    };
+}
+
+// ─── Discounts ──────────────────────────────────────────────────────────────
+
+/**
+ * Adds a discount line (negative, one unit) to an open folio. A percentage
+ * is taken of the current subtotal (room + charges, after earlier
+ * discounts); the subtotal can never go below zero. SC and VAT then apply to
+ * the discounted subtotal.
+ */
+export async function applyDiscount(
+    organizationId: string,
+    reservationId: string,
+    userId: string,
+    input: DiscountInput,
+): Promise<Folio> {
+    return prisma.$transaction(async (tx) => {
+        await lockReservation(tx, organizationId, reservationId);
+        const r = await loadFolioReservation(tx, organizationId, reservationId);
+        assertNotInvoiced(r.invoice);
+        const subtotal = new Prisma.Decimal(buildFolio(r).totals.subtotal);
+        const value = new Prisma.Decimal(input.value);
+        if (input.kind === "PERCENT" && value.greaterThan(100)) {
+            throw new AppError(422, "A percentage discount can't exceed 100%.");
+        }
+        const amount = round2(
+            input.kind === "PERCENT" ? subtotal.times(value).dividedBy(100) : value,
+        );
+        if (amount.lessThanOrEqualTo(0))
+            throw new AppError(409, "There's nothing to discount yet.");
+        if (amount.greaterThan(subtotal)) {
+            throw new AppError(
+                409,
+                `The discount can't exceed the subtotal (৳${money(subtotal)}).`,
+            );
+        }
+        const label = input.kind === "PERCENT" ? `Discount ${value.toString()}%` : "Discount";
+        await tx.folioCharge.create({
+            data: {
+                organizationId,
+                reservationId,
+                category: "DISCOUNT",
+                description: `${label} — ${input.reason}`,
+                quantity: 1,
+                unitPrice: amount.negated(),
+                amount: amount.negated(),
+                serviceDate: new Date(`${todayBusinessDate()}T00:00:00.000Z`),
+                postedById: userId,
+            },
+        });
+        return buildFolio(await loadFolioReservation(tx, organizationId, reservationId));
+    });
+}
+
+// ─── Voiding an invoice ─────────────────────────────────────────────────────
+
+/**
+ * Cancels an issued invoice (it keeps its number, marked VOID) and reopens
+ * the folio so charges and dates can be corrected and a new invoice issued
+ * under the next number. Payments are untouched.
+ */
+export async function voidInvoice(
+    organizationId: string,
+    invoiceId: string,
+    userId: string,
+    reason: string,
+): Promise<{ number: string; reservationId: string; guestName: string }> {
+    return prisma.$transaction(async (tx) => {
+        const inv = await tx.invoice.findFirst({ where: { id: invoiceId, organizationId } });
+        if (!inv) throw new AppError(404, "Invoice not found");
+        await lockReservation(tx, organizationId, inv.reservationId);
+        if (inv.voidedAt) throw new AppError(409, `Invoice ${inv.number} is already void.`);
+        await tx.invoice.update({
+            where: { id: inv.id },
+            data: { voidedAt: new Date(), voidedById: userId, voidReason: reason },
+        });
+        return { number: inv.number, reservationId: inv.reservationId, guestName: inv.guestName };
+    });
+}
+
+// ─── Receipts ───────────────────────────────────────────────────────────────
+
+export async function getReceipt(
+    organizationId: string,
+    paymentId: string,
+): Promise<PaymentReceipt> {
+    const p = await prisma.payment.findFirst({
+        where: { id: paymentId, organizationId },
+        include: { receivedBy: USER_NAME, voidedBy: USER_NAME },
+    });
+    if (!p || !p.receiptNumber) throw new AppError(404, "Receipt not found");
+    const [org, folio] = await Promise.all([
+        prisma.organization.findUniqueOrThrow({
+            where: { id: organizationId },
+            select: {
+                name: true,
+                address: true,
+                city: true,
+                phone: true,
+                email: true,
+                vatRegistrationNo: true,
+            },
+        }),
+        getFolio(organizationId, p.reservationId),
+    ]);
+    const reservation = await prisma.reservation.findUniqueOrThrow({
+        where: { id: p.reservationId },
+        select: { guestName: true, guestPhone: true },
+    });
+    return {
+        id: p.id,
+        receiptNumber: p.receiptNumber,
+        type: p.type,
+        method: p.method,
+        amount: money(p.amount),
+        reference: p.reference,
+        note: p.note,
+        receivedAt: p.receivedAt.toISOString(),
+        receivedBy: p.receivedBy.name,
+        voided: voidInfo(p),
+        hotel: org,
+        guest: { name: reservation.guestName, phone: reservation.guestPhone },
+        stay: {
+            reservationId: p.reservationId,
+            roomNumber: folio.reservation.roomNumber,
+            checkInDate: folio.reservation.checkInDate,
+            checkOutDate: folio.reservation.checkOutDate,
+        },
+        folioTotal: folio.totals.total,
+        folioBalance: folio.totals.balance,
     };
 }

@@ -2,7 +2,14 @@
 // decimal string from the API — only ever formatted for display, never
 // summed in the browser (the server computes every total).
 
-export type ChargeCategory = "FOOD_BEVERAGE" | "LAUNDRY" | "MINIBAR" | "EXTRA_BED" | "TRANSPORT" | "OTHER";
+export type ChargeCategory =
+  | "FOOD_BEVERAGE"
+  | "LAUNDRY"
+  | "MINIBAR"
+  | "EXTRA_BED"
+  | "TRANSPORT"
+  | "OTHER"
+  | "DISCOUNT";
 export type PaymentMethod = "CASH" | "BKASH" | "NAGAD" | "ROCKET" | "CARD" | "BANK_TRANSFER";
 export type PaymentType = "PAYMENT" | "REFUND";
 
@@ -42,6 +49,7 @@ export interface FolioCharge extends FolioLine {
 
 export interface FolioPayment {
   id: string;
+  receiptNumber: string | null;
   type: PaymentType;
   method: PaymentMethod;
   amount: string;
@@ -91,6 +99,7 @@ export interface OpenFolioItem {
 }
 
 export interface InvoiceListItem extends InvoiceSummary {
+  voided: VoidInfo | null;
   reservationId: string;
   guestName: string;
   roomNumber: string;
@@ -100,6 +109,7 @@ export interface InvoiceListItem extends InvoiceSummary {
 }
 
 export interface InvoiceDetail extends InvoiceSummary {
+  voided: VoidInfo | null;
   reservationId: string;
   issuedBy: string;
   hotel: {
@@ -126,6 +136,7 @@ export const CHARGE_CATEGORY_LABEL: Record<ChargeCategory, string> = {
   EXTRA_BED: "Extra bed",
   TRANSPORT: "Transport",
   OTHER: "Other",
+  DISCOUNT: "Discount",
 };
 
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
@@ -141,6 +152,25 @@ export const folioQueryKey = (reservationId: string) => ["billing", "folio", res
 export const INVOICES_QUERY_KEY = ["billing", "invoices"] as const;
 export const OPEN_FOLIOS_QUERY_KEY = ["billing", "folios"] as const;
 export const invoiceQueryKey = (id: string) => ["billing", "invoices", id] as const;
+export const receiptQueryKey = (id: string) => ["billing", "receipts", id] as const;
+
+export interface PaymentReceipt {
+  id: string;
+  receiptNumber: string;
+  type: PaymentType;
+  method: PaymentMethod;
+  amount: string;
+  reference: string | null;
+  note: string | null;
+  receivedAt: string;
+  receivedBy: string;
+  voided: VoidInfo | null;
+  hotel: InvoiceDetail["hotel"];
+  guest: { name: string; phone: string };
+  stay: { reservationId: string; roomNumber: string; checkInDate: string; checkOutDate: string };
+  folioTotal: string;
+  folioBalance: string;
+}
 
 // Reading billing — see can() in lib/tenant/access for every other check.
 export function canReadBilling(access: { permissions?: readonly string[] }): boolean {

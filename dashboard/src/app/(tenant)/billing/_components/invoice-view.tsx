@@ -1,24 +1,56 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Printer } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Ban, Printer } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PageError } from "@/components/ui/alert";
+import { Alert, PageError } from "@/components/ui/alert";
+import { Textarea } from "@/components/ui/textarea";
+import { FormField } from "@/components/ui/form-field";
+import { toast } from "@/components/ui/toast";
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 import { api, ApiError } from "@/lib/api";
-import { formatMoney } from "@/lib/format-currency";
+import { formatMoney, formatSignedMoney } from "@/lib/format-currency";
 import { formatCalendarDate, formatDateTime } from "@/lib/format-date";
-import { PAYMENT_METHOD_LABEL, invoiceQueryKey, type InvoiceDetail } from "@/lib/billing";
+import {
+  INVOICES_QUERY_KEY,
+  OPEN_FOLIOS_QUERY_KEY,
+  PAYMENT_METHOD_LABEL,
+  folioQueryKey,
+  invoiceQueryKey,
+  type InvoiceDetail,
+} from "@/lib/billing";
 
 /**
  * The printable invoice. "Print / Save PDF" uses the browser's print dialog;
  * the app chrome (sidebar, header, this toolbar) is hidden in print via
  * `print:hidden`, so the page prints as a clean A4 bill.
  */
-export function InvoiceView({ invoiceId }: { invoiceId: string }) {
-  const { data: invoice, isLoading, isError, error, refetch } = useQuery({
+export function InvoiceView({ invoiceId, canVoid }: { invoiceId: string; canVoid: boolean }) {
+  const queryClient = useQueryClient();
+  const [voidOpen, setVoidOpen] = React.useState(false);
+  const [reason, setReason] = React.useState("");
+  const [voiding, setVoiding] = React.useState(false);
+  const {
+    data: invoice,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: invoiceQueryKey(invoiceId),
     queryFn: () => api.get<InvoiceDetail>(`/api/billing/invoices/${invoiceId}`),
   });
@@ -29,9 +61,16 @@ export function InvoiceView({ invoiceId }: { invoiceId: string }) {
         <Link href="/billing?tab=invoices">All invoices</Link>
       </Button>
       {invoice && (
-        <Button icon={<Printer />} onClick={() => window.print()}>
-          Print / Save PDF
-        </Button>
+        <div className="flex gap-2">
+          {canVoid && !invoice.voided && (
+            <Button variant="outline" icon={<Ban />} onClick={() => setVoidOpen(true)}>
+              Void invoice
+            </Button>
+          )}
+          <Button icon={<Printer />} onClick={() => window.print()}>
+            Print / Save PDF
+          </Button>
+        </div>
       )}
     </div>
   );
@@ -66,10 +105,47 @@ export function InvoiceView({ invoiceId }: { invoiceId: string }) {
   const { hotel, totals } = invoice;
   const balance = Number(totals.balance);
 
+  async function voidIt() {
+    setVoiding(true);
+    try {
+      await api.post(`/api/billing/invoices/${invoiceId}/void`, { reason: reason.trim() });
+      toast.success(`Invoice ${invoice!.number} voided. The folio is open again.`);
+      await Promise.all(
+        [
+          invoiceQueryKey(invoiceId),
+          INVOICES_QUERY_KEY,
+          OPEN_FOLIOS_QUERY_KEY,
+          folioQueryKey(invoice!.reservationId),
+          STATS_QUERY_KEY,
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
+      setVoidOpen(false);
+      setReason("");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't void this invoice.");
+    } finally {
+      setVoiding(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {toolbar}
-      <Card className="space-y-8 p-8 print:border-0 print:p-0 print:shadow-none">
+      {invoice.voided && (
+        <Alert variant="destructive" title={`This invoice is void`}>
+          Voided by {invoice.voided.by} on {formatDateTime(invoice.voided.at)} — {invoice.voided.reason}. The stay was
+          reopened for a corrected invoice.
+        </Alert>
+      )}
+      <Card className="relative space-y-8 overflow-hidden p-8 print:border-0 print:p-0 print:shadow-none">
+        {invoice.voided && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 rounded-lg border-4 border-destructive/40 px-6 py-2 text-6xl font-black tracking-widest text-destructive/30"
+          >
+            VOID
+          </span>
+        )}
         <header className="flex flex-wrap items-start justify-between gap-6">
           <div>
             <h1 className="text-xl font-semibold text-foreground">{hotel.name}</h1>
@@ -79,9 +155,7 @@ export function InvoiceView({ invoiceId }: { invoiceId: string }) {
             {(hotel.phone || hotel.email) && (
               <p className="text-sm text-muted-foreground">{[hotel.phone, hotel.email].filter(Boolean).join(" · ")}</p>
             )}
-            {hotel.vatRegistrationNo && (
-              <p className="text-sm text-muted-foreground">BIN: {hotel.vatRegistrationNo}</p>
-            )}
+            {hotel.vatRegistrationNo && <p className="text-sm text-muted-foreground">BIN: {hotel.vatRegistrationNo}</p>}
           </div>
           <div className="text-right">
             <p className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Invoice</p>
@@ -120,8 +194,8 @@ export function InvoiceView({ invoiceId }: { invoiceId: string }) {
               <tr key={index} className="border-b border-border/60">
                 <td className="py-2 pr-4 text-foreground">{line.description}</td>
                 <td className="py-2 text-right">{line.quantity}</td>
-                <td className="py-2 text-right">{formatMoney(line.unitPrice)}</td>
-                <td className="py-2 text-right">{formatMoney(line.amount)}</td>
+                <td className="py-2 text-right">{formatSignedMoney(line.unitPrice)}</td>
+                <td className="py-2 text-right">{formatSignedMoney(line.amount)}</td>
               </tr>
             ))}
           </tbody>
@@ -137,10 +211,17 @@ export function InvoiceView({ invoiceId }: { invoiceId: string }) {
           </div>
           <Row label="Paid" value={totals.paid} />
           {Number(totals.refunded) > 0 && <Row label="Refunded" value={totals.refunded} />}
-          <div className="flex justify-between font-semibold text-foreground">
-            <span>{balance < 0 ? "Owed to guest" : "Balance due"}</span>
-            <span>{formatMoney(String(Math.abs(balance)))}</span>
-          </div>
+          {invoice.voided ? (
+            <div className="flex justify-between font-semibold text-muted-foreground">
+              <span>Balance due</span>
+              <span>Void — see the reissued invoice</span>
+            </div>
+          ) : (
+            <div className="flex justify-between font-semibold text-foreground">
+              <span>{balance < 0 ? "Owed to guest" : "Balance due"}</span>
+              <span>{formatMoney(String(Math.abs(balance)))}</span>
+            </div>
+          )}
         </section>
 
         {invoice.payments.length > 0 && (
@@ -168,6 +249,35 @@ export function InvoiceView({ invoiceId }: { invoiceId: string }) {
           Issued by {invoice.issuedBy}. Thank you for staying with {hotel.name}.
         </footer>
       </Card>
+      <Dialog open={voidOpen} onOpenChange={setVoidOpen}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Void invoice {invoice.number}?</DialogTitle>
+            <DialogDescription>
+              It stays on record marked VOID, and the stay&rsquo;s folio reopens so you can correct it and issue a new
+              invoice (it gets the next number). Payments aren&rsquo;t affected.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <FormField label="Reason" required>
+              <Textarea
+                rows={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Wrong discount applied"
+              />
+            </FormField>
+          </DialogBody>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="ghost">Cancel</Button>
+            </DialogClose>
+            <Button variant="destructive" disabled={!reason.trim()} loading={voiding} onClick={voidIt}>
+              Void invoice
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -118,7 +118,9 @@ export async function getBillingStats(organizationId: string): Promise<BillingSt
             where: { organizationId, voidedAt: null, receivedAt: { gte: monthStart } },
             _sum: { amount: true },
         }),
-        prisma.invoice.count({ where: { organizationId, issuedAt: { gte: monthStart } } }),
+        prisma.invoice.count({
+            where: { organizationId, voidedAt: null, issuedAt: { gte: monthStart } },
+        }),
     ]);
     // Only money still owed to the hotel; overpayments don't offset it.
     const outstanding = [...folios, ...invoices]

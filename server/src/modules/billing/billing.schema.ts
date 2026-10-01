@@ -57,3 +57,14 @@ export const voidSchema = z.object({
 
 export type CreateChargeInput = z.infer<typeof createChargeSchema>;
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>;
+
+export const discountSchema = z.object({
+    kind: z.enum(["PERCENT", "AMOUNT"]),
+    // Percent: 0–100 with ≤ 2 decimals. Amount: taka.
+    value: moneySchema.refine((v) => Number(v) > 0, "Must be more than 0"),
+    reason: z.string().trim().min(1, "Enter a reason").max(200),
+});
+
+export const paymentIdParamSchema = z.object({ id: z.string().min(1) });
+
+export type DiscountInput = z.infer<typeof discountSchema>;

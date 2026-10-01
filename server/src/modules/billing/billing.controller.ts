@@ -7,6 +7,8 @@ import {
     paymentParamSchema,
     reservationIdParamSchema,
     voidSchema,
+    discountSchema,
+    paymentIdParamSchema,
 } from "./billing.schema.js";
 import {
     getFolio,
@@ -18,6 +20,9 @@ import {
     recordPayment,
     voidCharge,
     voidPayment,
+    applyDiscount,
+    voidInvoice,
+    getReceipt,
 } from "./billing.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import { logActivity, type ActivityEntry } from "../../lib/activity.js";
@@ -175,3 +180,46 @@ export const getInvoiceHandler = handle(200, ({ organizationId, req }) =>
 export const listOpenFoliosHandler = handle(200, async ({ organizationId }) => ({
     folios: await listOpenFolios(organizationId),
 }));
+
+export const applyDiscountHandler = handle(
+    201,
+    ({ organizationId, userId, req }) =>
+        applyDiscount(
+            organizationId,
+            reservationIdParamSchema.parse(req.params).id,
+            userId,
+            discountSchema.parse(req.body),
+        ),
+    (f) => {
+        const d = latest(f.charges);
+        return {
+            action: "billing.discount_applied",
+            category: "billing",
+            entityId: f.reservation.id,
+            summary: `${d.description} (${money(d.amount.replace("-", ""))}) for ${who(f)}`,
+            metadata: { amount: d.amount },
+        };
+    },
+);
+
+export const voidInvoiceHandler = handle(
+    200,
+    ({ organizationId, userId, req }) =>
+        voidInvoice(
+            organizationId,
+            invoiceIdParamSchema.parse(req.params).id,
+            userId,
+            voidSchema.parse(req.body).reason,
+        ),
+    (inv, req) => ({
+        action: "billing.invoice_voided",
+        category: "billing",
+        entityId: inv.reservationId,
+        summary: `Voided invoice ${inv.number} for ${inv.guestName}: ${voidSchema.parse(req.body).reason}`,
+        metadata: { number: inv.number },
+    }),
+);
+
+export const getReceiptHandler = handle(200, ({ organizationId, req }) =>
+    getReceipt(organizationId, paymentIdParamSchema.parse(req.params).id),
+);

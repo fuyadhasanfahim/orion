@@ -51,6 +51,14 @@ export const PERMISSIONS = [
         requires: ["billing.view"],
     },
     {
+        key: "billing.discount",
+        group: "Billing",
+        label: "Give discounts",
+        description: "Apply a percentage or fixed discount to a stay's folio (with a reason).",
+        defaultRoles: ["ADMIN", "MANAGER"],
+        requires: ["billing.view"],
+    },
+    {
         key: "reports.view",
         group: "Reports",
         label: "View reports & activity log",

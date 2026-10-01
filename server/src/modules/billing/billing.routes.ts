@@ -4,6 +4,7 @@ import {
     requireBillingRead,
     requireBillingVoid,
     requireBillingWrite,
+    requireBillingDiscount,
     requireTenantContext,
 } from "../../middlewares/require-tenant-context.js";
 import {
@@ -16,6 +17,9 @@ import {
     recordPaymentHandler,
     voidChargeHandler,
     voidPaymentHandler,
+    applyDiscountHandler,
+    voidInvoiceHandler,
+    getReceiptHandler,
 } from "./billing.controller.js";
 
 const canBill = requireBillingWrite;
@@ -31,6 +35,9 @@ billingRoutes.post("/reservations/:id/charges/:chargeId/void", canVoid, voidChar
 billingRoutes.post("/reservations/:id/payments", canBill, recordPaymentHandler);
 billingRoutes.post("/reservations/:id/payments/:paymentId/void", canVoid, voidPaymentHandler);
 billingRoutes.post("/reservations/:id/invoice", canBill, issueInvoiceHandler);
+billingRoutes.post("/reservations/:id/discounts", requireBillingDiscount, applyDiscountHandler);
+billingRoutes.post("/invoices/:id/void", canVoid, voidInvoiceHandler);
+billingRoutes.get("/payments/:id/receipt", getReceiptHandler);
 billingRoutes.get("/folios", listOpenFoliosHandler);
 billingRoutes.get("/invoices", listInvoicesHandler);
 billingRoutes.get("/invoices/:id", getInvoiceHandler);
