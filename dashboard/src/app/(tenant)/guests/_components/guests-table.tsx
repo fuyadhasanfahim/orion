@@ -24,20 +24,9 @@ import { GUESTS_QUERY_KEY } from "./guests-query";
 import { GuestDetailDialog } from "./guest-detail-dialog";
 import type { GuestListResponse } from "./types";
 import { IconButton } from "@/components/ui/icon-button";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 
 const PAGE_SIZE = 20;
-
-// Same inline debounce idiom used for the guest-phone lookup in the
-// reservation form (no shared debounce hook exists in this codebase yet) —
-// avoids firing a search request on every keystroke.
-function useDebouncedValue(value: string, delayMs: number): string {
-  const [debounced, setDebounced] = React.useState(value);
-  React.useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return debounced;
-}
 
 export function GuestsTable() {
   const [search, setSearch] = React.useState("");

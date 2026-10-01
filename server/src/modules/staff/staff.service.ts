@@ -307,26 +307,29 @@ async function findOwnedTenantInvitation(organizationId: string, invitationId: s
 export async function resendStaffInvitation(
     organizationId: string,
     invitationId: string,
-): Promise<void> {
+): Promise<{ email: string }> {
     const invitation = await findOwnedTenantInvitation(organizationId, invitationId);
     if (deriveInvitationStatus(invitation) === "ACCEPTED") {
         throw new AppError(409, "An accepted invitation cannot be resent");
     }
     await resendInvitationToken(invitation);
+    return { email: invitation.email };
 }
 
 export async function revokeStaffInvitation(
     organizationId: string,
     invitationId: string,
-): Promise<void> {
-    await findOwnedTenantInvitation(organizationId, invitationId);
+): Promise<{ email: string }> {
+    const invitation = await findOwnedTenantInvitation(organizationId, invitationId);
     await revokeInvitationById(invitationId);
+    return { email: invitation.email };
 }
 
 export async function deleteStaffInvitation(
     organizationId: string,
     invitationId: string,
-): Promise<void> {
-    await findOwnedTenantInvitation(organizationId, invitationId);
+): Promise<{ email: string }> {
+    const invitation = await findOwnedTenantInvitation(organizationId, invitationId);
     await deleteInvitationById(invitationId);
+    return { email: invitation.email };
 }

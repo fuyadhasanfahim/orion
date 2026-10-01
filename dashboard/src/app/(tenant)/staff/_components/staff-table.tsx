@@ -25,20 +25,9 @@ import { StaffDetailDialog } from "./staff-detail-dialog";
 import { TENANT_ROLE_LABEL } from "./staff-role";
 import type { StaffListResponse } from "./types";
 import { IconButton } from "@/components/ui/icon-button";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 
 const PAGE_SIZE = 20;
-
-// Same inline debounce idiom the Guests table uses (no shared debounce hook
-// exists in this codebase yet) — avoids firing a search request on every
-// keystroke.
-function useDebouncedValue(value: string, delayMs: number): string {
-  const [debounced, setDebounced] = React.useState(value);
-  React.useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return debounced;
-}
 
 export function StaffTable() {
   const [search, setSearch] = React.useState("");

@@ -31,6 +31,7 @@ model User {
   paymentsTaken  Payment[]     @relation("PaymentReceivedBy")
   paymentsVoided Payment[]     @relation("PaymentVoidedBy")
   invoicesIssued Invoice[]     @relation("InvoiceIssuedBy")
+  activity       ActivityLog[]
 
   @@unique([email])
   @@map("user")
@@ -152,6 +153,7 @@ model Organization {
   invoices          Invoice[]
   rolePermissions   RolePermission[]
   memberPermissions MemberPermission[]
+  activityLogs      ActivityLog[]
 
   @@map("organization")
 }
@@ -532,4 +534,32 @@ model MemberPermission {
   @@unique([membershipId, permission])
   @@index([organizationId])
   @@map("member_permission")
+}
+
+// ─── Activity log ───────────────────────────────────────────────────────────
+// Append-only record of who did what in a hotel, shown in Reports. Written
+// after a successful mutation (lib/activity.ts). Not the financial audit
+// trail — money rows carry their own posted/voided-by fields.
+model ActivityLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  // SetNull + actorName snapshot: the log outlives a removed staff account.
+  actorId        String?
+  actorName      String
+  // Dotted verb, e.g. "reservation.checked_in", "billing.payment_recorded".
+  action         String
+  // reservation | room | billing | team | settings
+  category       String
+  entityId       String?
+  // One human sentence, e.g. "Checked in Rahim Uddin to room 101".
+  summary        String
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, category, createdAt(sort: Desc)])
+  @@map("activity_log")
 }

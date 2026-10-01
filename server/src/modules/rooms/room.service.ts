@@ -213,7 +213,10 @@ export async function updateRoomStatus(
     });
 }
 
-export async function deleteRoom(organizationId: string, id: string): Promise<void> {
+export async function deleteRoom(
+    organizationId: string,
+    id: string,
+): Promise<{ roomNumber: string }> {
     const room = await findOwnedRoom(organizationId, id);
     // Any reservation — even cancelled or checked-out — is history that
     // references this room (FK is ON DELETE RESTRICT); refuse up front with
@@ -226,6 +229,7 @@ export async function deleteRoom(organizationId: string, id: string): Promise<vo
         );
     }
     await prisma.room.delete({ where: { id } });
+    return { roomNumber: room.roomNumber };
 }
 
 // Current and upcoming maintenance windows (already-ended ones are history
@@ -312,9 +316,12 @@ export async function deleteRoomBlock(
     organizationId: string,
     roomId: string,
     blockId: string,
-): Promise<void> {
-    const { count } = await prisma.roomBlock.deleteMany({
+): Promise<{ roomNumber: string; reason: string }> {
+    const block = await prisma.roomBlock.findFirst({
         where: { id: blockId, roomId, organizationId },
+        include: { room: { select: { roomNumber: true } } },
     });
-    if (count === 0) throw new AppError(404, "Maintenance block not found");
+    if (!block) throw new AppError(404, "Maintenance block not found");
+    await prisma.roomBlock.delete({ where: { id: blockId } });
+    return { roomNumber: block.room.roomNumber, reason: block.reason };
 }

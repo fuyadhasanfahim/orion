@@ -103,10 +103,14 @@ export async function updateRoomType(
     }
 }
 
-export async function deleteRoomType(organizationId: string, id: string): Promise<void> {
+export async function deleteRoomType(
+    organizationId: string,
+    id: string,
+): Promise<{ name: string }> {
     const roomType = await findOwnedRoomType(organizationId, id);
     if (roomType._count.rooms > 0) {
         throw new AppError(409, "Cannot delete this room type while rooms are assigned to it.");
     }
     await prisma.roomType.delete({ where: { id } });
+    return { name: roomType.name };
 }

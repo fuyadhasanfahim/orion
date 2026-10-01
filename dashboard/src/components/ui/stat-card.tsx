@@ -7,12 +7,13 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-export type StatFormat = "number" | "money" | "percent";
+export type StatFormat = "number" | "decimal" | "money" | "percent";
 
 function formatStat(value: number, format: StatFormat): string {
   if (format === "money") {
     return `৳${value.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
   }
+  if (format === "decimal") return value.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const rounded = Math.round(value).toLocaleString("en-US");
   return format === "percent" ? `${rounded}%` : rounded;
 }

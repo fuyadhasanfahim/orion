@@ -18,13 +18,26 @@ import {
     updateMemberPermissions,
     updateRolePermissions,
 } from "./permissions.service.js";
+import { logActivity } from "../../lib/activity.js";
 
-function handle(run: (organizationId: string, req: Request) => Promise<unknown>) {
+const roleName = (role: string) => role.charAt(0) + role.slice(1).toLowerCase();
+
+// Mutations pass `summary` so the change lands in the activity log.
+function handle<T>(
+    run: (organizationId: string, req: Request) => Promise<T>,
+    summary?: (result: T, req: Request) => string,
+) {
     return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
         try {
-            res.status(200).json(
-                await run((req as TenantScopedRequest).tenant.organizationId, req),
-            );
+            const result = await run((req as TenantScopedRequest).tenant.organizationId, req);
+            if (summary) {
+                await logActivity(req, {
+                    action: "settings.permissions_changed",
+                    category: "settings",
+                    summary: summary(result, req),
+                });
+            }
+            res.status(200).json(result);
         } catch (err) {
             next(err);
         }
@@ -42,17 +55,22 @@ permissionsRoutes.get(
 );
 permissionsRoutes.put(
     "/roles/:role",
-    handle((org, req) =>
-        updateRolePermissions(
-            org,
-            roleParamSchema.parse(req.params).role,
-            updateRolePermissionsSchema.parse(req.body).permissions,
-        ),
+    handle(
+        (org, req) =>
+            updateRolePermissions(
+                org,
+                roleParamSchema.parse(req.params).role,
+                updateRolePermissionsSchema.parse(req.body).permissions,
+            ),
+        (r) => `Changed ${roleName(r.role)} permissions`,
     ),
 );
 permissionsRoutes.post(
     "/roles/:role/reset",
-    handle((org, req) => resetRolePermissions(org, roleParamSchema.parse(req.params).role)),
+    handle(
+        (org, req) => resetRolePermissions(org, roleParamSchema.parse(req.params).role),
+        (r) => `Reset ${roleName(r.role)} permissions to defaults`,
+    ),
 );
 permissionsRoutes.get(
     "/members/:userId",
@@ -60,11 +78,13 @@ permissionsRoutes.get(
 );
 permissionsRoutes.put(
     "/members/:userId",
-    handle((org, req) =>
-        updateMemberPermissions(
-            org,
-            memberParamSchema.parse(req.params).userId,
-            updateMemberPermissionsSchema.parse(req.body).overrides,
-        ),
+    handle(
+        (org, req) =>
+            updateMemberPermissions(
+                org,
+                memberParamSchema.parse(req.params).userId,
+                updateMemberPermissionsSchema.parse(req.body).overrides,
+            ),
+        (m) => `Updated permission exceptions for ${m.member.name}`,
     ),
 );

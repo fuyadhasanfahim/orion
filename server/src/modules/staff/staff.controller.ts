@@ -17,6 +17,7 @@ import {
 } from "./staff.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import type { AuthedRequest } from "../../middlewares/require-session.js";
+import { logActivity } from "../../lib/activity.js";
 
 export async function listStaffHandler(
     req: Request,
@@ -73,6 +74,11 @@ export async function inviteStaffHandler(
         const { userId } = (req as AuthedRequest).session;
         const input = inviteStaffSchema.parse(req.body);
         await inviteStaffMember(organizationId, userId, input);
+        await logActivity(req, {
+            action: "team.invited",
+            category: "team",
+            summary: `Invited ${input.email} as ${input.role.toLowerCase()}`,
+        });
         res.status(201).json({ message: "Invitation sent" });
     } catch (err) {
         next(err);
@@ -87,7 +93,13 @@ export async function resendStaffInvitationHandler(
     try {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = invitationIdParamSchema.parse(req.params);
-        await resendStaffInvitation(organizationId, id);
+        const resent = await resendStaffInvitation(organizationId, id);
+        await logActivity(req, {
+            action: "team.invitation_resent",
+            category: "team",
+            entityId: id,
+            summary: `Resent the invitation to ${resent.email}`,
+        });
         res.status(200).json({ message: "Invitation resent" });
     } catch (err) {
         next(err);
@@ -102,7 +114,13 @@ export async function revokeStaffInvitationHandler(
     try {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = invitationIdParamSchema.parse(req.params);
-        await revokeStaffInvitation(organizationId, id);
+        const revoked = await revokeStaffInvitation(organizationId, id);
+        await logActivity(req, {
+            action: "team.invitation_revoked",
+            category: "team",
+            entityId: id,
+            summary: `Revoked the invitation to ${revoked.email}`,
+        });
         res.status(200).json({ message: "Invitation revoked" });
     } catch (err) {
         next(err);
@@ -117,7 +135,13 @@ export async function deleteStaffInvitationHandler(
     try {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = invitationIdParamSchema.parse(req.params);
-        await deleteStaffInvitation(organizationId, id);
+        const deleted = await deleteStaffInvitation(organizationId, id);
+        await logActivity(req, {
+            action: "team.invitation_deleted",
+            category: "team",
+            entityId: id,
+            summary: `Deleted the invitation to ${deleted.email}`,
+        });
         res.status(200).json({ message: "Invitation deleted" });
     } catch (err) {
         next(err);
