@@ -6,11 +6,12 @@ import { listInvoices, listOpenFolios } from "../billing/billing.service.js";
 // Headline numbers for the stat cards at the top of each page. Counts are
 // ints; money is a decimal string, same as the billing API.
 
-const ACTIVE_STAY = ["PENDING", "CONFIRMED", "CHECKED_IN"] as const;
-
 export interface FrontDeskStats {
+    // Same definitions as the Overview lists (getTodayBoard): arrivals not yet
+    // checked in, and in-house guests due out today or already overdue.
     arrivalsToday: number;
     departuresToday: number;
+    overdueDepartures: number;
     inHouse: number;
     upcoming: number;
     totalRooms: number;
@@ -24,31 +25,37 @@ export interface FrontDeskStats {
 export async function getFrontDeskStats(organizationId: string): Promise<FrontDeskStats> {
     const today = calendarDate(todayBusinessDate());
     const where = { organizationId };
-    const [arrivalsToday, departuresToday, inHouse, upcoming, roomStatus, roomsInMaintenance] =
-        await Promise.all([
-            prisma.reservation.count({
-                where: { ...where, checkInDate: today, status: { in: [...ACTIVE_STAY] } },
-            }),
-            prisma.reservation.count({
-                where: {
-                    ...where,
-                    checkOutDate: today,
-                    status: { in: ["CHECKED_IN", "CHECKED_OUT"] },
-                },
-            }),
-            prisma.reservation.count({ where: { ...where, status: "CHECKED_IN" } }),
-            prisma.reservation.count({
-                where: {
-                    ...where,
-                    checkInDate: { gt: today },
-                    status: { in: ["PENDING", "CONFIRMED"] },
-                },
-            }),
-            prisma.room.groupBy({ by: ["status"], where, _count: { _all: true } }),
-            prisma.roomBlock.count({
-                where: { ...where, startDate: { lte: today }, endDate: { gt: today } },
-            }),
-        ]);
+    const [
+        arrivalsToday,
+        departuresToday,
+        overdueDepartures,
+        inHouse,
+        upcoming,
+        roomStatus,
+        roomsInMaintenance,
+    ] = await Promise.all([
+        prisma.reservation.count({
+            where: { ...where, checkInDate: today, status: { in: ["PENDING", "CONFIRMED"] } },
+        }),
+        prisma.reservation.count({
+            where: { ...where, checkOutDate: { lte: today }, status: "CHECKED_IN" },
+        }),
+        prisma.reservation.count({
+            where: { ...where, checkOutDate: { lt: today }, status: "CHECKED_IN" },
+        }),
+        prisma.reservation.count({ where: { ...where, status: "CHECKED_IN" } }),
+        prisma.reservation.count({
+            where: {
+                ...where,
+                checkInDate: { gt: today },
+                status: { in: ["PENDING", "CONFIRMED"] },
+            },
+        }),
+        prisma.room.groupBy({ by: ["status"], where, _count: { _all: true } }),
+        prisma.roomBlock.count({
+            where: { ...where, startDate: { lte: today }, endDate: { gt: today } },
+        }),
+    ]);
 
     const byStatus = Object.fromEntries(roomStatus.map((g) => [g.status, g._count._all]));
     const count = (...statuses: string[]) => statuses.reduce((n, s) => n + (byStatus[s] ?? 0), 0);
@@ -57,6 +64,7 @@ export async function getFrontDeskStats(organizationId: string): Promise<FrontDe
     return {
         arrivalsToday,
         departuresToday,
+        overdueDepartures,
         inHouse,
         upcoming,
         totalRooms,

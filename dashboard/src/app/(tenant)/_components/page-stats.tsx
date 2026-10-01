@@ -31,6 +31,7 @@ export const STATS_QUERY_KEY = ["stats"] as const;
 interface FrontDeskStats {
   arrivalsToday: number;
   departuresToday: number;
+  overdueDepartures: number;
   inHouse: number;
   upcoming: number;
   totalRooms: number;
@@ -82,8 +83,22 @@ export function FrontDeskStatCards() {
   if (!data) return null;
   return (
     <StatGrid>
-      <StatCard index={0} icon={LogIn} tone="accent" label="Arrivals today" value={data.arrivalsToday} />
-      <StatCard index={1} icon={LogOut} tone="info" label="Departures today" value={data.departuresToday} />
+      <StatCard
+        index={0}
+        icon={LogIn}
+        tone="accent"
+        label="Arrivals today"
+        value={data.arrivalsToday}
+        hint="Not checked in yet"
+      />
+      <StatCard
+        index={1}
+        icon={LogOut}
+        tone={data.overdueDepartures > 0 ? "warning" : "info"}
+        label="Due out"
+        value={data.departuresToday}
+        hint={data.overdueDepartures > 0 ? `incl. ${data.overdueDepartures} overdue` : "Departing today"}
+      />
       <StatCard
         index={2}
         icon={UserCheck}
