@@ -13,6 +13,7 @@ function findLabel(pathname: string): { group?: string; label: string } {
       return { label: item.label };
     }
   }
+  if (pathname.startsWith("/profile")) return { label: "Profile" };
   return { label: "Dashboard" };
 }
 

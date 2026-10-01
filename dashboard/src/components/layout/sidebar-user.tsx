@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { EllipsisVertical, LogOut, Monitor, Moon, Settings, Sun } from "lucide-react";
+import { CircleUser, EllipsisVertical, LogOut, Monitor, Moon, Settings, Sun } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import {
   Dropdown,
@@ -84,9 +84,11 @@ export function SidebarUser({
   name,
   email,
   settingsHref,
+  profileHref = "/profile",
 }: {
   name: string;
   email: string;
+  profileHref?: string;
   /** Omit where there's no settings page (Super Admin console). */
   settingsHref?: string;
 }) {
@@ -122,6 +124,12 @@ export function SidebarUser({
         <DropdownSeparator />
         <ThemeSwitcher />
         <DropdownSeparator />
+        <DropdownItem asChild>
+          <Link href={profileHref}>
+            <CircleUser />
+            Profile
+          </Link>
+        </DropdownItem>
         {settingsHref && (
           <DropdownItem asChild>
             <Link href={settingsHref}>

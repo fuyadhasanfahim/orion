@@ -11,6 +11,7 @@ function findLabel(pathname: string): string {
     const child = item.children?.find((c) => pathname.startsWith(c.href));
     if (child) return child.label;
   }
+  if (pathname.startsWith("/admin/profile")) return "Profile";
   return "Admin";
 }
 

@@ -9,6 +9,6 @@ import { NAV_ITEMS } from "./nav-config";
 
 export function AdminSidebar({ user }: { user: { name: string; email: string } }) {
   return (
-    <Sidebar items={NAV_ITEMS} brand="Orion Admin" footer={<SidebarUser name={user.name} email={user.email} />} />
+    <Sidebar items={NAV_ITEMS} brand="Orion Admin" footer={<SidebarUser name={user.name} email={user.email} profileHref="/admin/profile" />} />
   );
 }

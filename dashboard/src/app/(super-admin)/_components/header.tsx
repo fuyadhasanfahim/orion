@@ -15,7 +15,7 @@ export function AdminHeader({ user }: { user: SessionUser }) {
       <MobileSidebar
         items={NAV_ITEMS}
         brand="Orion Admin"
-        footer={<SidebarUser name={user.name} email={user.email} />}
+        footer={<SidebarUser name={user.name} email={user.email} profileHref="/admin/profile" />}
       />
       <AdminBreadcrumb />
       <div className="ml-auto flex items-center gap-1.5">
