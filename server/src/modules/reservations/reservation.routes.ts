@@ -15,6 +15,7 @@ import {
     checkOutReservationHandler,
     noShowReservationHandler,
     lookupGuestByPhoneHandler,
+    moveRoomHandler,
 } from "./reservation.controller.js";
 
 export const reservationRoutes: Router = Router();
@@ -41,3 +42,4 @@ reservationRoutes.post(
     checkOutReservationHandler,
 );
 reservationRoutes.post("/:id/no-show", requireReservationMutationAccess, noShowReservationHandler);
+reservationRoutes.post("/:id/move-room", requireReservationMutationAccess, moveRoomHandler);

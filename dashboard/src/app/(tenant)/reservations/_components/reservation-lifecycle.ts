@@ -45,10 +45,6 @@ export const LIFECYCLE_CONFIRM_COPY: Partial<
     title: "Cancel reservation?",
     description: "This will release the room for future bookings.",
   },
-  "check-out": {
-    title: "Check out this guest?",
-    description: "",
-  },
   "no-show": {
     title: "Mark reservation as no-show?",
     description: "This reservation will no longer block the room.",

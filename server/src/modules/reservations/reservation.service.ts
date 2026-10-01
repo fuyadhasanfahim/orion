@@ -271,6 +271,30 @@ export async function updateReservation(
         });
         if (!existing) throw new AppError(404, "Reservation not found");
 
+        // Once the guest is in, the arrival date is history and a room change
+        // is a move (moveReservationRoom: readiness checks, old room → DIRTY).
+        // A finished stay's dates and room are history too.
+        if (
+            existing.status === "CHECKED_IN" &&
+            (input.checkInDate !== undefined || input.roomId !== undefined)
+        ) {
+            throw new AppError(
+                409,
+                "The guest is already checked in — only the departure date can change. Use Move room to change rooms.",
+            );
+        }
+        if (
+            ["CHECKED_OUT", "CANCELLED", "NO_SHOW"].includes(existing.status) &&
+            (input.checkInDate !== undefined ||
+                input.checkOutDate !== undefined ||
+                input.roomId !== undefined)
+        ) {
+            throw new AppError(
+                409,
+                "This stay is closed — its dates and room can't change anymore.",
+            );
+        }
+
         // The invoice snapshotted the room charge from these dates and this
         // room — changing them afterwards would make the stay disagree with
         // its bill. Guest contact/notes edits stay allowed.
@@ -426,6 +450,7 @@ export async function transitionReservationStatus(
     organizationId: string,
     id: string,
     action: LifecycleAction,
+    options: { shortenStay?: boolean } = {},
 ): Promise<ReservationDetail> {
     const { to, from } = LIFECYCLE_TRANSITIONS[action];
     return prisma.$transaction(async (tx) => {
@@ -446,6 +471,29 @@ export async function transitionReservationStatus(
         // A departed guest always leaves the room needing a clean — same
         // transaction, so the reservation and room can never disagree.
         // OUT_OF_SERVICE is left alone: maintenance outranks housekeeping.
+        // Early departure: optionally bill only the nights actually stayed
+        // (at least one). Must happen before the invoice snapshots the stay.
+        let shortenedTo: Date | null = null;
+        if (action === "check-out" && options.shortenStay) {
+            const today = todayBusinessDate();
+            if (today < formatCalendarDate(existing.checkOutDate)) {
+                const invoice = await tx.invoice.findUnique({
+                    where: { reservationId: existing.id },
+                    select: { number: true },
+                });
+                if (invoice) {
+                    throw new AppError(
+                        409,
+                        `Invoice ${invoice.number} was already issued for the full stay — void it first to bill fewer nights.`,
+                    );
+                }
+                const minimum = new Date(existing.checkInDate);
+                minimum.setUTCDate(minimum.getUTCDate() + 1);
+                const todayDate = new Date(`${today}T00:00:00.000Z`);
+                shortenedTo = todayDate > minimum ? todayDate : minimum;
+            }
+        }
+
         if (action === "check-out") {
             await tx.room.updateMany({
                 where: { id: existing.roomId, status: { not: "OUT_OF_SERVICE" } },
@@ -455,10 +503,65 @@ export async function transitionReservationStatus(
 
         const updated = await tx.reservation.update({
             where: { id },
-            data: { status: to },
+            data: { status: to, ...(shortenedTo ? { checkOutDate: shortenedTo } : {}) },
             include: WITH_ROOM,
         });
         return toDetail(updated);
+    });
+}
+
+/**
+ * Moves an in-house guest to another room: the new room must be ready,
+ * empty and free for the whole stay; the old room goes to housekeeping.
+ * The nightly rate stays as booked (an upgrade charge is a folio charge).
+ */
+export async function moveReservationRoom(
+    organizationId: string,
+    id: string,
+    roomId: string,
+): Promise<{ reservation: ReservationDetail; fromRoom: string }> {
+    return prisma.$transaction(async (tx) => {
+        const existing = await tx.reservation.findFirst({
+            where: { id, organizationId },
+            include: WITH_ROOM,
+        });
+        if (!existing) throw new AppError(404, "Reservation not found");
+        if (existing.status !== "CHECKED_IN") {
+            throw new AppError(
+                409,
+                "Only a checked-in guest can be moved — edit the reservation instead.",
+            );
+        }
+        if (existing.roomId === roomId) throw new AppError(422, "Choose a different room.");
+
+        // Lock both rooms in a fixed order so two moves can't deadlock.
+        for (const lockId of [existing.roomId, roomId].sort()) await lockRoomRow(tx, lockId);
+
+        const target = await tx.room.findFirst({
+            where: { id: roomId, organizationId },
+            select: { id: true, roomNumber: true },
+        });
+        if (!target) throw new AppError(404, "Room not found");
+        await assertRoomReadyForCheckIn(tx, existing.id, target.id, existing.checkInDate);
+        await assertRoomAvailable(
+            tx,
+            target.id,
+            target.roomNumber,
+            existing.checkInDate,
+            existing.checkOutDate,
+            existing.id,
+        );
+
+        await tx.room.updateMany({
+            where: { id: existing.roomId, status: { not: "OUT_OF_SERVICE" } },
+            data: { status: "DIRTY" },
+        });
+        const updated = await tx.reservation.update({
+            where: { id },
+            data: { room: { connect: { id: target.id } } },
+            include: WITH_ROOM,
+        });
+        return { reservation: toDetail(updated), fromRoom: existing.room.roomNumber };
     });
 }
 
@@ -466,8 +569,11 @@ export const confirmReservation = (organizationId: string, id: string) =>
     transitionReservationStatus(organizationId, id, "confirm");
 export const checkInReservation = (organizationId: string, id: string) =>
     transitionReservationStatus(organizationId, id, "check-in");
-export const checkOutReservation = (organizationId: string, id: string) =>
-    transitionReservationStatus(organizationId, id, "check-out");
+export const checkOutReservation = (
+    organizationId: string,
+    id: string,
+    options: { shortenStay?: boolean } = {},
+) => transitionReservationStatus(organizationId, id, "check-out", options);
 export const cancelReservation = (organizationId: string, id: string) =>
     transitionReservationStatus(organizationId, id, "cancel");
 export const markReservationNoShow = (organizationId: string, id: string) =>

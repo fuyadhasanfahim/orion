@@ -71,3 +71,12 @@ export const guestLookupQuerySchema = z.object({
 
 export type CreateReservationInput = z.infer<typeof createReservationSchema>;
 export type UpdateReservationInput = z.infer<typeof updateReservationSchema>;
+
+export const checkOutSchema = z.object({
+    // Early departure: bill only the nights actually stayed.
+    shortenStay: z.boolean().optional(),
+});
+
+export const moveRoomSchema = z.object({
+    roomId: z.string().trim().min(1, "Select a room"),
+});

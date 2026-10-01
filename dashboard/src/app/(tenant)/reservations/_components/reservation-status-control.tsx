@@ -1,18 +1,23 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { BedDouble, CalendarPlus, ChevronDown } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Badge, badgeVariants } from "@/components/ui/badge";
-import { Dropdown, DropdownTrigger, DropdownContent, DropdownItem } from "@/components/ui/dropdown";
+import {
+  Dropdown,
+  DropdownTrigger,
+  DropdownContent,
+  DropdownItem,
+  DropdownSeparator,
+} from "@/components/ui/dropdown";
 import { Spinner } from "@/components/ui/spinner";
 import { ConfirmModal } from "@/components/ui/modal";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { formatCalendarDate, todayBusinessDate } from "@/lib/format-date";
-import { formatMoney } from "@/lib/format-currency";
-import { INVOICES_QUERY_KEY, OPEN_FOLIOS_QUERY_KEY, folioQueryKey, type Folio } from "@/lib/billing";
+import { INVOICES_QUERY_KEY, OPEN_FOLIOS_QUERY_KEY, folioQueryKey } from "@/lib/billing";
 import { ROOMS_QUERY_KEY } from "@/app/(tenant)/rooms/_components/rooms-query";
 import { HOUSEKEEPING_QUERY_KEY } from "@/app/(tenant)/housekeeping/_components/housekeeping-query";
 import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
@@ -27,6 +32,7 @@ import {
   type LifecycleAction,
 } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
+import { CheckOutDialog, ExtendStayDialog, MoveRoomDialog } from "./stay-dialogs";
 import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 
 /**
@@ -49,14 +55,7 @@ export function ReservationStatusControl({
   const [pendingAction, setPendingAction] = React.useState<LifecycleAction | null>(null);
   const [confirmAction, setConfirmAction] = React.useState<LifecycleAction | null>(null);
 
-  // Check-out confirms against the live folio so an unpaid balance is never
-  // missed at the desk. Not a hard block: company/city-ledger stays settle later.
-  const { data: checkoutFolio, isLoading: checkoutFolioLoading } = useQuery({
-    queryKey: folioQueryKey(reservation.id),
-    queryFn: () => api.get<Folio>(`/api/billing/reservations/${reservation.id}/folio`),
-    enabled: confirmAction === "check-out",
-  });
-  const checkoutBalance = checkoutFolio ? Number(checkoutFolio.totals.balance) : 0;
+  const [stayDialog, setStayDialog] = React.useState<"check-out" | "extend" | "move" | null>(null);
 
   const badge = (
     <Badge variant={RESERVATION_STATUS_VARIANT[reservation.status]} dot>
@@ -136,7 +135,9 @@ export function ReservationStatusControl({
                 destructive={DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action)}
                 disabled={busy || blocked}
                 onSelect={() => {
-                  if (DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action) || action === "check-out") {
+                  if (action === "check-out") {
+                    setStayDialog("check-out");
+                  } else if (DESTRUCTIVE_LIFECYCLE_ACTIONS.has(action)) {
                     setConfirmAction(action);
                   } else {
                     void runAction(action);
@@ -154,6 +155,17 @@ export function ReservationStatusControl({
               </DropdownItem>
             );
           })}
+          {reservation.status === "CHECKED_IN" && (
+            <>
+              <DropdownSeparator />
+              <DropdownItem disabled={busy} onSelect={() => setStayDialog("extend")}>
+                <CalendarPlus /> Extend stay
+              </DropdownItem>
+              <DropdownItem disabled={busy} onSelect={() => setStayDialog("move")}>
+                <BedDouble /> Move room
+              </DropdownItem>
+            </>
+          )}
         </DropdownContent>
       </Dropdown>
 
@@ -161,27 +173,27 @@ export function ReservationStatusControl({
         open={confirmAction !== null}
         onOpenChange={(open) => !open && setConfirmAction(null)}
         title={confirmAction ? LIFECYCLE_CONFIRM_COPY[confirmAction]!.title : ""}
-        description={
-          confirmAction === "check-out"
-            ? checkoutFolioLoading
-              ? "Checking the folio balance…"
-              : checkoutBalance > 0
-                ? `${formatMoney(String(checkoutBalance))} is still unpaid. Collect it in the folio first, or check out anyway if it's billed to a company.`
-                : "The folio is settled. The room will be marked Dirty for housekeeping."
-            : confirmAction
-              ? LIFECYCLE_CONFIRM_COPY[confirmAction]!.description
-              : undefined
-        }
-        confirmText={
-          confirmAction === "check-out" && checkoutBalance > 0
-            ? "Check out anyway"
-            : confirmAction
-              ? LIFECYCLE_ACTION_LABEL[confirmAction]
-              : "Confirm"
-        }
-        destructive={confirmAction !== null && DESTRUCTIVE_LIFECYCLE_ACTIONS.has(confirmAction)}
-        loading={(confirmAction !== null && pendingAction === confirmAction) || (confirmAction === "check-out" && checkoutFolioLoading)}
+        description={confirmAction ? LIFECYCLE_CONFIRM_COPY[confirmAction]!.description : undefined}
+        confirmText={confirmAction ? LIFECYCLE_ACTION_LABEL[confirmAction] : "Confirm"}
+        destructive
+        loading={confirmAction !== null && pendingAction === confirmAction}
         onConfirm={() => confirmAction && runAction(confirmAction)}
+      />
+
+      <CheckOutDialog
+        reservation={reservation}
+        open={stayDialog === "check-out"}
+        onOpenChange={(open) => !open && setStayDialog(null)}
+      />
+      <ExtendStayDialog
+        reservation={reservation}
+        open={stayDialog === "extend"}
+        onOpenChange={(open) => !open && setStayDialog(null)}
+      />
+      <MoveRoomDialog
+        reservation={reservation}
+        open={stayDialog === "move"}
+        onOpenChange={(open) => !open && setStayDialog(null)}
       />
     </>
   );

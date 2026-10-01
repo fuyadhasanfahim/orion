@@ -26,7 +26,10 @@ import {
     listRooms,
     updateRoomStatus,
 } from "../modules/rooms/room.service.js";
-import { updateReservation } from "../modules/reservations/reservation.service.js";
+import {
+    moveReservationRoom,
+    updateReservation,
+} from "../modules/reservations/reservation.service.js";
 import { todayBusinessDate } from "../lib/business-date.js";
 import { listHousekeepingRooms } from "../modules/housekeeping/housekeeping.service.js";
 import { AppError } from "../core/errors.js";
@@ -358,6 +361,87 @@ async function main() {
         await deleteRoomBlock(org.id, blockRoom.id, block.id);
         assert.ok((await confirmedBooking(blockRoom.id, day(12), day(13))).id);
         console.log("✓ deleting a block frees its dates; tenant isolation holds");
+
+        // --- 11. Early check-out can bill only the nights stayed. ---
+        const earlyRoom2 = await newRoom("CLEAN");
+        const longStay = await confirmedBooking(earlyRoom2.id, day(-2), day(3));
+        await checkInReservation(org.id, longStay.id);
+        const shortened = await checkOutReservation(org.id, longStay.id, { shortenStay: true });
+        assert.equal(shortened.checkOutDate, day(0), "departure moved to today");
+        assert.equal(shortened.totalNights, 2, "billed 2 nights instead of 5");
+        const sameDayRoom = await newRoom("CLEAN");
+        const sameDay = await confirmedBooking(sameDayRoom.id, day(0), day(2));
+        await checkInReservation(org.id, sameDay.id);
+        const minOne = await checkOutReservation(org.id, sameDay.id, { shortenStay: true });
+        assert.equal(minOne.totalNights, 1, "same-day departure still bills one night");
+        const keepRoom = await newRoom("CLEAN");
+        const keep = await confirmedBooking(keepRoom.id, day(-1), day(2));
+        await checkInReservation(org.id, keep.id);
+        assert.equal(
+            (await checkOutReservation(org.id, keep.id)).totalNights,
+            3,
+            "default keeps the full booking",
+        );
+        console.log("✓ early check-out bills nights stayed (min 1) only when asked");
+
+        // --- 12. Edit guards once the guest is in / the stay is closed. ---
+        const inHouseRoom = await newRoom("CLEAN");
+        const inHouse = await confirmedBooking(inHouseRoom.id, day(-1), day(2));
+        await checkInReservation(org.id, inHouse.id);
+        await assert.rejects(
+            () => updateReservation(org.id, inHouse.id, { checkInDate: day(-2) }),
+            is409,
+        );
+        await assert.rejects(
+            () => updateReservation(org.id, inHouse.id, { roomId: earlyRoom2.id }),
+            is409,
+        );
+        const extended = await updateReservation(org.id, inHouse.id, { checkOutDate: day(4) });
+        assert.equal(extended.checkOutDate, day(4), "extending an in-house stay works");
+        await assert.rejects(
+            () => updateReservation(org.id, keep.id, { checkOutDate: day(5) }),
+            is409,
+            "a checked-out stay's dates are closed",
+        );
+        console.log("✓ in-house: only departure editable (extend works); closed stays locked");
+
+        // --- 13. Room move. ---
+        const moveTo = await newRoom("CLEAN");
+        const dirtyTarget = await newRoom("DIRTY");
+        await assert.rejects(
+            () => moveReservationRoom(org.id, inHouse.id, dirtyTarget.id),
+            is409,
+            "target must be ready",
+        );
+        await assert.rejects(
+            () => moveReservationRoom(org.id, inHouse.id, inHouseRoom.id),
+            (e: unknown) => e instanceof AppError && e.statusCode === 422,
+        );
+        const busy = await confirmedBooking(blockRoom.id, day(3), day(5));
+        assert.ok(busy.id);
+        await assert.rejects(
+            () => moveReservationRoom(org.id, inHouse.id, blockRoom.id),
+            is409,
+            "target booked during the stay",
+        );
+        const { reservation: moved2, fromRoom } = await moveReservationRoom(
+            org.id,
+            inHouse.id,
+            moveTo.id,
+        );
+        assert.equal(moved2.roomNumber, moveTo.roomNumber);
+        assert.equal(fromRoom, inHouseRoom.roomNumber);
+        assert.equal(
+            (await prisma.room.findUniqueOrThrow({ where: { id: inHouseRoom.id } })).status,
+            "DIRTY",
+            "old room goes to housekeeping",
+        );
+        await assert.rejects(
+            () => moveReservationRoom(org.id, busy.id, moveTo.id),
+            is409,
+            "only checked-in guests move",
+        );
+        console.log("✓ room move: ready + free target only, old room DIRTY, checked-in only");
 
         console.log("\nAll room readiness checks passed.");
     } finally {

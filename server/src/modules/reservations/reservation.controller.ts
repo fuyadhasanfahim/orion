@@ -4,6 +4,8 @@ import {
     updateReservationSchema,
     reservationIdParamSchema,
     guestLookupQuerySchema,
+    checkOutSchema,
+    moveRoomSchema,
 } from "./reservation.schema.js";
 import {
     listReservations,
@@ -16,6 +18,7 @@ import {
     checkOutReservation,
     markReservationNoShow,
     findGuestByPhone,
+    moveReservationRoom,
 } from "./reservation.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import { logActivity } from "../../lib/activity.js";
@@ -183,12 +186,13 @@ export async function checkOutReservationHandler(
     try {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = reservationIdParamSchema.parse(req.params);
-        const reservation = await checkOutReservation(organizationId, id);
+        const { shortenStay } = checkOutSchema.parse(req.body ?? {});
+        const reservation = await checkOutReservation(organizationId, id, { shortenStay });
         await logActivity(req, {
             action: "reservation.checked_out",
             category: "reservation",
             entityId: reservation.id,
-            summary: `Checked out ${reservation.guestName} from room ${reservation.roomNumber}`,
+            summary: `Checked out ${reservation.guestName} from room ${reservation.roomNumber}${shortenStay ? ` (early — billed ${reservation.totalNights} night${reservation.totalNights === 1 ? "" : "s"})` : ""}`,
             metadata: { room: reservation.roomNumber },
         });
         res.status(200).json(reservation);
@@ -212,6 +216,28 @@ export async function noShowReservationHandler(
             entityId: reservation.id,
             summary: `Marked ${reservation.guestName} as no-show (room ${reservation.roomNumber})`,
             metadata: { room: reservation.roomNumber },
+        });
+        res.status(200).json(reservation);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function moveRoomHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { id } = reservationIdParamSchema.parse(req.params);
+        const { roomId } = moveRoomSchema.parse(req.body);
+        const { reservation, fromRoom } = await moveReservationRoom(organizationId, id, roomId);
+        await logActivity(req, {
+            action: "reservation.room_moved",
+            category: "reservation",
+            entityId: reservation.id,
+            summary: `Moved ${reservation.guestName} from room ${fromRoom} to room ${reservation.roomNumber}`,
         });
         res.status(200).json(reservation);
     } catch (err) {
