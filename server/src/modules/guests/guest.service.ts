@@ -2,13 +2,31 @@ import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
 import { formatCalendarDate, computeNights } from "../reservations/reservation.service.js";
-import type { GuestListQuery } from "./guest.schema.js";
+import type { GuestListQuery, UpdateGuestInput } from "./guest.schema.js";
 import type {
     GuestDetail,
     GuestListItem,
     GuestListResult,
+    GuestProfile,
     GuestReservationHistoryItem,
 } from "./guest.types.js";
+
+type GuestRow = Prisma.GuestGetPayload<object>;
+
+function toProfile(guest: GuestRow): GuestProfile {
+    return {
+        id: guest.id,
+        name: guest.name,
+        phone: guest.phone,
+        email: guest.email,
+        nationality: guest.nationality,
+        idType: guest.idType,
+        idNumber: guest.idNumber,
+        dateOfBirth: guest.dateOfBirth ? formatCalendarDate(guest.dateOfBirth) : null,
+        address: guest.address,
+        notes: guest.notes,
+    };
+}
 
 const RECENT_RESERVATIONS_LIMIT = 10;
 
@@ -144,7 +162,7 @@ export async function getGuest(organizationId: string, id: string): Promise<Gues
     });
 
     return {
-        guest: { id: guest.id, name: guest.name, phone: guest.phone, email: guest.email },
+        guest: toProfile(guest),
         summary: {
             reservationCount: allStays.length,
             totalNights,
@@ -152,4 +170,99 @@ export async function getGuest(organizationId: string, id: string): Promise<Gues
         },
         reservations: recent.map(toHistoryItem),
     };
+}
+
+// Edits the guest's profile. Past reservations keep their name/phone/email
+// snapshot (what was true at booking time); only the profile changes.
+export async function updateGuest(
+    organizationId: string,
+    id: string,
+    input: UpdateGuestInput,
+): Promise<GuestProfile> {
+    const existing = await prisma.guest.findFirst({ where: { id, organizationId } });
+    if (!existing) throw new AppError(404, "Guest not found");
+
+    const { dateOfBirth, ...rest } = input;
+    const data: Prisma.GuestUpdateInput = { ...rest };
+    if (dateOfBirth !== undefined) {
+        data.dateOfBirth = dateOfBirth === null ? null : new Date(`${dateOfBirth}T00:00:00.000Z`);
+    }
+    // Clearing one half of the ID pair clears the other (DB CHECK).
+    if (input.idType === null || input.idNumber === null) {
+        data.idType = null;
+        data.idNumber = null;
+    }
+    try {
+        return toProfile(await prisma.guest.update({ where: { id }, data }));
+    } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+            const target = JSON.stringify(err.meta ?? {});
+            throw new AppError(
+                409,
+                target.includes("phone")
+                    ? "Another guest already has this phone number — merge the two profiles instead."
+                    : "Another guest already has this ID document — merge the two profiles instead.",
+            );
+        }
+        throw err;
+    }
+}
+
+// Likely duplicates of a guest: same name, email, or ID document.
+export async function findDuplicateGuests(
+    organizationId: string,
+    id: string,
+): Promise<GuestProfile[]> {
+    const guest = await prisma.guest.findFirst({ where: { id, organizationId } });
+    if (!guest) throw new AppError(404, "Guest not found");
+    const or: Prisma.GuestWhereInput[] = [{ name: { equals: guest.name, mode: "insensitive" } }];
+    if (guest.email) or.push({ email: { equals: guest.email, mode: "insensitive" } });
+    if (guest.idNumber) or.push({ idNumber: guest.idNumber });
+    const rows = await prisma.guest.findMany({
+        where: { organizationId, id: { not: id }, OR: or },
+        take: 10,
+        orderBy: { createdAt: "asc" },
+    });
+    return rows.map(toProfile);
+}
+
+/**
+ * Folds `duplicateId` into `keepId`: its reservations move over, any profile
+ * field the kept guest is missing is filled from the duplicate, and the
+ * duplicate is deleted — all in one transaction.
+ */
+export async function mergeGuests(
+    organizationId: string,
+    keepId: string,
+    duplicateId: string,
+): Promise<{ kept: GuestProfile; removed: GuestProfile; movedReservations: number }> {
+    if (keepId === duplicateId) throw new AppError(422, "Choose a different guest to merge.");
+    return prisma.$transaction(async (tx) => {
+        const [keep, dup] = await Promise.all([
+            tx.guest.findFirst({ where: { id: keepId, organizationId } }),
+            tx.guest.findFirst({ where: { id: duplicateId, organizationId } }),
+        ]);
+        if (!keep || !dup) throw new AppError(404, "Guest not found");
+
+        const { count } = await tx.reservation.updateMany({
+            where: { guestId: dup.id, organizationId },
+            data: { guestId: keep.id },
+        });
+        // Delete first so the duplicate's ID document can move to the kept
+        // profile without tripping the per-hotel unique index.
+        await tx.guest.delete({ where: { id: dup.id } });
+        const takeIdFromDup = !keep.idNumber && dup.idNumber;
+        const kept = await tx.guest.update({
+            where: { id: keep.id },
+            data: {
+                email: keep.email ?? dup.email,
+                nationality: keep.nationality ?? dup.nationality,
+                dateOfBirth: keep.dateOfBirth ?? dup.dateOfBirth,
+                address: keep.address ?? dup.address,
+                notes: [keep.notes, dup.notes].filter(Boolean).join("\n\n") || null,
+                ...(takeIdFromDup ? { idType: dup.idType, idNumber: dup.idNumber } : {}),
+            },
+        });
+        return { kept: toProfile(kept), removed: toProfile(dup), movedReservations: count };
+    });
 }

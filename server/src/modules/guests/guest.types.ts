@@ -1,3 +1,4 @@
+import type { GuestIdType } from "../../generated/prisma/enums.js";
 import type { ReservationStatus } from "../../generated/prisma/enums.js";
 
 export interface GuestListItem {
@@ -32,8 +33,21 @@ export interface GuestReservationHistoryItem {
     totalAmount: string;
 }
 
+export interface GuestProfile {
+    id: string;
+    name: string;
+    phone: string;
+    email: string | null;
+    nationality: string | null;
+    idType: GuestIdType | null;
+    idNumber: string | null;
+    dateOfBirth: string | null;
+    address: string | null;
+    notes: string | null;
+}
+
 export interface GuestDetail {
-    guest: { id: string; name: string; phone: string; email: string | null };
+    guest: GuestProfile;
     summary: {
         reservationCount: number;
         totalNights: number;

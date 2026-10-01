@@ -45,6 +45,7 @@ interface TodayStay {
   checkInDate: string;
   checkOutDate: string;
   overdue: boolean;
+  missingId: boolean;
 }
 
 interface BillingStats {
@@ -197,7 +198,14 @@ function TodayList({ kind, today }: { kind: "arrivals" | "departures"; today: st
                 <li key={stay.reservationId} className="flex items-center gap-3 py-2.5">
                   <Avatar fallback={initials(stay.guestName)} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">{stay.guestName}</p>
+                    <p className="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
+                      {stay.guestName}
+                      {arrivals && stay.missingId && (
+                        <SimpleTooltip label="No ID on the guest profile — collect NID or passport at check-in">
+                          <span className="rounded bg-warning/15 px-1 text-[10px] font-semibold text-warning">No ID</span>
+                        </SimpleTooltip>
+                      )}
+                    </p>
                     <p className="truncate text-xs text-muted-foreground">
                       Room {stay.roomNumber} · {stay.roomType}
                       {!arrivals && ` · since ${formatCalendarDate(stay.checkInDate)}`}

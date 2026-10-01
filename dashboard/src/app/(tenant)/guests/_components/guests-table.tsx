@@ -28,7 +28,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 
 const PAGE_SIZE = 20;
 
-export function GuestsTable() {
+export function GuestsTable({ canEdit }: { canEdit: boolean }) {
   const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(1);
   const [viewingId, setViewingId] = React.useState<string | null>(null);
@@ -146,6 +146,7 @@ export function GuestsTable() {
       )}
 
       <GuestDetailDialog
+        canEdit={canEdit}
         open={viewingId !== null}
         guestId={viewingId}
         onOpenChange={(open) => !open && setViewingId(null)}

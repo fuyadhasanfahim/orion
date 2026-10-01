@@ -183,6 +183,8 @@ export interface TodayStay {
     checkOutDate: string;
     // Departure date already passed but the guest is still checked in.
     overdue: boolean;
+    // No ID document on the guest profile yet — collect it at check-in.
+    missingId: boolean;
 }
 
 // The front desk's two lists for today: who's arriving (not yet checked in)
@@ -200,6 +202,7 @@ export async function getTodayBoard(
         checkInDate: true,
         checkOutDate: true,
         room: { select: { roomNumber: true, status: true, roomType: { select: { name: true } } } },
+        guest: { select: { idNumber: true } },
     } as const;
     const [arrivals, departures] = await Promise.all([
         prisma.reservation.findMany({
@@ -228,6 +231,7 @@ export async function getTodayBoard(
             checkInDate: r.checkInDate.toISOString().slice(0, 10),
             checkOutDate: checkOut,
             overdue: r.status === "CHECKED_IN" && checkOut < todayStr,
+            missingId: !r.guest.idNumber,
         };
     };
     return { arrivals: arrivals.map(toItem), departures: departures.map(toItem) };

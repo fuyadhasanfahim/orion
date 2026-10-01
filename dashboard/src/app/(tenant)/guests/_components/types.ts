@@ -38,8 +38,23 @@ export interface GuestReservationHistoryItem {
   totalAmount: string;
 }
 
+export type GuestIdType = "NID" | "PASSPORT" | "DRIVING_LICENSE" | "BIRTH_CERTIFICATE" | "OTHER";
+
+export interface GuestProfile {
+  id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  nationality: string | null;
+  idType: GuestIdType | null;
+  idNumber: string | null;
+  dateOfBirth: string | null;
+  address: string | null;
+  notes: string | null;
+}
+
 export interface GuestDetailResponse {
-  guest: { id: string; name: string; phone: string; email: string | null };
+  guest: GuestProfile;
   summary: {
     reservationCount: number;
     totalNights: number;

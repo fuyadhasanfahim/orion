@@ -7,8 +7,15 @@
 import assert from "node:assert/strict";
 import { prisma } from "../lib/prisma.js";
 import { createReservation } from "../modules/reservations/reservation.service.js";
-import { listGuests, getGuest } from "../modules/guests/guest.service.js";
-import { guestListQuerySchema } from "../modules/guests/guest.schema.js";
+import {
+    listGuests,
+    getGuest,
+    updateGuest,
+    findDuplicateGuests,
+    mergeGuests,
+} from "../modules/guests/guest.service.js";
+import { guestListQuerySchema, updateGuestSchema } from "../modules/guests/guest.schema.js";
+import { requireReservationMutationAccess } from "../middlewares/require-tenant-context.js";
 import { guestRoutes } from "../modules/guests/guest.routes.js";
 import { AppError } from "../core/errors.js";
 
@@ -206,26 +213,98 @@ async function main() {
         // to a concrete organizationId by requireTenantContext before the
         // service ever runs (see require-tenant-context.ts), so calling
         // listGuests/getGuest with that resolved id *is* the platform-view
-        // read path. There is no separate mutation endpoint to test against
-        // (14: Guest data is read-only) since none exists in guest.routes.ts.
+        // read path (mutations are gated separately — see 14).
         const platformViewRead = await listGuests(orgA.id, guestListQuerySchema.parse({}));
         assert.equal(platformViewRead.data.length, 2);
-        console.log(
-            "✓ platform-view-equivalent read (resolved organizationId) works, no mutation routes exist",
-        );
+        console.log("✓ platform-view-equivalent read (resolved organizationId) works");
 
-        // --- 14. Guest data is read-only: no mutation route exists at all. ---
-        const registeredMethods = new Set<string>();
+        // --- 14. Every guest mutation route is behind reservations.manage. ---
+        let mutationRoutes = 0;
         for (const layer of guestRoutes.stack as RouterLayer[]) {
             if (!layer.route) continue;
-            for (const method of Object.keys(layer.route.methods)) registeredMethods.add(method);
+            const methods = Object.keys(layer.route.methods);
+            if (methods.every((m) => m === "get")) continue;
+            mutationRoutes++;
+            const handlers = (layer.route as unknown as { stack: { handle: unknown }[] }).stack.map(
+                (l) => l.handle,
+            );
+            assert.ok(
+                handlers.includes(requireReservationMutationAccess),
+                `${methods.join(",")} ${(layer.route as unknown as { path: string }).path} must be gated by reservations.manage`,
+            );
         }
-        assert.deepEqual(
-            [...registeredMethods].sort(),
-            ["get"],
-            "guest.routes.ts must only ever register GET routes — no create/update/delete",
+        assert.equal(mutationRoutes, 2, "PATCH /:id and POST /:id/merge");
+        console.log("✓ guest mutations (edit, merge) are gated by reservations.manage");
+
+        // --- 14b. Profile edit, ID documents, duplicates and merge. ---
+        const [g1, g2] = orgAList.data;
+        const edited = await updateGuest(
+            orgA.id,
+            g1!.id,
+            updateGuestSchema.parse({
+                nationality: "Bangladeshi",
+                idType: "NID",
+                idNumber: "1990123456789",
+                dateOfBirth: "1990-05-01",
+                address: "Mirpur, Dhaka",
+            }),
         );
-        console.log("✓ guest routes are read-only (GET only, no mutation endpoints registered)");
+        assert.equal(edited.idType, "NID");
+        assert.equal(edited.dateOfBirth, "1990-05-01");
+        assert.equal(
+            updateGuestSchema.safeParse({ idType: "PASSPORT", idNumber: null }).success,
+            false,
+        );
+        await assert.rejects(
+            () =>
+                updateGuest(
+                    orgA.id,
+                    g2!.id,
+                    updateGuestSchema.parse({ idType: "NID", idNumber: "1990123456789" }),
+                ),
+            (err: unknown) => err instanceof AppError && err.statusCode === 409,
+            "the same ID document can't sit on two profiles",
+        );
+        await assert.rejects(
+            () => updateGuest(orgA.id, g2!.id, updateGuestSchema.parse({ phone: g1!.phone })),
+            (err: unknown) => err instanceof AppError && err.statusCode === 409,
+            "phone already used by another guest",
+        );
+        const cleared = await updateGuest(
+            orgA.id,
+            g1!.id,
+            updateGuestSchema.parse({ idType: null, idNumber: null }),
+        );
+        assert.equal(cleared.idNumber, null);
+        console.log("✓ guest profile edit: ID pair validation, duplicate phone/ID refused");
+
+        await updateGuest(
+            orgA.id,
+            g2!.id,
+            updateGuestSchema.parse({ name: g1!.name, idType: "PASSPORT", idNumber: "AB1234567" }),
+        );
+        const dups = await findDuplicateGuests(orgA.id, g1!.id);
+        assert.ok(
+            dups.some((d) => d.id === g2!.id),
+            "same-name guest suggested as a duplicate",
+        );
+        const beforeKeep = await prisma.reservation.count({ where: { guestId: g1!.id } });
+        const beforeDup = await prisma.reservation.count({ where: { guestId: g2!.id } });
+        const merged = await mergeGuests(orgA.id, g1!.id, g2!.id);
+        assert.equal(merged.movedReservations, beforeDup);
+        assert.equal(
+            await prisma.reservation.count({ where: { guestId: g1!.id } }),
+            beforeKeep + beforeDup,
+        );
+        assert.equal(await prisma.guest.count({ where: { id: g2!.id } }), 0, "duplicate deleted");
+        assert.equal(merged.kept.idNumber, "AB1234567", "missing ID filled from the duplicate");
+        await assert.rejects(
+            () => mergeGuests(orgB.id, g1!.id, g1!.id),
+            (err: unknown) => err instanceof AppError && err.statusCode === 422,
+        );
+        console.log(
+            "✓ duplicates suggested; merge moves reservations, fills gaps, deletes the duplicate",
+        );
 
         // --- 15. Empty organization returns an empty list. ---
         const emptyList = await listGuests(emptyOrg.id, guestListQuerySchema.parse({}));

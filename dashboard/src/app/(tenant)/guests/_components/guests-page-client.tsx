@@ -1,9 +1,11 @@
 "use client";
 
 import { GuestsTable } from "./guests-table";
+import type { TenantContext } from "@/lib/tenant/context";
+import { can } from "@/lib/tenant/access";
 import { GuestStatCards } from "@/app/(tenant)/_components/page-stats";
 
-export function GuestsPageClient() {
+export function GuestsPageClient({ access }: { access: TenantContext["access"] }) {
   return (
     <div className="space-y-6">
       <div>
@@ -15,7 +17,7 @@ export function GuestsPageClient() {
 
       <GuestStatCards />
 
-      <GuestsTable />
+      <GuestsTable canEdit={can(access, "reservations.manage")} />
     </div>
   );
 }

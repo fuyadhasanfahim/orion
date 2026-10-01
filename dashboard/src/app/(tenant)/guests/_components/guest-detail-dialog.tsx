@@ -1,6 +1,8 @@
 "use client";
 
+import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, Merge, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -20,6 +22,9 @@ import { formatBDT } from "@/lib/format-currency";
 import { formatCalendarDate } from "@/lib/format-date";
 import { RESERVATION_STATUS_LABEL, RESERVATION_STATUS_VARIANT } from "./reservation-status";
 import type { GuestDetailResponse } from "./types";
+import { GUEST_ID_TYPE_LABEL } from "./guest-id";
+import { GuestEditDialog } from "./guest-edit-dialog";
+import { GuestMergeDialog } from "./guest-merge-dialog";
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -34,11 +39,15 @@ export function GuestDetailDialog({
   open,
   onOpenChange,
   guestId,
+  canEdit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   guestId: string | null;
+  canEdit: boolean;
 }) {
+  const [editing, setEditing] = React.useState(false);
+  const [merging, setMerging] = React.useState(false);
   const { data, isLoading } = useQuery({
     queryKey: ["guests", guestId],
     queryFn: () => api.get<GuestDetailResponse>(`/api/guests/${guestId}`),
@@ -67,6 +76,40 @@ export function GuestDetailDialog({
                 <Field label="Phone" value={<span className="font-medium">{data.guest.phone}</span>} />
                 <Field label="Email" value={data.guest.email ?? "—"} />
               </dl>
+
+              <div className="space-y-3 border-t border-border pt-4">
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-medium text-muted-foreground">Identity</p>
+                  {!data.guest.idNumber && (
+                    <Badge variant="warning">
+                      <AlertTriangle /> No ID on file
+                    </Badge>
+                  )}
+                </div>
+                <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <Field
+                    label="ID document"
+                    value={
+                      data.guest.idType && data.guest.idNumber
+                        ? `${GUEST_ID_TYPE_LABEL[data.guest.idType]} · ${data.guest.idNumber}`
+                        : "—"
+                    }
+                  />
+                  <Field label="Nationality" value={data.guest.nationality ?? "—"} />
+                  <Field
+                    label="Date of birth"
+                    value={data.guest.dateOfBirth ? formatCalendarDate(data.guest.dateOfBirth) : "—"}
+                  />
+                  <div className="sm:col-span-3">
+                    <Field label="Address" value={data.guest.address ?? "—"} />
+                  </div>
+                  {data.guest.notes && (
+                    <div className="sm:col-span-3">
+                      <Field label="Notes" value={<span className="whitespace-pre-line">{data.guest.notes}</span>} />
+                    </div>
+                  )}
+                </dl>
+              </div>
 
               <dl className="grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-3">
                 <Field label="Total Reservations" value={data.summary.reservationCount} />
@@ -120,6 +163,16 @@ export function GuestDetailDialog({
           )}
         </DialogBody>
         <DialogFooter>
+          {canEdit && data && (
+            <>
+              <Button variant="ghost" icon={<Merge />} onClick={() => setMerging(true)} className="mr-auto">
+                Merge duplicate
+              </Button>
+              <Button variant="outline" icon={<Pencil />} onClick={() => setEditing(true)}>
+                Edit profile
+              </Button>
+            </>
+          )}
           <DialogClose asChild>
             <Button type="button" variant="outline">
               Close
@@ -127,6 +180,13 @@ export function GuestDetailDialog({
           </DialogClose>
         </DialogFooter>
       </DialogContent>
+
+      <GuestEditDialog guest={editing && data ? data.guest : null} onOpenChange={(o) => !o && setEditing(false)} />
+      <GuestMergeDialog
+        guest={merging && data ? data.guest : null}
+        onOpenChange={(o) => !o && setMerging(false)}
+        onMerged={() => setMerging(false)}
+      />
     </Dialog>
   );
 }

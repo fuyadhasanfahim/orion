@@ -284,16 +284,33 @@ enum ReservationStatus {
 // see lib/phone.ts for the normalization all lookups/creates share. Not a
 // full customer-management domain yet (no CRUD/search UI): this exists so
 // Reservation.guestId can identify the same person across bookings.
+enum GuestIdType {
+  NID
+  PASSPORT
+  DRIVING_LICENSE
+  BIRTH_CERTIFICATE
+  OTHER
+}
+
 model Guest {
-  id             String   @id @default(cuid())
+  id             String  @id @default(cuid())
   organizationId String
   name           String
   // Canonical normalized form (+8801XXXXXXXXX) — never a raw/unnormalized
   // variant. See normalizeBangladeshPhone.
   phone          String
   email          String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+
+  // Identity details for the guest register (police / foreign-guest
+  // reporting). All optional — captured at check-in or on the profile.
+  nationality String?
+  idType      GuestIdType?
+  idNumber    String?
+  dateOfBirth DateTime?    @db.Date
+  address     String?
+  notes       String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   reservations Reservation[]
@@ -301,6 +318,9 @@ model Guest {
   // Not globally unique — the same phone number can belong to different
   // guests at different (unrelated) hotel organizations.
   @@unique([organizationId, phone])
+  // The same document can't belong to two guest profiles in one hotel —
+  // a duplicate gets merged instead.
+  @@unique([organizationId, idType, idNumber])
   @@index([organizationId])
   @@map("guest")
 }
