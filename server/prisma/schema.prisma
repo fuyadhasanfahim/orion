@@ -26,15 +26,18 @@ model User {
 
   // Billing audit trail — Restrict: a user who has posted or collected money
   // can't be hard-deleted out from under that history.
-  chargesPosted  FolioCharge[] @relation("ChargePostedBy")
-  chargesVoided  FolioCharge[] @relation("ChargeVoidedBy")
-  paymentsTaken  Payment[]     @relation("PaymentReceivedBy")
-  paymentsVoided Payment[]     @relation("PaymentVoidedBy")
-  invoicesIssued Invoice[]     @relation("InvoiceIssuedBy")
-  invoicesVoided Invoice[]     @relation("InvoiceVoidedBy")
-  activity       ActivityLog[]
-  tasksAssigned  Task[]        @relation("TaskAssignee")
-  tasksCreated   Task[]        @relation("TaskCreatedBy")
+  chargesPosted         FolioCharge[]    @relation("ChargePostedBy")
+  chargesVoided         FolioCharge[]    @relation("ChargeVoidedBy")
+  paymentsTaken         Payment[]        @relation("PaymentReceivedBy")
+  paymentsVoided        Payment[]        @relation("PaymentVoidedBy")
+  invoicesIssued        Invoice[]        @relation("InvoiceIssuedBy")
+  invoicesVoided        Invoice[]        @relation("InvoiceVoidedBy")
+  activity              ActivityLog[]
+  tasksAssigned         Task[]           @relation("TaskAssignee")
+  companyPaymentsTaken  CompanyPayment[] @relation("CompanyPaymentReceivedBy")
+  companyPaymentsVoided CompanyPayment[] @relation("CompanyPaymentVoidedBy")
+  shiftsClosed          ShiftClose[]
+  tasksCreated          Task[]           @relation("TaskCreatedBy")
 
   @@unique([email])
   @@map("user")
@@ -162,6 +165,9 @@ model Organization {
   ratePlans         RatePlan[]
   reservationGroups ReservationGroup[]
   tasks             Task[]
+  companies         Company[]
+  companyPayments   CompanyPayment[]
+  shiftCloses       ShiftClose[]
 
   @@map("organization")
 }
@@ -519,6 +525,9 @@ enum PaymentMethod {
   ROCKET
   CARD
   BANK_TRANSFER
+  // Not money in hand: the folio balance moves to a company's account
+  // (Payment.companyId), which the company settles later (CompanyPayment).
+  CITY_LEDGER
 }
 
 enum PaymentType {
@@ -541,6 +550,8 @@ model Payment {
   receivedAt     DateTime      @default(now())
   // Printed on the receipt, e.g. RCT-2026-00001 — unique per hotel.
   receiptNumber  String?
+  // Set exactly when method = CITY_LEDGER (CHECK constraint).
+  companyId      String?
 
   voidedAt   DateTime?
   voidedById String?
@@ -550,8 +561,10 @@ model Payment {
   reservation  Reservation  @relation(fields: [reservationId], references: [id], onDelete: Restrict)
   receivedBy   User         @relation("PaymentReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict)
   voidedBy     User?        @relation("PaymentVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+  company      Company?     @relation(fields: [companyId], references: [id], onDelete: Restrict)
 
   @@unique([organizationId, receiptNumber])
+  @@index([companyId])
   @@index([organizationId])
   @@index([reservationId])
   @@map("payment")
@@ -738,4 +751,85 @@ model Task {
   @@index([assigneeId])
   @@index([roomId])
   @@map("task")
+}
+
+// ─── Company accounts (city ledger) ─────────────────────────────────────────
+// A company the hotel bills on account. Its balance = CITY_LEDGER payments
+// charged to it (guests' folios it took over) − its own payments.
+
+model Company {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  contactName    String?
+  phone          String?
+  email          String?
+  address        String?
+  // Optional ceiling on the outstanding balance.
+  creditLimit    Decimal? @db.Decimal(12, 2)
+  notes          String?
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  charges      Payment[]
+  payments     CompanyPayment[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("company")
+}
+
+// The company paying down its account. Never deleted — voided with a reason.
+model CompanyPayment {
+  id             String        @id @default(cuid())
+  organizationId String
+  companyId      String
+  method         PaymentMethod
+  amount         Decimal       @db.Decimal(12, 2)
+  reference      String?
+  note           String?
+  receivedById   String
+  receivedAt     DateTime      @default(now())
+
+  voidedAt   DateTime?
+  voidedById String?
+  voidReason String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  receivedBy   User         @relation("CompanyPaymentReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict)
+  voidedBy     User?        @relation("CompanyPaymentVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([companyId])
+  @@map("company_payment")
+}
+
+// ─── Shift close (end-of-day cash count) ────────────────────────────────────
+// A snapshot of what was taken since the previous close, by method, and the
+// counted cash against what the system expected. One drawer per hotel.
+
+model ShiftClose {
+  id             String   @id @default(cuid())
+  organizationId String
+  // Start of the shift: the previous close (or the first ever payment).
+  openedAt       DateTime
+  closedAt       DateTime @default(now())
+  closedById     String
+  // { "CASH": "12500.00", "BKASH": "3000.00", … } net of refunds.
+  totals         Json
+  paymentCount   Int
+  expectedCash   Decimal  @db.Decimal(12, 2)
+  countedCash    Decimal  @db.Decimal(12, 2)
+  // counted − expected: negative is a shortage.
+  difference     Decimal  @db.Decimal(12, 2)
+  note           String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  closedBy     User         @relation(fields: [closedById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, closedAt(sort: Desc)])
+  @@map("shift_close")
 }

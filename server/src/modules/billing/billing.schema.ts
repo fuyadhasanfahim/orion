@@ -43,13 +43,24 @@ export const paymentMethodSchema = z.enum([
     "BANK_TRANSFER",
 ]);
 
-export const createPaymentSchema = z.object({
-    type: z.enum(["PAYMENT", "REFUND"]).default("PAYMENT"),
-    method: paymentMethodSchema,
-    amount: positiveMoneySchema,
-    reference: z.string().trim().max(100).optional(),
-    note: z.string().trim().max(500).optional(),
-});
+export const createPaymentSchema = z
+    .object({
+        type: z.enum(["PAYMENT", "REFUND"]).default("PAYMENT"),
+        // CITY_LEDGER moves the balance to a company account instead.
+        method: z.union([paymentMethodSchema, z.literal("CITY_LEDGER")]),
+        companyId: z.string().min(1).optional(),
+        amount: positiveMoneySchema,
+        reference: z.string().trim().max(100).optional(),
+        note: z.string().trim().max(500).optional(),
+    })
+    .refine((v) => (v.method === "CITY_LEDGER") === Boolean(v.companyId), {
+        message: "Pick the company to charge",
+        path: ["companyId"],
+    })
+    .refine((v) => v.method !== "CITY_LEDGER" || v.type === "PAYMENT", {
+        message: "A refund can't go to a company account",
+        path: ["method"],
+    });
 
 export const voidSchema = z.object({
     reason: z.string().trim().min(1, "Enter a reason").max(500),

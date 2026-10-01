@@ -2,6 +2,7 @@ import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { businessDayStart, calendarDate, todayBusinessDate } from "../../lib/business-date.js";
 import { listInvoices, listOpenFolios } from "../billing/billing.service.js";
+import { listCompanies } from "../companies/company.service.js";
 
 // Headline numbers for the stat cards at the top of each page. Counts are
 // ints; money is a decimal string, same as the billing API.
@@ -118,20 +119,32 @@ export interface BillingStats {
 
 export async function getBillingStats(organizationId: string): Promise<BillingStats> {
     const monthStart = businessDayStart(`${todayBusinessDate().slice(0, 7)}-01`);
-    const [folios, invoices, payments, invoicesThisMonth] = await Promise.all([
-        listOpenFolios(organizationId),
-        listInvoices(organizationId),
-        prisma.payment.groupBy({
-            by: ["type"],
-            where: { organizationId, voidedAt: null, receivedAt: { gte: monthStart } },
-            _sum: { amount: true },
-        }),
-        prisma.invoice.count({
-            where: { organizationId, voidedAt: null, issuedAt: { gte: monthStart } },
-        }),
-    ]);
+    const [folios, invoices, payments, companyPaid, companies, invoicesThisMonth] =
+        await Promise.all([
+            listOpenFolios(organizationId),
+            listInvoices(organizationId),
+            // A city-ledger transfer isn't money collected — the company pays later.
+            prisma.payment.groupBy({
+                by: ["type"],
+                where: {
+                    organizationId,
+                    voidedAt: null,
+                    method: { not: "CITY_LEDGER" },
+                    receivedAt: { gte: monthStart },
+                },
+                _sum: { amount: true },
+            }),
+            prisma.companyPayment.aggregate({
+                where: { organizationId, voidedAt: null, receivedAt: { gte: monthStart } },
+                _sum: { amount: true },
+            }),
+            listCompanies(organizationId),
+            prisma.invoice.count({
+                where: { organizationId, voidedAt: null, issuedAt: { gte: monthStart } },
+            }),
+        ]);
     // Only money still owed to the hotel; overpayments don't offset it.
-    const outstanding = [...folios, ...invoices]
+    const outstanding = [...folios, ...invoices, ...companies]
         .map((x) => new Prisma.Decimal(x.balance))
         .filter((b) => b.greaterThan(0))
         .reduce((a, b) => a.plus(b), new Prisma.Decimal(0));
@@ -140,7 +153,10 @@ export async function getBillingStats(organizationId: string): Promise<BillingSt
     return {
         openFolios: folios.length,
         outstanding: outstanding.toFixed(2),
-        collectedThisMonth: sumOf("PAYMENT").minus(sumOf("REFUND")).toFixed(2),
+        collectedThisMonth: sumOf("PAYMENT")
+            .minus(sumOf("REFUND"))
+            .plus(companyPaid._sum.amount ?? 0)
+            .toFixed(2),
         invoicesThisMonth,
     };
 }

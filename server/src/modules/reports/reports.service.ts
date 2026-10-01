@@ -68,54 +68,63 @@ export async function getReportSummary(
     const instantStart = businessDayStart(from);
     const instantEnd = businessDayStart(endExclusive);
 
-    const [totalRooms, stays, payments, invoices, charges, bookings] = await Promise.all([
-        prisma.room.count({ where: { organizationId } }),
-        prisma.reservation.findMany({
-            where: {
-                organizationId,
-                status: { in: [...SOLD] },
-                checkInDate: { lt: rangeEnd },
-                checkOutDate: { gt: rangeStart },
-            },
-            select: {
-                checkInDate: true,
-                checkOutDate: true,
-                nightlyRates: true,
-                room: { select: { roomType: { select: { name: true } } } },
-            },
-        }),
-        prisma.payment.findMany({
-            where: {
-                organizationId,
-                voidedAt: null,
-                receivedAt: { gte: instantStart, lt: instantEnd },
-            },
-            select: { amount: true, type: true, method: true, receivedAt: true },
-        }),
-        prisma.invoice.findMany({
-            where: {
-                organizationId,
-                voidedAt: null,
-                issuedAt: { gte: instantStart, lt: instantEnd },
-            },
-            select: { total: true, issuedAt: true },
-        }),
-        prisma.folioCharge.groupBy({
-            by: ["category"],
-            where: {
-                organizationId,
-                voidedAt: null,
-                serviceDate: { gte: rangeStart, lt: rangeEnd },
-            },
-            _sum: { amount: true },
-            _count: { _all: true },
-        }),
-        prisma.reservation.groupBy({
-            by: ["status"],
-            where: { organizationId, createdAt: { gte: instantStart, lt: instantEnd } },
-            _count: { _all: true },
-        }),
-    ]);
+    const [totalRooms, stays, folioPayments, companyPayments, invoices, charges, bookings] =
+        await Promise.all([
+            prisma.room.count({ where: { organizationId } }),
+            prisma.reservation.findMany({
+                where: {
+                    organizationId,
+                    status: { in: [...SOLD] },
+                    checkInDate: { lt: rangeEnd },
+                    checkOutDate: { gt: rangeStart },
+                },
+                select: {
+                    checkInDate: true,
+                    checkOutDate: true,
+                    nightlyRates: true,
+                    room: { select: { roomType: { select: { name: true } } } },
+                },
+            }),
+            prisma.payment.findMany({
+                where: {
+                    organizationId,
+                    voidedAt: null,
+                    receivedAt: { gte: instantStart, lt: instantEnd },
+                },
+                select: { amount: true, type: true, method: true, receivedAt: true },
+            }),
+            prisma.companyPayment.findMany({
+                where: {
+                    organizationId,
+                    voidedAt: null,
+                    receivedAt: { gte: instantStart, lt: instantEnd },
+                },
+                select: { amount: true, method: true, receivedAt: true },
+            }),
+            prisma.invoice.findMany({
+                where: {
+                    organizationId,
+                    voidedAt: null,
+                    issuedAt: { gte: instantStart, lt: instantEnd },
+                },
+                select: { total: true, issuedAt: true },
+            }),
+            prisma.folioCharge.groupBy({
+                by: ["category"],
+                where: {
+                    organizationId,
+                    voidedAt: null,
+                    serviceDate: { gte: rangeStart, lt: rangeEnd },
+                },
+                _sum: { amount: true },
+                _count: { _all: true },
+            }),
+            prisma.reservation.groupBy({
+                by: ["status"],
+                where: { organizationId, createdAt: { gte: instantStart, lt: instantEnd } },
+                _count: { _all: true },
+            }),
+        ]);
 
     // Per-day buckets.
     const occupied = new Map(days.map((d) => [d, 0]));
@@ -142,6 +151,12 @@ export async function getReportSummary(
         byType.set(typeName, bucket);
     }
 
+    // Money that came in: folio payments (a city-ledger transfer isn't money
+    // yet) and companies settling their accounts.
+    const payments = [
+        ...folioPayments.filter((p) => p.method !== "CITY_LEDGER"),
+        ...companyPayments.map((p) => ({ ...p, type: "PAYMENT" as const })),
+    ];
     const methods = new Map<string, { amount: Decimal; count: number }>();
     let refunded = ZERO;
     for (const p of payments) {

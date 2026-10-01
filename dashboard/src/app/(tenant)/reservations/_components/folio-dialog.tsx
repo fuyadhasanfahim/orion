@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -34,11 +34,13 @@ import { formatMoney, formatSignedMoney } from "@/lib/format-currency";
 import { formatCalendarDate, formatDateTime } from "@/lib/format-date";
 import {
   CHARGE_CATEGORY_LABEL,
+  COMPANIES_QUERY_KEY,
   INVOICES_QUERY_KEY,
   OPEN_FOLIOS_QUERY_KEY,
   PAYMENT_METHOD_LABEL,
   folioQueryKey,
   type ChargeCategory,
+  type Company,
   type Folio,
   type PaymentMethod,
   type VoidInfo,
@@ -62,12 +64,22 @@ const chargeSchema = z.object({
 type ChargeValues = z.infer<typeof chargeSchema>;
 const EMPTY_CHARGE: ChargeValues = { category: "FOOD_BEVERAGE", description: "", quantity: 1, unitPrice: "" };
 
-const paymentSchema = z.object({
-  type: z.enum(["PAYMENT", "REFUND"]),
-  method: z.enum(["CASH", "BKASH", "NAGAD", "ROCKET", "CARD", "BANK_TRANSFER"]),
-  amount: moneyField,
-  reference: z.string().trim().max(100).optional(),
-});
+const paymentSchema = z
+  .object({
+    type: z.enum(["PAYMENT", "REFUND"]),
+    method: z.enum(["CASH", "BKASH", "NAGAD", "ROCKET", "CARD", "BANK_TRANSFER", "CITY_LEDGER"]),
+    companyId: z.string(),
+    amount: moneyField,
+    reference: z.string().trim().max(100).optional(),
+  })
+  .refine((v) => v.method !== "CITY_LEDGER" || v.companyId, {
+    message: "Pick the company",
+    path: ["companyId"],
+  })
+  .refine((v) => v.method !== "CITY_LEDGER" || v.type === "PAYMENT", {
+    message: "Refunds can't go to a company account",
+    path: ["method"],
+  });
 type PaymentValues = z.infer<typeof paymentSchema>;
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -125,8 +137,16 @@ export function FolioDialog({
   const chargeForm = useForm<ChargeValues>({ resolver: zodResolver(chargeSchema), defaultValues: EMPTY_CHARGE });
   const paymentForm = useForm<PaymentValues>({
     resolver: zodResolver(paymentSchema),
-    defaultValues: { type: "PAYMENT", method: "CASH", amount: "", reference: "" },
+    defaultValues: { type: "PAYMENT", method: "CASH", companyId: "", amount: "", reference: "" },
   });
+  const paymentMethod = useWatch({ control: paymentForm.control, name: "method" });
+  // Company accounts for "charge to company" (city ledger).
+  const { data: companiesData } = useQuery({
+    queryKey: COMPANIES_QUERY_KEY,
+    queryFn: () => api.get<{ companies: Company[] }>("/api/companies"),
+    enabled: open,
+  });
+  const companies = companiesData?.companies ?? [];
 
   // Every mutation returns the fresh folio — write it straight to the cache.
   async function applyFolio(next: Folio) {
@@ -153,11 +173,13 @@ export function FolioDialog({
       await applyFolio(
         await api.post<Folio>(`/api/billing/reservations/${reservationId}/payments`, {
           ...values,
+          companyId: values.method === "CITY_LEDGER" ? values.companyId : undefined,
           reference: values.reference || undefined,
         }),
       );
       toast.success(values.type === "REFUND" ? "Refund recorded." : "Payment recorded.");
-      paymentForm.reset({ type: "PAYMENT", method: values.method, amount: "", reference: "" });
+      paymentForm.reset({ type: "PAYMENT", method: values.method, companyId: values.companyId, amount: "", reference: "" });
+      await queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't record the payment. Please try again."));
     }
@@ -416,6 +438,8 @@ export function FolioDialog({
                             </TableCell>
                             <TableCell>
                               {PAYMENT_METHOD_LABEL[payment.method]}
+                              {payment.companyId &&
+                                ` · ${companies.find((c) => c.id === payment.companyId)?.name ?? "company"}`}
                               {payment.type === "REFUND" && (
                                 <Badge variant="warning" className="ml-2">
                                   Refund
@@ -516,6 +540,35 @@ export function FolioDialog({
                       >
                         Record
                       </Button>
+                      {paymentMethod === "CITY_LEDGER" && (
+                        <FormField
+                          label="Company"
+                          error={paymentForm.formState.errors.companyId?.message}
+                          className="sm:col-span-4"
+                        >
+                          <Controller
+                            control={paymentForm.control}
+                            name="companyId"
+                            render={({ field }) => (
+                              <Select value={field.value} onValueChange={field.onChange}>
+                                <SelectTrigger>
+                                  {companies.find((c) => c.id === field.value)?.name ??
+                                    (companies.length ? "Pick a company" : "No company accounts yet")}
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {companies
+                                    .filter((c) => c.active)
+                                    .map((c) => (
+                                      <SelectItem key={c.id} value={c.id}>
+                                        {c.name} · owes {formatMoney(c.balance)}
+                                      </SelectItem>
+                                    ))}
+                                </SelectContent>
+                              </Select>
+                            )}
+                          />
+                        </FormField>
+                      )}
                       {balance > 0 && (
                         <Button
                           type="button"

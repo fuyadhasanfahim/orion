@@ -45,6 +45,8 @@ export interface FolioPayment {
     receiptNumber: string | null;
     type: PaymentType;
     method: PaymentMethod;
+    // The company account a CITY_LEDGER payment was charged to.
+    companyId: string | null;
     amount: string;
     reference: string | null;
     note: string | null;

@@ -10,7 +10,7 @@ export type ChargeCategory =
   | "TRANSPORT"
   | "OTHER"
   | "DISCOUNT";
-export type PaymentMethod = "CASH" | "BKASH" | "NAGAD" | "ROCKET" | "CARD" | "BANK_TRANSFER";
+export type PaymentMethod = "CASH" | "BKASH" | "NAGAD" | "ROCKET" | "CARD" | "BANK_TRANSFER" | "CITY_LEDGER";
 export type PaymentType = "PAYMENT" | "REFUND";
 
 export interface FolioLine {
@@ -52,6 +52,8 @@ export interface FolioPayment {
   receiptNumber: string | null;
   type: PaymentType;
   method: PaymentMethod;
+  /** The company account a CITY_LEDGER payment was charged to. */
+  companyId: string | null;
   amount: string;
   reference: string | null;
   note: string | null;
@@ -147,7 +149,28 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   ROCKET: "Rocket",
   CARD: "Card",
   BANK_TRANSFER: "Bank transfer",
+  CITY_LEDGER: "Company account",
 };
+
+/** Methods that are real money (everything but a company-account transfer). */
+export const MONEY_METHODS = (Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).filter((m) => m !== "CITY_LEDGER");
+
+export const COMPANIES_QUERY_KEY = ["billing", "companies"] as const;
+
+export interface Company {
+  id: string;
+  name: string;
+  contactName: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  creditLimit: string | null;
+  notes: string | null;
+  active: boolean;
+  charged: string;
+  paid: string;
+  balance: string;
+}
 
 export const folioQueryKey = (reservationId: string) => ["billing", "folio", reservationId] as const;
 export const INVOICES_QUERY_KEY = ["billing", "invoices"] as const;

@@ -11,6 +11,9 @@ import { canReadBilling } from "@/lib/billing";
 import { BillingStatCards } from "@/app/(tenant)/_components/page-stats";
 import { OpenFoliosTable } from "./open-folios-table";
 import { InvoicesTable } from "./invoices-table";
+import { CompaniesPanel } from "./companies-panel";
+import { ShiftPanel } from "./shift-panel";
+import { can } from "@/lib/tenant/access";
 
 // The whole billing flow in three steps — shown on the page because "where
 // did my payment go?" is the first question when it isn't on an invoice yet.
@@ -32,16 +35,18 @@ const STEPS = [
   },
 ];
 
-type Tab = "open" | "invoices";
+const TABS = ["open", "invoices", "companies", "shift"] as const;
+type Tab = (typeof TABS)[number];
 
 export function BillingPageClient({ access }: { access: TenantContext["access"] }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const tab: Tab = searchParams.get("tab") === "invoices" ? "invoices" : "open";
+  const requested = searchParams.get("tab") as Tab | null;
+  const tab: Tab = requested && TABS.includes(requested) ? requested : "open";
 
   function setTab(next: string) {
-    router.replace(next === "invoices" ? `${pathname}?tab=invoices` : pathname, { scroll: false });
+    router.replace(next === "open" ? pathname : `${pathname}?tab=${next}`, { scroll: false });
   }
 
   return (
@@ -77,12 +82,20 @@ export function BillingPageClient({ access }: { access: TenantContext["access"] 
             <TabsList>
               <TabsTrigger value="open">Open folios</TabsTrigger>
               <TabsTrigger value="invoices">Invoices</TabsTrigger>
+              <TabsTrigger value="companies">Companies</TabsTrigger>
+              <TabsTrigger value="shift">Shift close</TabsTrigger>
             </TabsList>
             <TabsContent value="open" className="mt-4">
               <OpenFoliosTable access={access} />
             </TabsContent>
             <TabsContent value="invoices" className="mt-4">
               <InvoicesTable />
+            </TabsContent>
+            <TabsContent value="companies" className="mt-4">
+              <CompaniesPanel canBill={can(access, "billing.manage")} canVoid={can(access, "billing.void")} />
+            </TabsContent>
+            <TabsContent value="shift" className="mt-4">
+              <ShiftPanel canClose={can(access, "billing.manage")} />
             </TabsContent>
           </Tabs>
         </>

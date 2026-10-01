@@ -6,6 +6,7 @@ import { todayBusinessDate } from "../../lib/business-date.js";
 import { formatCalendarDate } from "../reservations/reservation.service.js";
 import { addBusinessDays } from "../../lib/business-date.js";
 import type { CreateChargeInput, CreatePaymentInput, DiscountInput } from "./billing.schema.js";
+import { chargeCompanyAccount } from "../companies/company.service.js";
 import type {
     Folio,
     FolioCharge,
@@ -106,6 +107,7 @@ function toFolioPayment(p: PaymentRow): FolioPayment {
         id: p.id,
         type: p.type,
         method: p.method,
+        companyId: p.companyId,
         amount: money(p.amount),
         receiptNumber: p.receiptNumber,
         reference: p.reference,
@@ -116,11 +118,20 @@ function toFolioPayment(p: PaymentRow): FolioPayment {
     };
 }
 
-function netPayments(payments: { type: string; amount: Decimal; voidedAt: Date | null }[]) {
+function netPayments(
+    payments: { type: string; method?: string; amount: Decimal; voidedAt: Date | null }[],
+) {
     const active = payments.filter((p) => !p.voidedAt);
     const paid = sum(active.filter((p) => p.type === "PAYMENT").map((p) => p.amount));
     const refunded = sum(active.filter((p) => p.type === "REFUND").map((p) => p.amount));
-    return { paid, refunded };
+    // Money actually received — what a refund can give back. A city-ledger
+    // transfer settles the folio but put no money in the drawer.
+    const received = sum(
+        active
+            .filter((p) => p.type === "PAYMENT" && p.method !== "CITY_LEDGER")
+            .map((p) => p.amount),
+    );
+    return { paid, refunded, received };
 }
 
 const nightsLabel = (n: number) => (n === 1 ? "1 night" : `${n} nights`);
@@ -391,14 +402,28 @@ export async function recordPayment(
 
         if (input.type === "REFUND") {
             const payments = await tx.payment.findMany({ where: { reservationId } });
-            const { paid, refunded } = netPayments(payments);
-            const refundable = paid.minus(refunded);
+            const { received, refunded } = netPayments(payments);
+            const refundable = received.minus(refunded);
             if (amount.greaterThan(refundable)) {
                 throw new AppError(
                     409,
                     `Can't refund more than has been received (৳${money(refundable)} refundable).`,
                 );
             }
+        }
+
+        if (input.method === "CITY_LEDGER") {
+            const balance = new Prisma.Decimal(
+                buildFolio(await loadFolioReservation(tx, organizationId, reservationId)).totals
+                    .balance,
+            );
+            if (amount.greaterThan(balance)) {
+                throw new AppError(
+                    409,
+                    `Only the outstanding balance (৳${money(Prisma.Decimal.max(balance, 0))}) can be moved to a company account.`,
+                );
+            }
+            await chargeCompanyAccount(tx, organizationId, input.companyId!, amount);
         }
 
         // Same gap-free per-hotel counter scheme as invoice numbers.
@@ -416,6 +441,7 @@ export async function recordPayment(
                 receiptNumber,
                 type: input.type,
                 method: input.method,
+                companyId: input.method === "CITY_LEDGER" ? input.companyId! : null,
                 amount,
                 reference: input.reference || null,
                 note: input.note || null,
@@ -445,8 +471,8 @@ export async function voidPayment(
         // Voiding a payment that was partly refunded would leave more refunded
         // than received — the refund has to be voided first.
         if (payment.type === "PAYMENT") {
-            const { paid, refunded } = netPayments(payments.filter((p) => p.id !== paymentId));
-            if (refunded.greaterThan(paid)) {
+            const { received, refunded } = netPayments(payments.filter((p) => p.id !== paymentId));
+            if (refunded.greaterThan(received)) {
                 throw new AppError(
                     409,
                     "Refunds on this stay exceed what would remain paid. Void the refund first.",
@@ -454,6 +480,10 @@ export async function voidPayment(
             }
         }
 
+        // Undoing a city-ledger transfer takes the amount back off the company.
+        if (payment.companyId) {
+            await tx.$queryRaw`SELECT id FROM company WHERE id = ${payment.companyId} FOR UPDATE`;
+        }
         await tx.payment.update({
             where: { id: paymentId },
             data: { voidedAt: new Date(), voidedById: userId, voidReason: reason },
