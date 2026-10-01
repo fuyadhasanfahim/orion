@@ -3,7 +3,7 @@ import type { ReservationStatus, RoomStatus } from "../../generated/prisma/enums
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
 import { normalizeBangladeshPhone } from "../../lib/phone.js";
-import { todayBusinessDate } from "../../lib/business-date.js";
+import { addBusinessDays, todayBusinessDate } from "../../lib/business-date.js";
 import type { CreateReservationInput, UpdateReservationInput } from "./reservation.schema.js";
 import type { GuestSummary, ReservationDetail } from "./reservation.types.js";
 import { assertSelectablePlan, priceNights } from "../rate-plans/rate-plan.service.js";
@@ -646,3 +646,88 @@ export const cancelReservation = (organizationId: string, id: string) =>
     transitionReservationStatus(organizationId, id, "cancel");
 export const markReservationNoShow = (organizationId: string, id: string) =>
     transitionReservationStatus(organizationId, id, "no-show");
+
+// ─── Availability calendar ──────────────────────────────────────────────────
+
+export interface CalendarData {
+    from: string;
+    to: string; // exclusive
+    rooms: {
+        id: string;
+        roomNumber: string;
+        floor: number;
+        status: RoomStatus;
+        roomType: { id: string; name: string };
+    }[];
+    stays: {
+        id: string;
+        roomId: string;
+        guestName: string;
+        status: ReservationStatus;
+        checkInDate: string;
+        checkOutDate: string;
+    }[];
+    blocks: { id: string; roomId: string; startDate: string; endDate: string; reason: string }[];
+}
+
+/**
+ * Every room with the stays and maintenance blocks that touch
+ * [from, from + days). Cancelled and no-show bookings don't hold a room, so
+ * they're left out; checked-out stays stay visible as history.
+ */
+export async function getAvailabilityCalendar(
+    organizationId: string,
+    { from, days }: { from: string; days: number },
+): Promise<CalendarData> {
+    const to = addBusinessDays(from, days);
+    const start = parseCalendarDate(from);
+    const end = parseCalendarDate(to);
+    const [rooms, stays, blocks] = await Promise.all([
+        prisma.room.findMany({
+            where: { organizationId },
+            select: {
+                id: true,
+                roomNumber: true,
+                floor: true,
+                status: true,
+                roomType: { select: { id: true, name: true } },
+            },
+            orderBy: [{ floor: "asc" }, { roomNumber: "asc" }],
+        }),
+        prisma.reservation.findMany({
+            where: {
+                organizationId,
+                status: { in: [...BLOCKING_STATUSES, "CHECKED_OUT"] },
+                checkInDate: { lt: end },
+                checkOutDate: { gt: start },
+            },
+            select: {
+                id: true,
+                roomId: true,
+                guestName: true,
+                status: true,
+                checkInDate: true,
+                checkOutDate: true,
+            },
+        }),
+        prisma.roomBlock.findMany({
+            where: { organizationId, startDate: { lt: end }, endDate: { gt: start } },
+            select: { id: true, roomId: true, startDate: true, endDate: true, reason: true },
+        }),
+    ]);
+    return {
+        from,
+        to,
+        rooms,
+        stays: stays.map((s) => ({
+            ...s,
+            checkInDate: formatCalendarDate(s.checkInDate),
+            checkOutDate: formatCalendarDate(s.checkOutDate),
+        })),
+        blocks: blocks.map((b) => ({
+            ...b,
+            startDate: formatCalendarDate(b.startDate),
+            endDate: formatCalendarDate(b.endDate),
+        })),
+    };
+}

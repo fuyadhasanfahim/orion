@@ -17,6 +17,7 @@ import {
     checkOutReservation,
     markReservationNoShow,
     findGuestByPhone,
+    getAvailabilityCalendar,
 } from "../modules/reservations/reservation.service.js";
 import {
     createReservationSchema,
@@ -164,6 +165,33 @@ async function main() {
         });
         assert.ok(room102Booking.id);
         console.log("✓ availability overlap edge cases");
+
+        // --- Availability calendar: overlapping holds only, tenant scoped ---
+        const calendarGap = await createReservation(orgA.id, {
+            roomId: room102.id,
+            ...guest("Cancelled In Range"),
+            checkInDate: "2026-10-15",
+            checkOutDate: "2026-10-16",
+        });
+        await cancelReservation(orgA.id, calendarGap.id);
+        const calendar = await getAvailabilityCalendar(orgA.id, { from: "2026-10-12", days: 7 });
+        assert.equal(calendar.to, "2026-10-19");
+        assert.ok(calendar.rooms.some((r) => r.roomNumber === "EDGE"));
+        const edgeStays = calendar.stays.filter((st) => st.roomId === edgeCaseRoom.id);
+        assert.deepEqual(
+            edgeStays.map((st) => [st.checkInDate, st.checkOutDate]),
+            [["2026-10-10", "2026-10-15"]],
+            "a stay that started before the window still shows; cancelled ones don't",
+        );
+        assert.ok(!calendar.stays.some((st) => st.id === calendarGap.id));
+        const otherCalendar = await getAvailabilityCalendar(orgB.id, {
+            from: "2026-10-12",
+            days: 7,
+        });
+        const orgARoomIds = new Set(calendar.rooms.map((r) => r.id));
+        assert.ok(!otherCalendar.rooms.some((r) => orgARoomIds.has(r.id)));
+        assert.ok(!otherCalendar.stays.some((st) => orgARoomIds.has(st.roomId)));
+        console.log("✓ availability calendar shows rooms and holding stays, tenant scoped");
 
         // --- Concurrency: two overlapping requests for the same free slot, only one wins ---
         const room102b = await prisma.room.create({

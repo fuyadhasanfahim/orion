@@ -77,11 +77,14 @@ export function ReservationFormDialog({
   open,
   onOpenChange,
   reservation,
+  prefill,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** null = create a new reservation; otherwise editing this one. */
   reservation: ReservationListItem | null;
+  /** New reservation only: start with this room and these dates (e.g. from the calendar). */
+  prefill?: { roomId: string; checkInDate: string; checkOutDate: string };
 }) {
   const queryClient = useQueryClient();
   const {
@@ -197,9 +200,9 @@ export function ReservationFormDialog({
             notes: "",
             ratePlanId: reservation.ratePlan?.id ?? NO_PLAN,
           }
-        : { ...EMPTY_VALUES, ratePlanId: NO_PLAN },
+        : { ...EMPTY_VALUES, ...prefill, ratePlanId: NO_PLAN },
     );
-  }, [open, reservation, reset]);
+  }, [open, reservation, prefill, reset]);
 
   async function onSubmit({ ratePlanId: plan, ...rest }: FormValues) {
     const ratePlanId = plan === NO_PLAN ? null : plan;

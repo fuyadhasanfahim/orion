@@ -6,6 +6,7 @@ import {
     guestLookupQuerySchema,
     checkOutSchema,
     moveRoomSchema,
+    calendarQuerySchema,
 } from "./reservation.schema.js";
 import {
     listReservations,
@@ -19,6 +20,7 @@ import {
     markReservationNoShow,
     findGuestByPhone,
     moveReservationRoom,
+    getAvailabilityCalendar,
 } from "./reservation.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import { logActivity } from "../../lib/activity.js";
@@ -240,6 +242,20 @@ export async function moveRoomHandler(
             summary: `Moved ${reservation.guestName} from room ${fromRoom} to room ${reservation.roomNumber}`,
         });
         res.status(200).json(reservation);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function calendarHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const query = calendarQuerySchema.parse(req.query);
+        res.status(200).json(await getAvailabilityCalendar(organizationId, query));
     } catch (err) {
         next(err);
     }

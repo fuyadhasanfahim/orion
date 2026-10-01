@@ -2,6 +2,7 @@ import {
   BarChart3,
   BedDouble,
   CalendarCheck,
+  CalendarDays,
   Layers,
   LayoutDashboard,
   Mail,
@@ -26,6 +27,7 @@ export const NAV_ITEMS: NavGroup[] = [
     icon: CalendarCheck,
     children: [
       { label: "Reservations", href: "/reservations", icon: CalendarCheck },
+      { label: "Availability", href: "/calendar", icon: CalendarDays },
       { label: "Guests", href: "/guests", icon: Users },
       { label: "Billing", href: "/billing", icon: Wallet, permission: "billing.view" },
     ],

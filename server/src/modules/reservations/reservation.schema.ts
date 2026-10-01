@@ -82,3 +82,9 @@ export const checkOutSchema = z.object({
 export const moveRoomSchema = z.object({
     roomId: z.string().trim().min(1, "Select a room"),
 });
+
+// The availability calendar: up to two months from `from`.
+export const calendarQuerySchema = z.object({
+    from: calendarDateSchema,
+    days: z.coerce.number().int().min(1).max(62).default(14),
+});
