@@ -16,6 +16,7 @@ import { OWNER_INVITATIONS_QUERY_KEY } from "./invitations-query";
 import { EditInvitationDialog } from "./edit-invitation-dialog";
 import { ReinviteInvitationButton } from "./reinvite-invitation-button";
 import type { OwnerInvitation } from "./types";
+import { IconButton } from "@/components/ui/icon-button";
 
 // PENDING is the only status a Super Admin should be able to edit — its
 // token still represents a live, unused invitation. ACCEPTED already has an
@@ -98,16 +99,9 @@ export function InvitationsTable() {
               <TableCell>{formatDateTime(invitation.expiresAt)}</TableCell>
               <TableCell>{formatDateTime(invitation.createdAt)}</TableCell>
               <TableCell>
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex items-center justify-end gap-1">
                   {invitation.status === "PENDING" && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      icon={<Pencil />}
-                      onClick={() => setEditingInvitation(invitation)}
-                    >
-                      Edit
-                    </Button>
+                    <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditingInvitation(invitation)} />
                   )}
                   {canReinvite(invitation.status) && (
                     <ReinviteInvitationButton invitationId={invitation.id} />

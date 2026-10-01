@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Eye } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 
@@ -28,8 +28,6 @@ export function ViewOrganizationButton({ organizationId }: { organizationId: str
   }
 
   return (
-    <Button variant="outline" size="sm" icon={<Eye />} loading={loading} onClick={handleView}>
-      View Organization
-    </Button>
+    <IconButton label="View organization" icon={<Eye />} loading={loading} onClick={handleView} />
   );
 }

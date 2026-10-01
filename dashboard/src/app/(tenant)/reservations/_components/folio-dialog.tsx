@@ -44,6 +44,7 @@ import {
   type VoidInfo,
 } from "@/lib/billing";
 import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
+import { IconButton } from "@/components/ui/icon-button";
 
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 const moneyField = z
@@ -308,13 +309,7 @@ export function FolioDialog({
                           {canVoid && !folio.locked && (
                             <TableCell>
                               {!charge.voided && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  icon={<Ban />}
-                                  aria-label={`Void charge: ${charge.description}`}
-                                  onClick={() => setVoiding({ kind: "charges", id: charge.id, label: charge.description })}
-                                />
+                                <IconButton label="Void charge" icon={<Ban />} onClick={() => setVoiding({ kind: "charges", id: charge.id, label: charge.description })} />
                               )}
                             </TableCell>
                           )}
@@ -409,19 +404,13 @@ export function FolioDialog({
                             {canVoid && (
                               <TableCell>
                                 {!payment.voided && (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    icon={<Ban />}
-                                    aria-label={`Void ${payment.type.toLowerCase()} of ${formatMoney(payment.amount)}`}
-                                    onClick={() =>
+                                  <IconButton label="Void payment" icon={<Ban />} onClick={() =>
                                       setVoiding({
                                         kind: "payments",
                                         id: payment.id,
                                         label: `${PAYMENT_METHOD_LABEL[payment.method]} ${formatMoney(payment.amount)}`,
                                       })
-                                    }
-                                  />
+                                    } />
                                 )}
                               </TableCell>
                             )}

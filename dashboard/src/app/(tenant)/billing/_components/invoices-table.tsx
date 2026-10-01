@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageError } from "@/components/ui/alert";
@@ -97,9 +97,9 @@ export function InvoicesTable() {
                 )}
               </TableCell>
               <TableCell className="text-right">
-                <Button asChild variant="outline" size="sm" icon={<FileText />}>
-                  <Link href={`/billing/invoices/${invoice.id}`}>View</Link>
-                </Button>
+                <div className="flex justify-end">
+                  <IconButton label="View invoice" icon={<FileText />} href={`/billing/invoices/${invoice.id}`} />
+                </div>
               </TableCell>
             </TableRow>
           );

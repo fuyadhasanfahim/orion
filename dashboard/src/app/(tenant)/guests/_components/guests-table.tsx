@@ -23,6 +23,7 @@ import { formatCalendarDate } from "@/lib/format-date";
 import { GUESTS_QUERY_KEY } from "./guests-query";
 import { GuestDetailDialog } from "./guest-detail-dialog";
 import type { GuestListResponse } from "./types";
+import { IconButton } from "@/components/ui/icon-button";
 
 const PAGE_SIZE = 20;
 
@@ -136,14 +137,7 @@ export function GuestsTable() {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center justify-end">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        icon={<Eye />}
-                        onClick={() => setViewingId(guest.id)}
-                      >
-                        View
-                      </Button>
+                      <IconButton label="View details" icon={<Eye />} onClick={() => setViewingId(guest.id)} />
                     </div>
                   </TableCell>
                 </TableRow>

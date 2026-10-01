@@ -27,6 +27,7 @@ import {
 } from "@/app/(tenant)/reservations/_components/reservation-status";
 import { FolioDialog } from "@/app/(tenant)/reservations/_components/folio-dialog";
 import type { ReservationStatus } from "@/app/(tenant)/reservations/_components/types";
+import { IconButton } from "@/components/ui/icon-button";
 
 export function OpenFoliosTable({ access }: { access: TenantContext["access"] }) {
   const [folioId, setFolioId] = React.useState<string | null>(null);
@@ -118,9 +119,7 @@ export function OpenFoliosTable({ access }: { access: TenantContext["access"] })
                     <p className="text-xs whitespace-nowrap text-muted-foreground">of {formatMoney(folio.total)}</p>
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button variant="outline" size="sm" icon={<Wallet />} onClick={() => setFolioId(folio.reservationId)}>
-                      Open
-                    </Button>
+                    <IconButton label="Open folio" icon={<Wallet />} onClick={() => setFolioId(folio.reservationId)} />
                   </TableCell>
                 </TableRow>
               );

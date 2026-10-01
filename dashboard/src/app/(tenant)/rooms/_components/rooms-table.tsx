@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatCalendarDate } from "@/lib/format-date";
 import type { RoomListItem } from "./types";
 import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
+import { IconButton } from "@/components/ui/icon-button";
 
 // Mirrors the server's INVENTORY_MUTATION_ROLES (require-tenant-context.ts)
 // — UI hint only, the backend re-checks every request.
@@ -135,21 +136,10 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
                 </div>
               </TableCell>
               <TableCell>
-                <div className="flex items-center justify-end gap-2">
-                  <Button variant="outline" size="sm" icon={<Wrench />} onClick={() => setMaintenanceRoom(room)}>
-                    Maintenance
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon={<Pencil />}
-                    onClick={() => setEditing({ open: true, room })}
-                  >
-                    Edit
-                  </Button>
-                  <Button variant="outline" size="sm" icon={<Trash2 />} onClick={() => setDeleting(room)}>
-                    Delete
-                  </Button>
+                <div className="flex items-center justify-end gap-1">
+                  <IconButton label="Maintenance schedule" icon={<Wrench />} onClick={() => setMaintenanceRoom(room)} />
+                  <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, room })} />
+                  <IconButton label="Delete" icon={<Trash2 />} onClick={() => setDeleting(room)} />
                 </div>
               </TableCell>
             </TableRow>

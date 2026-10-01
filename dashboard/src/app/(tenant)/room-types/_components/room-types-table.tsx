@@ -16,6 +16,7 @@ import { formatBDT } from "@/lib/format-currency";
 import { ROOM_TYPES_QUERY_KEY } from "./room-types-query";
 import { RoomTypeFormDialog } from "./room-type-form-dialog";
 import type { RoomTypeListItem } from "./types";
+import { IconButton } from "@/components/ui/icon-button";
 
 export function RoomTypesTable() {
   const queryClient = useQueryClient();
@@ -107,23 +108,9 @@ export function RoomTypesTable() {
               <TableCell>{formatBDT(roomType.basePrice)}</TableCell>
               <TableCell>{roomType.roomCount} rooms</TableCell>
               <TableCell>
-                <div className="flex items-center justify-end gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon={<Pencil />}
-                    onClick={() => setEditing({ open: true, roomType })}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon={<Trash2 />}
-                    onClick={() => setDeleting(roomType)}
-                  >
-                    Delete
-                  </Button>
+                <div className="flex items-center justify-end gap-1">
+                  <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, roomType })} />
+                  <IconButton label="Delete" icon={<Trash2 />} onClick={() => setDeleting(roomType)} />
                 </div>
               </TableCell>
             </TableRow>

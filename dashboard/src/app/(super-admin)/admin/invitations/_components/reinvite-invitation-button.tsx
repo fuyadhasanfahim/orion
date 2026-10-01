@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { OWNER_INVITATIONS_QUERY_KEY } from "./invitations-query";
@@ -27,15 +27,6 @@ export function ReinviteInvitationButton({ invitationId }: { invitationId: strin
   }
 
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      icon={<Send />}
-      loading={loading}
-      loadingText="Re-inviting…"
-      onClick={handleReinvite}
-    >
-      Re-invite
-    </Button>
+    <IconButton label="Re-invite" icon={<Send />} loading={loading} onClick={handleReinvite} />
   );
 }

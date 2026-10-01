@@ -24,6 +24,7 @@ import { FolioDialog } from "./folio-dialog";
 import { BILLING_ROLES, BILLING_VOID_ROLES, canReadBilling } from "@/lib/billing";
 import { isRoomReadyForCheckIn } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
+import { IconButton } from "@/components/ui/icon-button";
 
 const CANCELLABLE_STATUSES = new Set(["PENDING", "CONFIRMED"]);
 
@@ -130,34 +131,16 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
                 </TableCell>
                 <TableCell>{formatBDT(reservation.totalAmount)}</TableCell>
                 <TableCell>
-                  <div className="flex items-center justify-end gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      icon={<Eye />}
-                      onClick={() => setViewingId(reservation.id)}
-                    >
-                      View
-                    </Button>
+                  <div className="flex items-center justify-end gap-1">
+                    <IconButton label="View details" icon={<Eye />} onClick={() => setViewingId(reservation.id)} />
                     {showFolio && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        icon={<Wallet />}
-                        onClick={() => setFolioId(reservation.id)}
-                      >
-                        Folio
-                      </Button>
+                      <IconButton label="Open folio" icon={<Wallet />} onClick={() => setFolioId(reservation.id)} />
                     )}
-                    {editable && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        icon={<Pencil />}
-                        onClick={() => setEditing({ open: true, reservation })}
-                      >
-                        Edit
-                      </Button>
+                    {/* Keep the slot when there's nothing to edit so icons line up across rows. */}
+                    {editable ? (
+                      <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, reservation })} />
+                    ) : (
+                      <span className="size-8" aria-hidden="true" />
                     )}
                   </div>
                 </TableCell>

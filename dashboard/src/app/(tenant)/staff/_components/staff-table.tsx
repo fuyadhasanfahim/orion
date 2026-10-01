@@ -24,6 +24,7 @@ import { STAFF_QUERY_KEY } from "./staff-query";
 import { StaffDetailDialog } from "./staff-detail-dialog";
 import { TENANT_ROLE_LABEL } from "./staff-role";
 import type { StaffListResponse } from "./types";
+import { IconButton } from "@/components/ui/icon-button";
 
 const PAGE_SIZE = 20;
 
@@ -125,14 +126,7 @@ export function StaffTable() {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center justify-end">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        icon={<Eye />}
-                        onClick={() => setViewingId(member.id)}
-                      >
-                        View
-                      </Button>
+                      <IconButton label="View details" icon={<Eye />} onClick={() => setViewingId(member.id)} />
                     </div>
                   </TableCell>
                 </TableRow>
