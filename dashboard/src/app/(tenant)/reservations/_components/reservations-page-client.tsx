@@ -9,8 +9,10 @@ import { ReservationsTable } from "./reservations-table";
 import { GroupBookingDialog } from "./group-booking-dialog";
 import { FrontDeskStatCards } from "@/app/(tenant)/_components/page-stats";
 import { can } from "@/lib/tenant/access";
+import { useT } from "@/lib/i18n/provider";
 
 export function ReservationsPageClient({ access }: { access: TenantContext["access"] }) {
+  const t = useT();
   const [addOpen, setAddOpen] = React.useState(false);
   const [groupOpen, setGroupOpen] = React.useState(false);
 
@@ -18,16 +20,16 @@ export function ReservationsPageClient({ access }: { access: TenantContext["acce
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Reservations</h1>
-          <p className="text-sm text-muted-foreground">Manage your hotel&rsquo;s bookings and stays.</p>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">{t("Reservations")}</h1>
+          <p className="text-sm text-muted-foreground">{t("Manage your hotel’s bookings and stays.")}</p>
         </div>
         {can(access, "reservations.manage") && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" icon={<UsersRound />} onClick={() => setGroupOpen(true)}>
-              Group Booking
+              {t("Group Booking")}
             </Button>
             <Button icon={<Plus />} onClick={() => setAddOpen(true)}>
-              New Reservation
+              {t("New Reservation")}
             </Button>
           </div>
         )}

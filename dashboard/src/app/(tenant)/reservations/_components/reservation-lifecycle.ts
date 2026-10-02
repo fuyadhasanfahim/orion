@@ -1,3 +1,4 @@
+import { msg } from "@/lib/i18n/translate";
 import type { ReservationStatus, RoomStatus } from "./types";
 
 // Server is authoritative on the actual transitions (see
@@ -24,11 +25,11 @@ export function isRoomReadyForCheckIn(status: RoomStatus): boolean {
 }
 
 export const LIFECYCLE_ACTION_LABEL: Record<LifecycleAction, string> = {
-  confirm: "Confirm",
-  "check-in": "Check in",
-  "check-out": "Check out",
-  cancel: "Cancel",
-  "no-show": "Mark as No-show",
+  confirm: msg("Confirm"),
+  "check-in": msg("Check in"),
+  "check-out": msg("Check out"),
+  cancel: msg("Cancel"),
+  "no-show": msg("Mark as No-show"),
 };
 
 // Business-significant actions get a confirmation step; simple forward
@@ -42,11 +43,11 @@ export const LIFECYCLE_CONFIRM_COPY: Partial<
   Record<LifecycleAction, { title: string; description: string }>
 > = {
   cancel: {
-    title: "Cancel reservation?",
-    description: "This will release the room for future bookings.",
+    title: msg("Cancel reservation?"),
+    description: msg("This will release the room for future bookings."),
   },
   "no-show": {
-    title: "Mark reservation as no-show?",
-    description: "This reservation will no longer block the room.",
+    title: msg("Mark reservation as no-show?"),
+    description: msg("This reservation will no longer block the room."),
   },
 };

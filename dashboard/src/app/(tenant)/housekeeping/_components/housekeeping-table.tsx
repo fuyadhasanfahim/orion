@@ -19,6 +19,7 @@ import { ROOM_STATUS_LABEL, ROOM_STATUS_VARIANT } from "@/app/(tenant)/rooms/_co
 import { HOUSEKEEPING_QUERY_KEY } from "./housekeeping-query";
 import { HousekeepingSummary } from "./housekeeping-summary";
 import type { HousekeepingRoomItem, RoomStatus } from "./types";
+import { useT } from "@/lib/i18n/provider";
 
 
 type FilterTab = "ALL" | RoomStatus;
@@ -33,6 +34,7 @@ const FILTER_TABS: { value: FilterTab; label: string }[] = [
 ];
 
 export function HousekeepingTable({ access }: { access: TenantContext["access"] }) {
+  const t = useT();
   const canEditStatus = can(access, "rooms.status");
   const [filter, setFilter] = React.useState<FilterTab>("ALL");
 
@@ -55,10 +57,10 @@ export function HousekeepingTable({ access }: { access: TenantContext["access"] 
     return (
       <Card className="p-6">
         <PageError
-          description="Couldn't load housekeeping rooms."
+          description={t("Couldn't load housekeeping rooms.")}
           action={
             <Button variant="outline" onClick={() => refetch()}>
-              Retry
+              {t("Retry")}
             </Button>
           }
         />
@@ -95,12 +97,12 @@ export function HousekeepingTable({ access }: { access: TenantContext["access"] 
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Room</TableHead>
-              <TableHead>Room Type</TableHead>
-              <TableHead>Floor</TableHead>
-              <TableHead>Occupancy</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Action</TableHead>
+              <TableHead>{t("Room")}</TableHead>
+              <TableHead>{t("Room Type")}</TableHead>
+              <TableHead>{t("Floor")}</TableHead>
+              <TableHead>{t("Occupancy")}</TableHead>
+              <TableHead>{t("Status")}</TableHead>
+              <TableHead className="text-right">{t("Action")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -116,7 +118,7 @@ export function HousekeepingTable({ access }: { access: TenantContext["access"] 
                 </TableCell>
                 <TableCell>
                   <Badge variant={ROOM_STATUS_VARIANT[room.status]} dot>
-                    {ROOM_STATUS_LABEL[room.status]}
+                    {t(ROOM_STATUS_LABEL[room.status])}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right">

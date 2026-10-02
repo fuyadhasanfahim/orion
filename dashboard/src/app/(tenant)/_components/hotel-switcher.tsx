@@ -13,8 +13,18 @@ import {
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import type { TenantContext } from "@/lib/tenant/context";
+import { useT } from "@/lib/i18n/provider";
+import { msg } from "@/lib/i18n/translate";
 
-const roleLabel = (role: string) => role.charAt(0) + role.slice(1).toLowerCase();
+const ROLE_LABEL: Record<string, string> = {
+  OWNER: msg("Owner"),
+  ADMIN: msg("Admin"),
+  MANAGER: msg("Manager"),
+  RECEPTIONIST: msg("Receptionist"),
+  HOUSEKEEPER: msg("Housekeeper"),
+  ACCOUNTANT: msg("Accountant"),
+  MAINTENANCE: msg("Maintenance"),
+};
 
 /** For staff who work at several hotels: pick which one you're in. */
 export function HotelSwitcher({
@@ -26,6 +36,7 @@ export function HotelSwitcher({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const t = useT();
 
   async function switchTo(organizationId: string) {
     if (organizationId === current.id) return;
@@ -37,7 +48,7 @@ export function HotelSwitcher({
       // what's on screen (clear() alone leaves mounted queries showing it).
       await queryClient.resetQueries();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't switch hotels.");
+      toast.error(err instanceof ApiError ? err.message : t("Couldn't switch hotels."));
     }
   }
 
@@ -56,13 +67,13 @@ export function HotelSwitcher({
         </button>
       </DropdownTrigger>
       <DropdownContent align="start" className="w-64">
-        <DropdownLabel>Your hotels</DropdownLabel>
+        <DropdownLabel>{t("Your hotels")}</DropdownLabel>
         {hotels.map((hotel) => (
           <DropdownItem key={hotel.id} onSelect={() => switchTo(hotel.id)}>
             <Building2 />
             <span className="min-w-0 flex-1">
               <span className="block truncate">{hotel.name}</span>
-              <span className="block text-xs text-muted-foreground">{roleLabel(hotel.role)}</span>
+              <span className="block text-xs text-muted-foreground">{t(ROLE_LABEL[hotel.role] ?? hotel.role)}</span>
             </span>
             {hotel.id === current.id && <Check className="text-accent" />}
           </DropdownItem>

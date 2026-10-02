@@ -18,6 +18,7 @@ import { ReservationFormDialog } from "@/app/(tenant)/reservations/_components/r
 import { ReservationDetailDialog } from "@/app/(tenant)/reservations/_components/reservation-detail-dialog";
 import { RESERVATION_STATUS_LABEL } from "@/app/(tenant)/reservations/_components/reservation-status";
 import type { ReservationStatus } from "@/app/(tenant)/reservations/_components/types";
+import { useT } from "@/lib/i18n/provider";
 
 interface CalendarData {
   from: string;
@@ -55,6 +56,7 @@ const STAY_TONE: Record<ReservationStatus, string> = {
 };
 
 export function CalendarPageClient({ access }: { access: TenantContext["access"] }) {
+  const t = useT();
   const today = todayBusinessDate();
   const canBook = can(access, "reservations.manage");
   // Start a day back so last night's arrivals are still in view.
@@ -98,19 +100,19 @@ export function CalendarPageClient({ access }: { access: TenantContext["access"]
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Availability</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">{t("Availability")}</h1>
           <p className="text-sm text-muted-foreground">
             Which room is free on which night. {canBook && "Click an empty night to book it."}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => setFrom(addDays(from, -7))}>
+          <Button variant="outline" size="icon" aria-label={t("Previous week")} onClick={() => setFrom(addDays(from, -7))}>
             <ChevronLeft />
           </Button>
           <Button variant="outline" onClick={() => setFrom(addDays(today, -1))}>
-            Today
+            {t("Today")}
           </Button>
-          <Button variant="outline" size="icon" aria-label="Next week" onClick={() => setFrom(addDays(from, 7))}>
+          <Button variant="outline" size="icon" aria-label={t("Next week")} onClick={() => setFrom(addDays(from, 7))}>
             <ChevronRight />
           </Button>
           {canBook && (
@@ -121,7 +123,7 @@ export function CalendarPageClient({ access }: { access: TenantContext["access"]
                 setFormOpen(true);
               }}
             >
-              New Reservation
+              {t("New Reservation")}
             </Button>
           )}
         </div>
@@ -131,12 +133,12 @@ export function CalendarPageClient({ access }: { access: TenantContext["access"]
         {(["PENDING", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT"] as const).map((s) => (
           <span key={s} className="flex items-center gap-1.5">
             <span className={cn("size-3 rounded-sm border", STAY_TONE[s])} />
-            {RESERVATION_STATUS_LABEL[s]}
+            {t(RESERVATION_STATUS_LABEL[s])}
           </span>
         ))}
         <span className="flex items-center gap-1.5">
           <span className="size-3 rounded-sm border border-destructive/40 bg-destructive/15" />
-          Maintenance
+          {t("Maintenance")}
         </span>
       </div>
 
@@ -145,17 +147,17 @@ export function CalendarPageClient({ access }: { access: TenantContext["access"]
       ) : isError ? (
         <Card className="p-6">
           <PageError
-            description="Couldn't load the calendar."
+            description={t("Couldn't load the calendar.")}
             action={
               <Button variant="outline" onClick={() => refetch()}>
-                Retry
+                {t("Retry")}
               </Button>
             }
           />
         </Card>
       ) : rooms.length === 0 ? (
         <Card className="p-6">
-          <EmptyState title="No rooms yet" description="Add rooms to see their availability here." />
+          <EmptyState title={t("No rooms yet")} description={t("Add rooms to see their availability here.")} />
         </Card>
       ) : (
         <Card className="overflow-x-auto p-0">
@@ -232,7 +234,7 @@ export function CalendarPageClient({ access }: { access: TenantContext["access"]
                         key={s.id}
                         type="button"
                         onClick={() => setDetailId(s.id)}
-                        title={`${s.guestName} · ${RESERVATION_STATUS_LABEL[s.status]} · ${formatCalendarDate(s.checkInDate)} → ${formatCalendarDate(s.checkOutDate)}`}
+                        title={`${s.guestName} · ${t(RESERVATION_STATUS_LABEL[s.status])} · ${formatCalendarDate(s.checkInDate)} → ${formatCalendarDate(s.checkOutDate)}`}
                         style={{ ...span(s.checkInDate, s.checkOutDate), gridRow: 1 }}
                         className={cn(
                           "z-10 m-1 truncate rounded-md border px-1.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -251,7 +253,7 @@ export function CalendarPageClient({ access }: { access: TenantContext["access"]
             {/* Free rooms per night */}
             <div className="flex border-t border-border bg-surface-muted">
               <div className="sticky left-0 z-20 w-36 shrink-0 border-r border-border bg-surface-muted px-3 py-2 text-xs font-medium text-muted-foreground">
-                Free rooms
+                {t("Free rooms")}
               </div>
               <div className="grid flex-1" style={columns}>
                 {days.map((date) => {

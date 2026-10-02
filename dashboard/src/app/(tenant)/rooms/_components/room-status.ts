@@ -1,12 +1,13 @@
+import { msg } from "@/lib/i18n/translate";
 import type { BadgeProps } from "@/components/ui/badge";
 import type { RoomStatus } from "./types";
 
 export const ROOM_STATUS_LABEL: Record<RoomStatus, string> = {
-  CLEAN: "Clean",
-  DIRTY: "Dirty",
-  CLEANING: "Cleaning",
-  INSPECTED: "Inspected",
-  OUT_OF_SERVICE: "Out of service",
+  CLEAN: msg("Clean"),
+  DIRTY: msg("Dirty"),
+  CLEANING: msg("Cleaning"),
+  INSPECTED: msg("Inspected"),
+  OUT_OF_SERVICE: msg("Out of service"),
 };
 
 export const ROOM_STATUS_VARIANT: Record<RoomStatus, NonNullable<BadgeProps["variant"]>> = {

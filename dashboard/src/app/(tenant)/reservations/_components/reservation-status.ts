@@ -1,13 +1,14 @@
+import { msg } from "@/lib/i18n/translate";
 import type { BadgeProps } from "@/components/ui/badge";
 import type { ReservationStatus } from "./types";
 
 export const RESERVATION_STATUS_LABEL: Record<ReservationStatus, string> = {
-  PENDING: "Pending",
-  CONFIRMED: "Confirmed",
-  CHECKED_IN: "Checked In",
-  CHECKED_OUT: "Checked Out",
-  CANCELLED: "Cancelled",
-  NO_SHOW: "No Show",
+  PENDING: msg("Pending"),
+  CONFIRMED: msg("Confirmed"),
+  CHECKED_IN: msg("Checked In"),
+  CHECKED_OUT: msg("Checked Out"),
+  CANCELLED: msg("Cancelled"),
+  NO_SHOW: msg("No Show"),
 };
 
 export const RESERVATION_STATUS_VARIANT: Record<ReservationStatus, NonNullable<BadgeProps["variant"]>> = {

@@ -9,6 +9,9 @@ import { listOpenFolios } from "../billing/billing.service.js";
 
 export interface Alert {
     id: string;
+    // Stable kind + count, so the client can word it in the viewer's language.
+    kind: string;
+    count: number;
     severity: "info" | "warning" | "critical";
     title: string;
     detail: string;
@@ -65,6 +68,8 @@ export async function listAlerts(
         overdue > 0 &&
             show.frontDesk && {
                 id: `overdue:${overdue}`,
+                kind: "overdue",
+                count: overdue,
                 severity: "critical",
                 title: `${plural(overdue, "guest")} past check-out`,
                 detail: "Still checked in after their departure date — check out or extend.",
@@ -72,6 +77,8 @@ export async function listAlerts(
             },
         roomsNotReady > 0 && {
             id: `rooms-not-ready:${todayStr}:${roomsNotReady}`,
+            kind: "rooms-not-ready",
+            count: roomsNotReady,
             severity: "warning",
             title: `${plural(roomsNotReady, "arrival")} today waiting on a room`,
             detail: "The room isn't clean or inspected yet.",
@@ -80,6 +87,8 @@ export async function listAlerts(
         arrivals > 0 &&
             show.frontDesk && {
                 id: `arrivals:${todayStr}:${arrivals}`,
+                kind: "arrivals",
+                count: arrivals,
                 severity: "info",
                 title: `${plural(arrivals, "arrival")} expected today`,
                 detail: "Not checked in yet.",
@@ -88,6 +97,8 @@ export async function listAlerts(
         unconfirmed > 0 &&
             show.frontDesk && {
                 id: `unconfirmed:${todayStr}:${unconfirmed}`,
+                kind: "unconfirmed",
+                count: unconfirmed,
                 severity: "warning",
                 title: `${plural(unconfirmed, "booking")} still pending`,
                 detail: "Arriving within two days but not confirmed.",
@@ -95,6 +106,8 @@ export async function listAlerts(
             },
         myTasks > 0 && {
             id: `my-tasks:${myTasks}`,
+            kind: "my-tasks",
+            count: myTasks,
             severity: "info",
             title: `${plural(myTasks, "task")} assigned to you`,
             detail: "Open repairs or jobs with your name on them.",
@@ -103,6 +116,8 @@ export async function listAlerts(
         urgentTasks > 0 &&
             show.tasks && {
                 id: `urgent-tasks:${urgentTasks}`,
+                kind: "urgent-tasks",
+                count: urgentTasks,
                 severity: "critical",
                 title: `${plural(urgentTasks, "urgent task")} open`,
                 detail: "Marked urgent in Maintenance.",
@@ -110,6 +125,8 @@ export async function listAlerts(
             },
         owing.length > 0 && {
             id: `owing:${owing.length}`,
+            kind: "owing",
+            count: owing.length,
             severity: "warning",
             title: `${plural(owing.length, "departed guest")} still owe money`,
             detail: "Checked out with an unpaid folio balance.",

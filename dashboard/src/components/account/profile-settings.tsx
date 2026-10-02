@@ -14,6 +14,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/toast";
 import { authClient } from "@/lib/auth/client";
+import { useT } from "@/lib/i18n/provider";
 
 const nameSchema = z.object({ name: z.string().trim().min(1, "Enter your name").max(100) });
 
@@ -31,11 +32,12 @@ const passwordSchema = z
 
 /** The signed-in user's own name and password (Better Auth's user endpoints). */
 export function ProfileSettings({ name, email }: { name: string; email: string }) {
+  const t = useT();
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Profile</h1>
-        <p className="text-sm text-muted-foreground">Your name and password.</p>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">{t("Profile")}</h1>
+        <p className="text-sm text-muted-foreground">{t("Your name and password.")}</p>
       </div>
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <NameCard name={name} email={email} />
@@ -46,6 +48,7 @@ export function ProfileSettings({ name, email }: { name: string; email: string }
 }
 
 function NameCard({ name, email }: { name: string; email: string }) {
+  const t = useT();
   const router = useRouter();
   const {
     register,
@@ -69,20 +72,20 @@ function NameCard({ name, email }: { name: string; email: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Account</CardTitle>
-        <CardDescription>Shown to your team and in the activity log.</CardDescription>
+        <CardTitle>{t("Account")}</CardTitle>
+        <CardDescription>{t("Shown to your team and in the activity log.")}</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-          <FormField label="Name" error={errors.name?.message} required>
+          <FormField label={t("Name")} error={errors.name?.message} required>
             <Input prefix={<User />} autoComplete="name" {...register("name")} />
           </FormField>
-          <FormField label="Email" description="Your sign-in email can't be changed here.">
+          <FormField label={t("Email")} description={t("Your sign-in email can't be changed here.")}>
             <Input prefix={<Mail />} value={email} readOnly disabled />
           </FormField>
           <div className="flex justify-end">
-            <Button type="submit" disabled={!isDirty} loading={isSubmitting} loadingText="Saving…">
-              Save
+            <Button type="submit" disabled={!isDirty} loading={isSubmitting} loadingText={t("Saving…")}>
+              {t("Save")}
             </Button>
           </div>
         </form>
@@ -92,6 +95,7 @@ function NameCard({ name, email }: { name: string; email: string }) {
 }
 
 function PasswordCard() {
+  const t = useT();
   const {
     register,
     handleSubmit,
@@ -123,18 +127,18 @@ function PasswordCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Password</CardTitle>
-        <CardDescription>Use at least 8 characters.</CardDescription>
+        <CardTitle>{t("Password")}</CardTitle>
+        <CardDescription>{t("Use at least 8 characters.")}</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-          <FormField label="Current password" error={errors.currentPassword?.message} required>
+          <FormField label={t("Current password")} error={errors.currentPassword?.message} required>
             <PasswordInput prefix={<KeyRound />} {...register("currentPassword")} />
           </FormField>
-          <FormField label="New password" error={errors.newPassword?.message} required>
+          <FormField label={t("New password")} error={errors.newPassword?.message} required>
             <PasswordInput autoComplete="new-password" {...register("newPassword")} />
           </FormField>
-          <FormField label="Confirm new password" error={errors.confirmPassword?.message} required>
+          <FormField label={t("Confirm new password")} error={errors.confirmPassword?.message} required>
             <PasswordInput autoComplete="new-password" {...register("confirmPassword")} />
           </FormField>
           <label className="flex items-center gap-2 text-sm text-foreground">
@@ -142,11 +146,11 @@ function PasswordCard() {
               checked={signOutOthers}
               onCheckedChange={(checked) => setValue("signOutOthers", checked === true)}
             />
-            Sign out of other devices
+            {t("Sign out of other devices")}
           </label>
           <div className="flex justify-end">
-            <Button type="submit" loading={isSubmitting} loadingText="Changing…">
-              Change password
+            <Button type="submit" loading={isSubmitting} loadingText={t("Changing…")}>
+              {t("Change password")}
             </Button>
           </div>
         </form>

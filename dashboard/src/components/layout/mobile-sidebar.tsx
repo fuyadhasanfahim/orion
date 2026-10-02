@@ -7,6 +7,7 @@ import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarNav } from "./sidebar-nav";
 import type { NavGroup } from "./nav-types";
+import { useT } from "@/lib/i18n/provider";
 
 export function MobileSidebar({
   items,
@@ -18,11 +19,12 @@ export function MobileSidebar({
   footer?: React.ReactNode;
 }) {
   const [open, setOpen] = React.useState(false);
+  const t = useT();
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       <DialogPrimitive.Trigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Open navigation" className="lg:hidden">
+        <Button variant="ghost" size="icon" aria-label={t("Open navigation")} className="lg:hidden">
           <Menu />
         </Button>
       </DialogPrimitive.Trigger>
@@ -51,7 +53,7 @@ export function MobileSidebar({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Close navigation"
+                    aria-label={t("Close navigation")}
                     className="absolute top-3 right-3"
                   >
                     <X />

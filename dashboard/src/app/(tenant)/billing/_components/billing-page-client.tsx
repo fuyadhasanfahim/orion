@@ -14,6 +14,7 @@ import { InvoicesTable } from "./invoices-table";
 import { CompaniesPanel } from "./companies-panel";
 import { ShiftPanel } from "./shift-panel";
 import { can } from "@/lib/tenant/access";
+import { useT } from "@/lib/i18n/provider";
 
 // The whole billing flow in three steps — shown on the page because "where
 // did my payment go?" is the first question when it isn't on an invoice yet.
@@ -39,6 +40,7 @@ const TABS = ["open", "invoices", "companies", "shift"] as const;
 type Tab = (typeof TABS)[number];
 
 export function BillingPageClient({ access }: { access: TenantContext["access"] }) {
+  const t = useT();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -52,13 +54,13 @@ export function BillingPageClient({ access }: { access: TenantContext["access"] 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Billing</h1>
-        <p className="text-sm text-muted-foreground">Folios for stays in progress, and the invoices issued from them.</p>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">{t("Billing")}</h1>
+        <p className="text-sm text-muted-foreground">{t("Folios for stays in progress, and the invoices issued from them.")}</p>
       </div>
 
       {!canReadBilling(access) ? (
         <Card className="p-6">
-          <EmptyState icon={<Lock />} title="No access" description="Your role doesn't include billing." />
+          <EmptyState icon={<Lock />} title={t("No access")} description={t("Your role doesn't include billing.")} />
         </Card>
       ) : (
         <>
@@ -80,10 +82,10 @@ export function BillingPageClient({ access }: { access: TenantContext["access"] 
 
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList>
-              <TabsTrigger value="open">Open folios</TabsTrigger>
-              <TabsTrigger value="invoices">Invoices</TabsTrigger>
-              <TabsTrigger value="companies">Companies</TabsTrigger>
-              <TabsTrigger value="shift">Shift close</TabsTrigger>
+              <TabsTrigger value="open">{t("Open folios")}</TabsTrigger>
+              <TabsTrigger value="invoices">{t("Invoices")}</TabsTrigger>
+              <TabsTrigger value="companies">{t("Companies")}</TabsTrigger>
+              <TabsTrigger value="shift">{t("Shift close")}</TabsTrigger>
             </TabsList>
             <TabsContent value="open" className="mt-4">
               <OpenFoliosTable access={access} />

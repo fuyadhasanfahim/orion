@@ -32,6 +32,7 @@ import type { GuestSummary, ReservationListItem, RoomOption } from "./types";
 import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 import { RATE_PLANS_QUERY_KEY, type RatePlan } from "@/app/(tenant)/rate-plans/_components/types";
 import { useStayQuote } from "@/app/(tenant)/rate-plans/_components/use-stay-quote";
+import { useT } from "@/lib/i18n/provider";
 
 const schema = z
   .object({
@@ -86,6 +87,7 @@ export function ReservationFormDialog({
   /** New reservation only: start with this room and these dates (e.g. from the calendar). */
   prefill?: { roomId: string; checkInDate: string; checkOutDate: string };
 }) {
+  const t = useT();
   const queryClient = useQueryClient();
   const {
     register,
@@ -252,8 +254,8 @@ export function ReservationFormDialog({
 
         {noRooms ? (
           <DialogBody>
-            <Alert variant="warning" title="Add a room first">
-              You need at least one room in your inventory before you can create a reservation.
+            <Alert variant="warning" title={t("Add a room first")}>
+              {t("You need at least one room in your inventory before you can create a reservation.")}
             </Alert>
           </DialogBody>
         ) : (
@@ -261,21 +263,21 @@ export function ReservationFormDialog({
             <DialogBody className="space-y-4">
               {/* Phone first: it's how a returning guest is found, and a match
                   fills in the name and email below. */}
-              <FormField label="Guest Phone" error={errors.guestPhone?.message} required>
+              <FormField label={t("Guest Phone")} error={errors.guestPhone?.message} required>
                 <Input placeholder="01XXXXXXXXX" prefix={<Phone />} autoFocus {...register("guestPhone")} />
               </FormField>
               {showExistingGuestIndicator && (
                 <p className="flex items-center gap-1.5 text-xs text-success">
                   <BadgeCheck className="size-3.5" />
-                  Existing guest — name and email filled in from their last visit.
+                  {t("Existing guest — name and email filled in from their last visit.")}
                 </p>
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <FormField label="Guest Name" error={errors.guestName?.message} required>
-                  <Input placeholder="John Doe" prefix={<User />} {...register("guestName")} />
+                <FormField label={t("Guest Name")} error={errors.guestName?.message} required>
+                  <Input placeholder={t("John Doe")} prefix={<User />} {...register("guestName")} />
                 </FormField>
-                <FormField label="Guest Email" error={errors.guestEmail?.message} optional>
+                <FormField label={t("Guest Email")} error={errors.guestEmail?.message} optional>
                   <Input
                     type="email"
                     placeholder="john@example.com"
@@ -285,7 +287,7 @@ export function ReservationFormDialog({
                 </FormField>
               </div>
 
-              <FormField label="Room" error={errors.roomId?.message} required>
+              <FormField label={t("Room")} error={errors.roomId?.message} required>
                 <Controller
                   control={control}
                   name="roomId"
@@ -331,7 +333,7 @@ export function ReservationFormDialog({
               )}
 
               {pickablePlans.length > 0 && (
-                <FormField label="Rate plan" optional>
+                <FormField label={t("Rate plan")} optional>
                   <Controller
                     control={control}
                     name="ratePlanId"
@@ -341,7 +343,7 @@ export function ReservationFormDialog({
                           {pickablePlans.find((p) => p.id === field.value)?.name ?? "Standard rates"}
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value={NO_PLAN}>Standard rates</SelectItem>
+                          <SelectItem value={NO_PLAN}>{t("Standard rates")}</SelectItem>
                           {pickablePlans.map((p) => (
                             <SelectItem key={p.id} value={p.id}>
                               {p.name}
@@ -355,7 +357,7 @@ export function ReservationFormDialog({
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <FormField label="Check-in" error={errors.checkInDate?.message} required>
+                <FormField label={t("Check-in")} error={errors.checkInDate?.message} required>
                   <Controller
                     control={control}
                     name="checkInDate"
@@ -363,12 +365,12 @@ export function ReservationFormDialog({
                       <DatePicker
                         value={field.value}
                         onChange={field.onChange}
-                        placeholder="Select date"
+                        placeholder={t("Select date")}
                       />
                     )}
                   />
                 </FormField>
-                <FormField label="Check-out" error={errors.checkOutDate?.message} required>
+                <FormField label={t("Check-out")} error={errors.checkOutDate?.message} required>
                   <Controller
                     control={control}
                     name="checkOutDate"
@@ -377,7 +379,7 @@ export function ReservationFormDialog({
                         value={field.value}
                         onChange={field.onChange}
                         minDate={minCheckOutDate}
-                        placeholder="Select date"
+                        placeholder={t("Select date")}
                       />
                     )}
                   />
@@ -395,24 +397,24 @@ export function ReservationFormDialog({
                   </div>
                   {reservation && (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      At current rates — nights already booked keep their price unless the room type or plan changes.
+                      {t("At current rates — nights already booked keep their price unless the room type or plan changes.")}
                     </p>
                   )}
                 </div>
               )}
 
-              <FormField label="Notes" error={errors.notes?.message} optional>
-                <Textarea placeholder="Late arrival, extra pillows, etc." rows={3} {...register("notes")} />
+              <FormField label={t("Notes")} error={errors.notes?.message} optional>
+                <Textarea placeholder={t("Late arrival, extra pillows, etc.")} rows={3} {...register("notes")} />
               </FormField>
             </DialogBody>
             <DialogFooter>
               <DialogClose asChild>
                 <Button type="button" variant="ghost">
-                  Cancel
+                  {t("Cancel")}
                 </Button>
               </DialogClose>
-              <Button type="submit" loading={isSubmitting} loadingText="Saving…">
-                Save
+              <Button type="submit" loading={isSubmitting} loadingText={t("Saving…")}>
+                {t("Save")}
               </Button>
             </DialogFooter>
           </form>
@@ -422,7 +424,7 @@ export function ReservationFormDialog({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost">
-                Cancel
+                {t("Cancel")}
               </Button>
             </DialogClose>
           </DialogFooter>

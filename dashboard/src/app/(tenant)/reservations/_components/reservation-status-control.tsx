@@ -34,6 +34,7 @@ import {
 import type { ReservationListItem } from "./types";
 import { CheckOutDialog, ExtendStayDialog, MoveRoomDialog } from "./stay-dialogs";
 import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
+import { useT } from "@/lib/i18n/provider";
 
 /**
  * Status badge that doubles as the reservation's lifecycle control: clicking
@@ -51,6 +52,7 @@ export function ReservationStatusControl({
   reservation: ReservationListItem;
   canEdit: boolean;
 }) {
+  const t = useT();
   const queryClient = useQueryClient();
   const [pendingAction, setPendingAction] = React.useState<LifecycleAction | null>(null);
   const [confirmAction, setConfirmAction] = React.useState<LifecycleAction | null>(null);
@@ -59,7 +61,7 @@ export function ReservationStatusControl({
 
   const badge = (
     <Badge variant={RESERVATION_STATUS_VARIANT[reservation.status]} dot>
-      {RESERVATION_STATUS_LABEL[reservation.status]}
+      {t(RESERVATION_STATUS_LABEL[reservation.status])}
     </Badge>
   );
 
@@ -70,7 +72,7 @@ export function ReservationStatusControl({
     setPendingAction(action);
     try {
       await api.post(`/api/reservations/${reservation.id}/${action}`);
-      toast.success("Reservation updated.");
+      toast.success(t("Reservation updated."));
       setConfirmAction(null);
       // Check-in/out also change the room side (check-out marks it DIRTY,
       // occupancy flips), so the room and housekeeping views refresh too.
@@ -86,7 +88,7 @@ export function ReservationStatusControl({
       ]);
     } catch (err) {
       const message =
-        err instanceof ApiError ? err.message : "Couldn't update this reservation. Please try again.";
+        err instanceof ApiError ? err.message : t("Couldn't update this reservation. Please try again.");
       toast.error(message);
     } finally {
       setPendingAction(null);
@@ -100,7 +102,7 @@ export function ReservationStatusControl({
     reservation.checkInDate > todayBusinessDate()
       ? `Arrives ${formatCalendarDate(reservation.checkInDate)}`
       : !isRoomReadyForCheckIn(reservation.roomStatus)
-        ? `Room is ${ROOM_STATUS_LABEL[reservation.roomStatus].toLowerCase()} — not ready`
+        ? t("Room is {status} — not ready", { status: t(ROOM_STATUS_LABEL[reservation.roomStatus]).toLowerCase() })
         : null;
 
   return (
@@ -114,14 +116,17 @@ export function ReservationStatusControl({
             "focus-visible:ring-2 focus-visible:ring-ring",
             "disabled:cursor-not-allowed disabled:opacity-50",
           )}
-          aria-label={`Change status for ${reservation.guestName}'s reservation (currently ${RESERVATION_STATUS_LABEL[reservation.status]})`}
+          aria-label={t("Change status for {guest}'s reservation (currently {status})", {
+            guest: reservation.guestName,
+            status: t(RESERVATION_STATUS_LABEL[reservation.status]),
+          })}
         >
           {busy ? (
             <Spinner size="sm" className="size-3" />
           ) : (
             <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
           )}
-          {RESERVATION_STATUS_LABEL[reservation.status]}
+          {t(RESERVATION_STATUS_LABEL[reservation.status])}
           <ChevronDown className="size-3" aria-hidden="true" />
         </DropdownTrigger>
         <DropdownContent align="start">
@@ -146,11 +151,11 @@ export function ReservationStatusControl({
               >
                 {blocked ? (
                   <span className="flex flex-col">
-                    <span>{LIFECYCLE_ACTION_LABEL[action]}</span>
+                    <span>{t(LIFECYCLE_ACTION_LABEL[action])}</span>
                     <span className="text-xs text-muted-foreground">{checkInBlockedReason}</span>
                   </span>
                 ) : (
-                  LIFECYCLE_ACTION_LABEL[action]
+                  t(LIFECYCLE_ACTION_LABEL[action])
                 )}
               </DropdownItem>
             );
@@ -172,9 +177,9 @@ export function ReservationStatusControl({
       <ConfirmModal
         open={confirmAction !== null}
         onOpenChange={(open) => !open && setConfirmAction(null)}
-        title={confirmAction ? LIFECYCLE_CONFIRM_COPY[confirmAction]!.title : ""}
-        description={confirmAction ? LIFECYCLE_CONFIRM_COPY[confirmAction]!.description : undefined}
-        confirmText={confirmAction ? LIFECYCLE_ACTION_LABEL[confirmAction] : "Confirm"}
+        title={confirmAction ? t(LIFECYCLE_CONFIRM_COPY[confirmAction]!.title) : ""}
+        description={confirmAction ? t(LIFECYCLE_CONFIRM_COPY[confirmAction]!.description) : undefined}
+        confirmText={t(confirmAction ? LIFECYCLE_ACTION_LABEL[confirmAction] : "Confirm")}
         destructive
         loading={confirmAction !== null && pendingAction === confirmAction}
         onConfirm={() => confirmAction && runAction(confirmAction)}

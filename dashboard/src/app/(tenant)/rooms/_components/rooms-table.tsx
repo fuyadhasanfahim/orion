@@ -24,9 +24,11 @@ import { formatCalendarDate } from "@/lib/format-date";
 import type { RoomListItem } from "./types";
 import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 import { IconButton } from "@/components/ui/icon-button";
+import { useT } from "@/lib/i18n/provider";
 
 
 export function RoomsTable({ access }: { access: TenantContext["access"] }) {
+  const t = useT();
   const queryClient = useQueryClient();
   const canEditStatus = can(access, "rooms.status");
   const canManageRooms = can(access, "rooms.manage");
@@ -76,10 +78,10 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
     return (
       <Card className="p-6">
         <PageError
-          description="Couldn't load rooms."
+          description={t("Couldn't load rooms.")}
           action={
             <Button variant="outline" onClick={() => refetch()}>
-              Retry
+              {t("Retry")}
             </Button>
           }
         />
@@ -94,8 +96,8 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
       <Card className="p-6">
         <EmptyState
           icon={<BedDouble />}
-          title="No rooms yet"
-          description="Add your first room to start building your hotel's inventory."
+          title={t("No rooms yet")}
+          description={t("Add your first room to start building your hotel's inventory.")}
         />
       </Card>
     );
@@ -106,13 +108,13 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Room</TableHead>
-            <TableHead>Room Type</TableHead>
-            <TableHead>Floor</TableHead>
-            <TableHead>Capacity</TableHead>
-            <TableHead>Base Price</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead>{t("Room")}</TableHead>
+            <TableHead>{t("Room Type")}</TableHead>
+            <TableHead>{t("Floor")}</TableHead>
+            <TableHead>{t("Capacity")}</TableHead>
+            <TableHead>{t("Base Price")}</TableHead>
+            <TableHead>{t("Status")}</TableHead>
+            <TableHead className="text-right">{t("Actions")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -135,11 +137,11 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
               </TableCell>
               <TableCell>
                 <div className="flex items-center justify-end gap-1">
-                  <IconButton label="Maintenance schedule" icon={<Wrench />} onClick={() => setMaintenanceRoom(room)} />
+                  <IconButton label={t("Maintenance schedule")} icon={<Wrench />} onClick={() => setMaintenanceRoom(room)} />
                   {canManageRooms && (
                     <>
-                      <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, room })} />
-                      <IconButton label="Delete" icon={<Trash2 />} onClick={() => setDeleting(room)} />
+                      <IconButton label={t("Edit")} icon={<Pencil />} onClick={() => setEditing({ open: true, room })} />
+                      <IconButton label={t("Delete")} icon={<Trash2 />} onClick={() => setDeleting(room)} />
                     </>
                   )}
                 </div>
@@ -164,9 +166,9 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
       <ConfirmModal
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title="Delete room"
+        title={t("Delete room")}
         description={deleting ? `Delete room "${deleting.roomNumber}"? This cannot be undone.` : undefined}
-        confirmText="Delete"
+        confirmText={t("Delete")}
         destructive
         loading={deleteLoading}
         onConfirm={handleDelete}

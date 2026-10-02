@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { useT } from "@/lib/i18n/provider";
 
 export function PlatformViewBanner({ organizationName }: { organizationName: string }) {
+  const t = useT();
   const router = useRouter();
 
   async function handleExit() {
@@ -21,7 +23,7 @@ export function PlatformViewBanner({ organizationName }: { organizationName: str
         Viewing as Platform Admin — <span className="font-semibold">{organizationName}</span>
       </span>
       <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={handleExit}>
-        Exit
+        {t("Exit")}
       </Button>
     </div>
   );

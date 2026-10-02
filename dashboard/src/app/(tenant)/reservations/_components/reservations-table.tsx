@@ -25,11 +25,13 @@ import { canReadBilling } from "@/lib/billing";
 import { isRoomReadyForCheckIn } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
 import { IconButton } from "@/components/ui/icon-button";
+import { useT } from "@/lib/i18n/provider";
 
 const CANCELLABLE_STATUSES = new Set(["PENDING", "CONFIRMED"]);
 
 
 export function ReservationsTable({ access }: { access: TenantContext["access"] }) {
+  const t = useT();
   const canEditStatus = can(access, "reservations.manage");
   const [editing, setEditing] = React.useState<{ open: boolean; reservation: ReservationListItem | null }>({
     open: false,
@@ -58,10 +60,10 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
     return (
       <Card className="p-6">
         <PageError
-          description="Couldn't load reservations."
+          description={t("Couldn't load reservations.")}
           action={
             <Button variant="outline" onClick={() => refetch()}>
-              Retry
+              {t("Retry")}
             </Button>
           }
         />
@@ -76,8 +78,8 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
       <Card className="p-6">
         <EmptyState
           icon={<CalendarCheck />}
-          title="No reservations yet"
-          description="Create your first reservation to start booking guests into rooms."
+          title={t("No reservations yet")}
+          description={t("Create your first reservation to start booking guests into rooms.")}
         />
       </Card>
     );
@@ -88,15 +90,15 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Guest</TableHead>
-            <TableHead>Room</TableHead>
-            <TableHead>Room Type</TableHead>
-            <TableHead>Check-in</TableHead>
-            <TableHead>Check-out</TableHead>
-            <TableHead>Nights</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Total</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead>{t("Guest")}</TableHead>
+            <TableHead>{t("Room")}</TableHead>
+            <TableHead>{t("Room Type")}</TableHead>
+            <TableHead>{t("Check-in")}</TableHead>
+            <TableHead>{t("Check-out")}</TableHead>
+            <TableHead>{t("Nights")}</TableHead>
+            <TableHead>{t("Status")}</TableHead>
+            <TableHead>{t("Total")}</TableHead>
+            <TableHead className="text-right">{t("Actions")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -119,9 +121,9 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
                     {reservation.status === "CONFIRMED" && !isRoomReadyForCheckIn(reservation.roomStatus) && (
                       <Badge
                         variant={ROOM_STATUS_VARIANT[reservation.roomStatus]}
-                        title="Room must be Clean or Inspected before check-in"
+                        title={t("Room must be Clean or Inspected before check-in")}
                       >
-                        {ROOM_STATUS_LABEL[reservation.roomStatus]}
+                        {t(ROOM_STATUS_LABEL[reservation.roomStatus])}
                       </Badge>
                     )}
                   </div>
@@ -136,13 +138,13 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
                 <TableCell>{formatBDT(reservation.totalAmount)}</TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-1">
-                    <IconButton label="View details" icon={<Eye />} onClick={() => setViewingId(reservation.id)} />
+                    <IconButton label={t("View details")} icon={<Eye />} onClick={() => setViewingId(reservation.id)} />
                     {showFolio && (
-                      <IconButton label="Open folio" icon={<Wallet />} onClick={() => setFolioId(reservation.id)} />
+                      <IconButton label={t("Open folio")} icon={<Wallet />} onClick={() => setFolioId(reservation.id)} />
                     )}
                     {/* Keep the slot when there's nothing to edit so icons line up across rows. */}
                     {editable ? (
-                      <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, reservation })} />
+                      <IconButton label={t("Edit")} icon={<Pencil />} onClick={() => setEditing({ open: true, reservation })} />
                     ) : (
                       <span className="size-8" aria-hidden="true" />
                     )}
