@@ -31,7 +31,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="contents print:hidden">
-          <Header user={session.user} organization={tenant.organization} access={tenant.access} />
+          <Header
+            user={session.user}
+            organization={tenant.organization}
+            access={tenant.access}
+            hotels={tenant.hotels ?? []}
+          />
         </div>
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 print:p-0">{children}</main>
       </div>

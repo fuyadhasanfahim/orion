@@ -27,33 +27,29 @@ export async function loadMemberPermissions(
 }
 
 // The one place that resolves "which organization does this authenticated
-// user belong to." Every tenant-scoped route (rooms, reservations, guests,
-// ...) should eventually gate through this rather than trusting a
-// client-supplied organizationId.
-async function findMembership(userId: string) {
-    // orderBy is a placeholder tie-breaker for the not-yet-supported case of
-    // a user in multiple organizations — today every user has at most one.
-    const membership = await prisma.organizationMembership.findFirst({
+// user belong to." Every tenant-scoped route gates through this rather than
+// trusting a client-supplied organizationId. A user may belong to several
+// hotels: the active-hotel preference picks one of *their* memberships,
+// otherwise the oldest wins.
+async function findMembership(userId: string, preferredOrganizationId: string | null) {
+    const memberships = await prisma.organizationMembership.findMany({
         where: { userId },
         include: { organization: true },
         orderBy: { createdAt: "asc" },
     });
-
+    const membership =
+        memberships.find((m) => m.organizationId === preferredOrganizationId) ?? memberships[0];
     if (!membership) {
         throw new AppError(403, "No organization membership found for this account");
     }
-    if (!membership.organization) {
-        throw new AppError(404, "Tenant organization not found");
-    }
-
-    return membership;
-}
-
-export async function getTenantMembership(
-    userId: string,
-): Promise<{ organizationId: string; role: string }> {
-    const membership = await findMembership(userId);
-    return { organizationId: membership.organizationId, role: membership.role };
+    return {
+        membership,
+        hotels: memberships.map((m) => ({
+            id: m.organizationId,
+            name: m.organization.name,
+            role: m.role,
+        })),
+    };
 }
 
 export interface GetTenantContextParams {
@@ -64,6 +60,9 @@ export interface GetTenantContextParams {
     // Only ever set for a validated SUPER_ADMIN session (see
     // readPlatformViewOrganizationId) — never a client-supplied value.
     viewOrganizationId: string | null;
+    // Staff: the hotel they last switched to (signed cookie); a preference
+    // only — it must match one of their memberships.
+    activeOrganizationId?: string | null;
 }
 
 export async function getTenantContext(params: GetTenantContextParams): Promise<TenantContext> {
@@ -100,10 +99,14 @@ export async function getTenantContext(params: GetTenantContextParams): Promise<
                 role: "SUPER_ADMIN",
                 permissions: platformViewPermissions(),
             },
+            hotels: [],
         };
     }
 
-    const membership = await findMembership(userId);
+    const { membership, hotels } = await findMembership(
+        userId,
+        params.activeOrganizationId ?? null,
+    );
     const organization = membership.organization;
 
     return {
@@ -127,5 +130,6 @@ export async function getTenantContext(params: GetTenantContextParams): Promise<
                 membership.role,
             ),
         },
+        hotels,
     };
 }

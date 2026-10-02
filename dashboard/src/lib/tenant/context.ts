@@ -18,6 +18,8 @@ export interface TenantContext {
   access:
     | { mode: "TENANT"; role: string; permissions: string[] }
     | { mode: "PLATFORM_VIEW"; role: "SUPER_ADMIN"; permissions: string[] };
+  /** Every hotel this user works at (switcher); empty in platform view. */
+  hotels: { id: string; name: string; role: string }[];
 }
 
 // Cached per request (React `cache`) so layout + page can both call this

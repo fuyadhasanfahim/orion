@@ -40,7 +40,9 @@ export function proxy(request: NextRequest) {
 
   if (isPreSessionPath) {
     const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
+    // Already signed in and invited to (another) hotel: accept it as this
+    // account rather than being bounced to the dashboard.
+    url.pathname = pathname === "/invitation" && url.searchParams.get("token") ? "/join" : "/dashboard";
     return NextResponse.redirect(url);
   }
 

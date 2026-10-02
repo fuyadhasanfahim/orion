@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../core/errors.js";
 import { getTenantContext } from "../modules/tenant/tenant.service.js";
-import { readPlatformViewOrganizationId } from "../lib/platform-view-cookie.js";
+import { readActiveHotelId, readPlatformViewOrganizationId } from "../lib/platform-view-cookie.js";
 import type { AuthedRequest } from "./require-session.js";
 import type { TenantContext } from "../modules/tenant/tenant.types.js";
 import {
@@ -28,22 +28,27 @@ export interface TenantScopedRequest extends AuthedRequest {
 // instead of trusting a client-supplied organizationId. For a Super Admin
 // this only ever comes from the signed platform-view cookie, never from an
 // OrganizationMembership.
+/** The session plus the signed org cookies, as getTenantContext wants them. */
+export function tenantContextParams(req: Request) {
+    const { userId, userName, userEmail, platformRole } = (req as AuthedRequest).session;
+    const superAdmin = platformRole === "SUPER_ADMIN";
+    return {
+        userId,
+        userName,
+        userEmail,
+        platformRole,
+        viewOrganizationId: superAdmin ? readPlatformViewOrganizationId(req, userId) : null,
+        activeOrganizationId: superAdmin ? null : readActiveHotelId(req, userId),
+    };
+}
+
 export async function requireTenantContext(
     req: Request,
     _res: Response,
     next: NextFunction,
 ): Promise<void> {
     try {
-        const { userId, userName, userEmail, platformRole } = (req as AuthedRequest).session;
-        const viewOrganizationId =
-            platformRole === "SUPER_ADMIN" ? readPlatformViewOrganizationId(req, userId) : null;
-        const context = await getTenantContext({
-            userId,
-            userName,
-            userEmail,
-            platformRole,
-            viewOrganizationId,
-        });
+        const context = await getTenantContext(tenantContextParams(req));
         (req as TenantScopedRequest).tenant = {
             organizationId: context.organization.id,
             access: context.access,

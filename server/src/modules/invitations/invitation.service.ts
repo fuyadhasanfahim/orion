@@ -159,7 +159,7 @@ export async function acceptInvitation(
     token: string,
     acceptedByEmail: string,
     acceptedByUserId: string,
-): Promise<void> {
+): Promise<{ organizationId: string | null }> {
     const invitation = await prisma.invitation.findUnique({
         where: { tokenHash: hashToken(token) },
     });
@@ -209,7 +209,7 @@ export async function acceptInvitation(
                 create: { userId: acceptedByUserId, organizationId, role },
             });
         });
-        return;
+        return { organizationId };
     }
 
     // LEGACY / any other type: existing behavior unchanged.
@@ -220,6 +220,7 @@ export async function acceptInvitation(
     if (result.count === 0) {
         throw new AppError(400, "This invitation has already been used");
     }
+    return { organizationId: null };
 }
 
 // Re-sends an existing invitation IN PLACE: a fresh token/tokenHash (via the

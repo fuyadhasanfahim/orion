@@ -11,15 +11,18 @@ import { SidebarUser } from "@/components/layout/sidebar-user";
 import { Breadcrumb } from "./breadcrumb";
 import { navForAccess } from "./nav-config";
 import { PlatformViewBanner } from "./platform-view-banner";
+import { HotelSwitcher } from "./hotel-switcher";
 
 export function Header({
   user,
   organization,
   access,
+  hotels,
 }: {
   user: SessionUser;
   organization: TenantContext["organization"];
   access: TenantContext["access"];
+  hotels: TenantContext["hotels"];
 }) {
   return (
     <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-glass-surface px-4 py-3 backdrop-blur-xl sm:px-6">
@@ -27,14 +30,17 @@ export function Header({
         items={navForAccess(access)}
         footer={<SidebarUser name={user.name} email={user.email} settingsHref="/settings" />}
       />
-      {/* Real organization identity from the resolved tenant context — not
-          switchable yet, just an accurate label for the current tenant. */}
-      <div className="flex min-w-0 items-center gap-2 px-2">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <Building2 className="size-3.5" />
-        </span>
-        <span className="truncate text-sm font-medium text-foreground">{organization.name}</span>
-      </div>
+      {/* The resolved tenant; a switcher when the user works at several hotels. */}
+      {hotels.length > 1 ? (
+        <HotelSwitcher current={organization} hotels={hotels} />
+      ) : (
+        <div className="flex min-w-0 items-center gap-2 px-2">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+            <Building2 className="size-3.5" />
+          </span>
+          <span className="truncate text-sm font-medium text-foreground">{organization.name}</span>
+        </div>
+      )}
       <div className="hidden h-5 w-px bg-border sm:block" />
       <div className="hidden sm:block">
         <Breadcrumb />

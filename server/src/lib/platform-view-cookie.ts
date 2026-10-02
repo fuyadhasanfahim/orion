@@ -27,31 +27,29 @@ function parseCookieHeader(header: string | undefined): Record<string, string> {
     return cookies;
 }
 
-export function setPlatformViewCookie(
+function setSignedOrgCookie(
     res: Response,
-    adminUserId: string,
+    name: string,
+    userId: string,
     organizationId: string,
+    maxAge: number,
 ): void {
-    const payload = `${adminUserId}:${organizationId}`;
-    res.cookie(COOKIE_NAME, `${payload}:${sign(payload)}`, {
+    const payload = `${userId}:${organizationId}`;
+    res.cookie(name, `${payload}:${sign(payload)}`, {
         httpOnly: true,
         sameSite: "lax",
         secure: env.NODE_ENV === "production",
         path: "/",
-        maxAge: MAX_AGE_MS,
+        maxAge,
     });
 }
 
-export function clearPlatformViewCookie(res: Response): void {
-    res.clearCookie(COOKIE_NAME, { path: "/" });
-}
-
-// Returns the viewed organizationId only when the cookie is present,
-// correctly signed, and bound to this exact authenticated Super Admin's
-// userId. A tampered value, or one carried over from a different account,
-// fails verification and yields null rather than an organization ID.
-export function readPlatformViewOrganizationId(req: Request, adminUserId: string): string | null {
-    const raw = parseCookieHeader(req.headers.cookie)[COOKIE_NAME];
+// Returns the organizationId only when the cookie is present, correctly
+// signed, and bound to this exact authenticated user's userId. A tampered
+// value, or one carried over from a different account, fails verification
+// and yields null rather than an organization ID.
+function readSignedOrgCookie(req: Request, name: string, userId: string): string | null {
+    const raw = parseCookieHeader(req.headers.cookie)[name];
     if (!raw) return null;
 
     const lastColon = raw.lastIndexOf(":");
@@ -63,7 +61,38 @@ export function readPlatformViewOrganizationId(req: Request, adminUserId: string
     const actual = Buffer.from(signature);
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
 
-    const [userId, organizationId] = payload.split(":");
-    if (userId !== adminUserId || !organizationId) return null;
+    const [boundUserId, organizationId] = payload.split(":");
+    if (boundUserId !== userId || !organizationId) return null;
     return organizationId;
+}
+
+export function setPlatformViewCookie(
+    res: Response,
+    adminUserId: string,
+    organizationId: string,
+): void {
+    setSignedOrgCookie(res, COOKIE_NAME, adminUserId, organizationId, MAX_AGE_MS);
+}
+
+export function clearPlatformViewCookie(res: Response): void {
+    res.clearCookie(COOKIE_NAME, { path: "/" });
+}
+
+export function readPlatformViewOrganizationId(req: Request, adminUserId: string): string | null {
+    return readSignedOrgCookie(req, COOKIE_NAME, adminUserId);
+}
+
+// ─── Active hotel (staff who belong to several) ────────────────────────────
+// Which of the user's hotels they're working in. Only a preference — the
+// tenant context still requires a real membership in that hotel and falls
+// back to the first one otherwise.
+const ACTIVE_HOTEL_COOKIE = "orion_active_hotel";
+const ACTIVE_HOTEL_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 365;
+
+export function setActiveHotelCookie(res: Response, userId: string, organizationId: string): void {
+    setSignedOrgCookie(res, ACTIVE_HOTEL_COOKIE, userId, organizationId, ACTIVE_HOTEL_MAX_AGE_MS);
+}
+
+export function readActiveHotelId(req: Request, userId: string): string | null {
+    return readSignedOrgCookie(req, ACTIVE_HOTEL_COOKIE, userId);
 }

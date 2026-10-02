@@ -18,4 +18,6 @@ export interface TenantContext {
     access:
         | { mode: "TENANT"; role: TenantRole; permissions: Permission[] }
         | { mode: "PLATFORM_VIEW"; role: "SUPER_ADMIN"; permissions: Permission[] };
+    // Every hotel this user works at (for the switcher); empty in platform view.
+    hotels: { id: string; name: string; role: TenantRole }[];
 }

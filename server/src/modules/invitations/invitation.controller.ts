@@ -8,6 +8,7 @@ import {
 } from "./invitation.service.js";
 import type { AuthedRequest } from "../../middlewares/require-session.js";
 import { AppError } from "../../core/errors.js";
+import { setActiveHotelCookie } from "../../lib/platform-view-cookie.js";
 
 export async function sendInvitationHandler(
     req: Request,
@@ -52,7 +53,9 @@ export async function acceptInvitationHandler(
         if (typeof token !== "string" || !token)
             throw new AppError(400, "Missing invitation token");
         const { userId, userEmail } = (req as AuthedRequest).session;
-        await acceptInvitation(token, userEmail, userId);
+        const { organizationId } = await acceptInvitation(token, userEmail, userId);
+        // Someone who already works elsewhere lands in the hotel they just joined.
+        if (organizationId) setActiveHotelCookie(res, userId, organizationId);
         res.status(200).json({ message: "Invitation accepted" });
     } catch (err) {
         next(err);

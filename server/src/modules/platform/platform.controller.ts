@@ -17,7 +17,11 @@ import {
     getPlatformSummary,
     assertOrganizationExists,
 } from "./platform.service.js";
-import { setPlatformViewCookie, clearPlatformViewCookie } from "../../lib/platform-view-cookie.js";
+import {
+    setPlatformViewCookie,
+    clearPlatformViewCookie,
+    setActiveHotelCookie,
+} from "../../lib/platform-view-cookie.js";
 import type { AuthedRequest } from "../../middlewares/require-session.js";
 
 export async function sendOwnerInvitationHandler(
@@ -88,6 +92,8 @@ export async function createOrganizationHandler(
         const input = createOrganizationSchema.parse(req.body);
         const { userId, userEmail } = (req as AuthedRequest).session;
         const result = await createOrganizationForInvitedOwner(userId, userEmail, input);
+        // An owner opening a second hotel starts working in the new one.
+        setActiveHotelCookie(res, userId, result.organizationId);
         res.status(201).json(result);
     } catch (err) {
         next(err);

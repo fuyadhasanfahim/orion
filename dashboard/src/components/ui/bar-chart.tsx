@@ -41,8 +41,9 @@ export function BarChart({
       <div className="flex gap-2">
         {/* y-axis labels */}
         <div className="relative w-14 shrink-0 text-right text-[10px] text-muted-foreground" style={{ height }}>
-          {ticks.map((t) => (
-            <span key={t} className="absolute right-0 -translate-y-1/2" style={{ top: `${((max - t) / span) * 100}%` }}>
+          {/* Keyed by position: an all-zero series has ticks [0, 0, 0]. */}
+          {ticks.map((t, i) => (
+            <span key={i} className="absolute right-0 -translate-y-1/2" style={{ top: `${((max - t) / span) * 100}%` }}>
               {format(t)}
             </span>
           ))}
@@ -50,9 +51,9 @@ export function BarChart({
 
         <div className="relative min-w-0 flex-1" style={{ height }} aria-hidden="true">
           {/* recessive gridlines */}
-          {ticks.map((t) => (
+          {ticks.map((t, i) => (
             <div
-              key={t}
+              key={i}
               className={cn(
                 "absolute inset-x-0 border-t",
                 t === 0 ? "border-border-strong" : "border-border/50 border-dashed",
