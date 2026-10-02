@@ -9,6 +9,8 @@
         "start": "node --env-file=.env dist/server.js",
         "lint": "eslint .",
         "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "tsx --env-file=.env --test \"src/**/*.test.ts\"",
+        "test:e2e": "pnpm -s check:rooms && pnpm -s check:reservations && pnpm -s check:guests && pnpm -s check:housekeeping && pnpm -s check:room-readiness && pnpm -s check:billing && pnpm -s check:permissions && pnpm -s check:reports && pnpm -s check:rate-plans && pnpm -s check:tasks && pnpm -s check:companies && pnpm -s check:notifications && pnpm -s check:multi-hotel && pnpm -s check:platform-admin && pnpm -s check:staff && pnpm -s check:staff-management && pnpm -s check:invitation-directory && pnpm -s check:invitation-management && pnpm -s check:invitation-onboarding",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "prisma:generate": "node --env-file=.env node_modules/prisma/build/index.js generate",
