@@ -20,6 +20,7 @@ import {
     applyDiscountHandler,
     voidInvoiceHandler,
     getReceiptHandler,
+    emailInvoiceHandler,
 } from "./billing.controller.js";
 
 const canBill = requireBillingWrite;
@@ -37,6 +38,7 @@ billingRoutes.post("/reservations/:id/payments/:paymentId/void", canVoid, voidPa
 billingRoutes.post("/reservations/:id/invoice", canBill, issueInvoiceHandler);
 billingRoutes.post("/reservations/:id/discounts", requireBillingDiscount, applyDiscountHandler);
 billingRoutes.post("/invoices/:id/void", canVoid, voidInvoiceHandler);
+billingRoutes.post("/invoices/:id/email", canBill, emailInvoiceHandler);
 billingRoutes.get("/payments/:id/receipt", getReceiptHandler);
 billingRoutes.get("/folios", listOpenFoliosHandler);
 billingRoutes.get("/invoices", listInvoicesHandler);

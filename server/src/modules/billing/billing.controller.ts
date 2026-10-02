@@ -9,6 +9,7 @@ import {
     voidSchema,
     discountSchema,
     paymentIdParamSchema,
+    emailInvoiceSchema,
 } from "./billing.schema.js";
 import {
     getFolio,
@@ -23,6 +24,7 @@ import {
     applyDiscount,
     voidInvoice,
     getReceipt,
+    emailInvoice,
 } from "./billing.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import { logActivity, type ActivityEntry } from "../../lib/activity.js";
@@ -222,4 +224,20 @@ export const voidInvoiceHandler = handle(
 
 export const getReceiptHandler = handle(200, ({ organizationId, req }) =>
     getReceipt(organizationId, paymentIdParamSchema.parse(req.params).id),
+);
+
+export const emailInvoiceHandler = handle(
+    200,
+    ({ organizationId, req }) =>
+        emailInvoice(
+            organizationId,
+            invoiceIdParamSchema.parse(req.params).id,
+            emailInvoiceSchema.parse(req.body ?? {}).to,
+        ),
+    (sent) => ({
+        action: "billing.invoice_emailed",
+        category: "billing",
+        entityId: sent.reservationId,
+        summary: `Emailed invoice ${sent.number} to ${sent.to}`,
+    }),
 );

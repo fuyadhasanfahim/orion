@@ -3,13 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Ban, Printer } from "lucide-react";
+import { ArrowLeft, Ban, Mail, Printer } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, PageError } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import {
   Dialog,
@@ -67,6 +68,7 @@ export function InvoiceView({ invoiceId, canVoid }: { invoiceId: string; canVoid
               Void invoice
             </Button>
           )}
+          {!invoice.voided && <EmailInvoiceButton invoiceId={invoice.id} guestEmail={invoice.guest.email} />}
           <Button icon={<Printer />} onClick={() => window.print()}>
             Print / Save PDF
           </Button>
@@ -288,5 +290,55 @@ function Row({ label, value }: { label: string; value: string }) {
       <span>{label}</span>
       <span>{formatMoney(value)}</span>
     </div>
+  );
+}
+
+function EmailInvoiceButton({ invoiceId, guestEmail }: { invoiceId: string; guestEmail: string | null }) {
+  const [open, setOpen] = React.useState(false);
+  const [to, setTo] = React.useState(guestEmail ?? "");
+  const [busy, setBusy] = React.useState(false);
+
+  async function send() {
+    setBusy(true);
+    try {
+      const sent = await api.post<{ to: string }>(`/api/billing/invoices/${invoiceId}/email`, { to });
+      toast.success(`Invoice emailed to ${sent.to}.`);
+      setOpen(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't email the invoice.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Button variant="outline" icon={<Mail />} onClick={() => setOpen(true)}>
+        Email
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Email invoice</DialogTitle>
+            <DialogDescription>Sent from the hotel with every line and total.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <FormField label="Send to" required>
+              <Input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="guest@example.com" />
+            </FormField>
+          </DialogBody>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="ghost">
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button icon={<Mail />} disabled={!to.trim()} loading={busy} loadingText="Sending…" onClick={send}>
+              Send
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

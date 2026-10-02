@@ -29,6 +29,7 @@ import {
     applyDiscount,
     voidInvoice,
     getReceipt,
+    emailInvoice,
 } from "../modules/billing/billing.service.js";
 import { createPaymentSchema, moneySchema } from "../modules/billing/billing.schema.js";
 import { updateHotelSettings, getHotelSettings } from "../modules/settings/settings.service.js";
@@ -483,6 +484,11 @@ async function main() {
         await assert.rejects(
             () => voidInvoice(org.id, folio.invoice!.id, user.id, "again"),
             is(409),
+        );
+        await assert.rejects(
+            () => emailInvoice(org.id, folio.invoice!.id, "guest@example.com"),
+            is(409),
+            "a void invoice isn't emailed",
         );
         folio = await getFolio(org.id, disc.id);
         assert.equal(folio.invoice, null, "folio reopened");

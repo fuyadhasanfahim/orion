@@ -7,6 +7,8 @@ import { formatCalendarDate } from "../reservations/reservation.service.js";
 import { addBusinessDays } from "../../lib/business-date.js";
 import type { CreateChargeInput, CreatePaymentInput, DiscountInput } from "./billing.schema.js";
 import { chargeCompanyAccount } from "../companies/company.service.js";
+import { renderInvoiceEmail } from "../../emails/guest-emails.js";
+import { sendMail } from "../../lib/mailer.js";
 import type {
     Folio,
     FolioCharge,
@@ -830,4 +832,41 @@ export async function getReceipt(
         folioTotal: folio.totals.total,
         folioBalance: folio.totals.balance,
     };
+}
+
+// ─── Emailing an invoice ────────────────────────────────────────────────────
+
+/** Emails the invoice to the guest (or another address, e.g. their company). */
+export async function emailInvoice(
+    organizationId: string,
+    invoiceId: string,
+    to?: string,
+): Promise<{ number: string; to: string; reservationId: string }> {
+    const inv = await getInvoice(organizationId, invoiceId);
+    if (inv.voided) throw new AppError(409, `Invoice ${inv.number} is void.`);
+    const recipient = to ?? inv.guest.email;
+    if (!recipient)
+        throw new AppError(422, "The guest has no email address — enter one to send to.");
+    const { vatRegistrationNo, ...contact } = inv.hotel;
+    const html = await renderInvoiceEmail({
+        hotel: { ...contact, vatRegistrationNo },
+        number: inv.number,
+        issuedAt: todayBusinessDate(new Date(inv.issuedAt)),
+        guestName: inv.guest.name,
+        roomNumber: inv.roomNumber,
+        checkInDate: inv.checkInDate,
+        checkOutDate: inv.checkOutDate,
+        lines: inv.lines,
+        totals: inv.totals,
+    });
+    try {
+        await sendMail({
+            to: recipient,
+            subject: `Invoice ${inv.number} — ${inv.hotel.name}`,
+            html,
+        });
+    } catch {
+        throw new AppError(502, "The email couldn't be sent. Try again in a moment.");
+    }
+    return { number: inv.number, to: recipient, reservationId: inv.reservationId };
 }

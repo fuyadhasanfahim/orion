@@ -76,6 +76,14 @@ export const discountSchema = z.object({
     reason: z.string().trim().min(1, "Enter a reason").max(200),
 });
 
+export const emailInvoiceSchema = z.object({
+    // Defaults to the guest's email on the invoice.
+    to: z.preprocess(
+        (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+        z.string().trim().email("Enter a valid email").optional(),
+    ),
+});
+
 export const paymentIdParamSchema = z.object({ id: z.string().min(1) });
 
 export type DiscountInput = z.infer<typeof discountSchema>;
