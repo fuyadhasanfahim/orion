@@ -11,9 +11,8 @@ import {
 } from "lucide-react";
 import type { NavGroup } from "@/components/layout/nav-types";
 
-// "Overview", "Organizations", and "Invitations" are real routes today.
-// Everything else previews the platform IA the next steps will build out —
-// rendered disabled, not as dead links or fake "coming soon" pages.
+// Platform Settings is the one entry without a route yet — rendered
+// disabled, not as a dead link or a fake "coming soon" page.
 export const NAV_ITEMS: NavGroup[] = [
   { label: "Overview", href: "/admin", icon: LayoutDashboard, exact: true },
   {
@@ -22,22 +21,22 @@ export const NAV_ITEMS: NavGroup[] = [
     children: [
       { label: "Organizations", href: "/admin/organizations", icon: Building2 },
       { label: "Invitations", href: "/admin/invitations", icon: Mail },
-      { label: "Users", href: "/admin/users", icon: Users, disabled: true },
+      { label: "Users", href: "/admin/users", icon: Users },
     ],
   },
   {
     label: "Business",
     icon: Wallet,
     children: [
-      { label: "Subscriptions", href: "/admin/subscriptions", icon: CreditCard, disabled: true },
-      { label: "Billing", href: "/admin/billing", icon: Receipt, disabled: true },
+      { label: "Subscriptions", href: "/admin/subscriptions", icon: CreditCard },
+      { label: "Billing", href: "/admin/billing", icon: Receipt },
     ],
   },
   {
     label: "System",
     icon: Settings,
     children: [
-      { label: "Activity", href: "/admin/activity", icon: Activity, disabled: true },
+      { label: "Activity", href: "/admin/activity", icon: Activity },
       { label: "Settings", href: "/admin/settings", icon: Settings, disabled: true },
     ],
   },

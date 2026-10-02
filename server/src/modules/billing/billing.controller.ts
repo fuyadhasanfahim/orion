@@ -39,6 +39,7 @@ const METHOD_LABEL: Record<string, string> = {
     ROCKET: "Rocket",
     CARD: "card",
     BANK_TRANSFER: "bank transfer",
+    CITY_LEDGER: "company account",
 };
 const who = (f: Folio) => `${f.reservation.guestName} (room ${f.reservation.roomNumber})`;
 const latest = <T extends { voided: unknown }>(rows: T[]) => rows[rows.length - 1]!;

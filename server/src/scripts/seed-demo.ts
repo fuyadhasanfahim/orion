@@ -20,31 +20,47 @@ import { createRatePlanSchema } from "../modules/rate-plans/rate-plan.schema.js"
 const DEMO_SLUG = "orion-demo";
 const EMAIL = process.env.DEMO_OWNER_EMAIL ?? "owner@orion-demo.test";
 const PASSWORD = process.env.DEMO_PASSWORD ?? "orion-demo-2026";
+// A Super Admin for the platform console, same password.
+const ADMIN_EMAIL = process.env.DEMO_ADMIN_EMAIL ?? "admin@orion-demo.test";
 
-async function main(): Promise<void> {
-    if (env.NODE_ENV === "production") throw new Error("Refusing to seed demo data in production");
-    if (await prisma.organization.findUnique({ where: { slug: DEMO_SLUG } })) {
-        console.log(`Demo hotel already exists — sign in as ${EMAIL}.`);
-        return;
-    }
-
-    const userId = randomUUID();
+async function createVerifiedUser(
+    email: string,
+    name: string,
+    platformRole: "USER" | "SUPER_ADMIN",
+) {
+    const id = randomUUID();
     await prisma.user.create({
         data: {
-            id: userId,
-            name: "Demo Owner",
-            email: EMAIL,
+            id,
+            name,
+            email,
             emailVerified: true,
+            platformRole,
             accounts: {
                 create: {
                     id: randomUUID(),
-                    accountId: userId,
+                    accountId: id,
                     providerId: "credential",
                     password: await hashPassword(PASSWORD),
                 },
             },
         },
     });
+    return id;
+}
+
+async function main(): Promise<void> {
+    if (env.NODE_ENV === "production") throw new Error("Refusing to seed demo data in production");
+    if (!(await prisma.user.findUnique({ where: { email: ADMIN_EMAIL } }))) {
+        await createVerifiedUser(ADMIN_EMAIL, "Demo Admin", "SUPER_ADMIN");
+        console.log(`Demo Super Admin ready — sign in as ${ADMIN_EMAIL}.`);
+    }
+    if (await prisma.organization.findUnique({ where: { slug: DEMO_SLUG } })) {
+        console.log(`Demo hotel already exists — sign in as ${EMAIL}.`);
+        return;
+    }
+
+    const userId = await createVerifiedUser(EMAIL, "Demo Owner", "USER");
     const org = await prisma.organization.create({
         data: {
             name: "Orion Demo Hotel",

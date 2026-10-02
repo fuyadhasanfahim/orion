@@ -133,6 +133,8 @@ export async function createOrganizationForInvitedOwner(
                 slug: slugify(input.name),
                 city: input.city,
                 address: input.address,
+                // Every new hotel starts on a 30-day trial.
+                currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000),
             },
         });
 

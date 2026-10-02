@@ -26,18 +26,19 @@ model User {
 
   // Billing audit trail — Restrict: a user who has posted or collected money
   // can't be hard-deleted out from under that history.
-  chargesPosted         FolioCharge[]    @relation("ChargePostedBy")
-  chargesVoided         FolioCharge[]    @relation("ChargeVoidedBy")
-  paymentsTaken         Payment[]        @relation("PaymentReceivedBy")
-  paymentsVoided        Payment[]        @relation("PaymentVoidedBy")
-  invoicesIssued        Invoice[]        @relation("InvoiceIssuedBy")
-  invoicesVoided        Invoice[]        @relation("InvoiceVoidedBy")
-  activity              ActivityLog[]
-  tasksAssigned         Task[]           @relation("TaskAssignee")
-  companyPaymentsTaken  CompanyPayment[] @relation("CompanyPaymentReceivedBy")
-  companyPaymentsVoided CompanyPayment[] @relation("CompanyPaymentVoidedBy")
-  shiftsClosed          ShiftClose[]
-  tasksCreated          Task[]           @relation("TaskCreatedBy")
+  chargesPosted                FolioCharge[]         @relation("ChargePostedBy")
+  chargesVoided                FolioCharge[]         @relation("ChargeVoidedBy")
+  paymentsTaken                Payment[]             @relation("PaymentReceivedBy")
+  paymentsVoided               Payment[]             @relation("PaymentVoidedBy")
+  invoicesIssued               Invoice[]             @relation("InvoiceIssuedBy")
+  invoicesVoided               Invoice[]             @relation("InvoiceVoidedBy")
+  activity                     ActivityLog[]
+  tasksAssigned                Task[]                @relation("TaskAssignee")
+  companyPaymentsTaken         CompanyPayment[]      @relation("CompanyPaymentReceivedBy")
+  companyPaymentsVoided        CompanyPayment[]      @relation("CompanyPaymentVoidedBy")
+  shiftsClosed                 ShiftClose[]
+  subscriptionPaymentsRecorded SubscriptionPayment[]
+  tasksCreated                 Task[]                @relation("TaskCreatedBy")
 
   @@unique([email])
   @@map("user")
@@ -150,28 +151,37 @@ model Organization {
   notifyGuestEmail  Boolean @default(true)
   notifyGuestSms    Boolean @default(false)
 
+  // The hotel's Orion subscription (managed by Super Admin). Status is
+  // derived when read: a lapsed currentPeriodEnd shows as PAST_DUE.
+  plan               SubscriptionPlan   @default(TRIAL)
+  subscriptionStatus SubscriptionStatus @default(TRIALING)
+  monthlyFee         Decimal            @default(0) @db.Decimal(10, 2)
+  // Paid (or trial) through this instant.
+  currentPeriodEnd   DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships       OrganizationMembership[]
-  roomTypes         RoomType[]
-  rooms             Room[]
-  guests            Guest[]
-  reservations      Reservation[]
-  roomBlocks        RoomBlock[]
-  invitations       Invitation[]
-  folioCharges      FolioCharge[]
-  payments          Payment[]
-  invoices          Invoice[]
-  rolePermissions   RolePermission[]
-  memberPermissions MemberPermission[]
-  activityLogs      ActivityLog[]
-  ratePlans         RatePlan[]
-  reservationGroups ReservationGroup[]
-  tasks             Task[]
-  companies         Company[]
-  companyPayments   CompanyPayment[]
-  shiftCloses       ShiftClose[]
+  memberships          OrganizationMembership[]
+  roomTypes            RoomType[]
+  rooms                Room[]
+  guests               Guest[]
+  reservations         Reservation[]
+  roomBlocks           RoomBlock[]
+  invitations          Invitation[]
+  folioCharges         FolioCharge[]
+  payments             Payment[]
+  invoices             Invoice[]
+  rolePermissions      RolePermission[]
+  memberPermissions    MemberPermission[]
+  activityLogs         ActivityLog[]
+  ratePlans            RatePlan[]
+  reservationGroups    ReservationGroup[]
+  tasks                Task[]
+  companies            Company[]
+  companyPayments      CompanyPayment[]
+  shiftCloses          ShiftClose[]
+  subscriptionPayments SubscriptionPayment[]
 
   @@map("organization")
 }
@@ -836,4 +846,43 @@ model ShiftClose {
 
   @@index([organizationId, closedAt(sort: Desc)])
   @@map("shift_close")
+}
+
+// ─── Platform subscriptions ─────────────────────────────────────────────────
+
+enum SubscriptionPlan {
+  TRIAL
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+
+// A hotel paying Orion. Recording one extends the subscription by `months`.
+model SubscriptionPayment {
+  id             String        @id @default(cuid())
+  organizationId String
+  amount         Decimal       @db.Decimal(10, 2)
+  method         PaymentMethod
+  reference      String?
+  months         Int
+  // The period this payment bought: [periodStart, periodEnd).
+  periodStart    DateTime
+  periodEnd      DateTime
+  note           String?
+  recordedById   String
+  paidAt         DateTime      @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recordedBy   User         @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([paidAt])
+  @@map("subscription_payment")
 }
