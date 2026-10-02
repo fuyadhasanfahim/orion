@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TimePicker } from "@/components/ui/time-picker";
+import { Switch } from "@/components/ui/switch";
 import { FormField } from "@/components/ui/form-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, PageError } from "@/components/ui/alert";
@@ -28,6 +29,9 @@ interface HotelSettings {
   serviceChargeRate: string;
   checkInTime: string;
   checkOutTime: string;
+  notifyGuestEmail: boolean;
+  notifyGuestSms: boolean;
+  smsAvailable: boolean;
 }
 
 const HOTEL_SETTINGS_QUERY_KEY = ["settings", "hotel"] as const;
@@ -50,6 +54,8 @@ const schema = z.object({
   serviceChargeRate: percent,
   checkInTime: time,
   checkOutTime: time,
+  notifyGuestEmail: z.boolean(),
+  notifyGuestSms: z.boolean(),
 });
 type FormValues = z.infer<typeof schema>;
 
@@ -192,6 +198,43 @@ export function HotelSettingsForm({ access }: { access: TenantContext["access"] 
                 render={({ field }) => <TimePicker value={field.value} onChange={field.onChange} disabled={!canEdit} />}
               />
             </FormField>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Guest notifications</CardTitle>
+            <CardDescription>
+              Sent when a booking is confirmed (and from &ldquo;Send confirmation&rdquo; on a reservation).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {(
+              [
+                ["notifyGuestEmail", "Email", "To guests who gave an email address."],
+                [
+                  "notifyGuestSms",
+                  "SMS",
+                  data.smsAvailable
+                    ? "To the guest's phone, through the server's SMS gateway."
+                    : "No SMS gateway is set up on the server yet (SMS_API_URL / SMS_API_KEY) — messages will be skipped.",
+                ],
+              ] as const
+            ).map(([name, label, hint]) => (
+              <label key={name} className="flex items-center justify-between gap-3 text-sm">
+                <span>
+                  <span className="font-medium text-foreground">{label}</span>
+                  <span className="block text-xs text-muted-foreground">{hint}</span>
+                </span>
+                <Controller
+                  control={control}
+                  name={name}
+                  render={({ field }) => (
+                    <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!canEdit} />
+                  )}
+                />
+              </label>
+            ))}
           </CardContent>
         </Card>
       </fieldset>

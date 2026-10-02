@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -24,6 +25,41 @@ import { formatCalendarDate, formatDateTime } from "@/lib/format-date";
 import { RESERVATION_STATUS_LABEL, RESERVATION_STATUS_VARIANT } from "./reservation-status";
 import type { ReservationDetail } from "./types";
 import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
+
+interface ChannelResult {
+  status: "sent" | "skipped" | "failed";
+  reason?: string;
+}
+
+/** Re-sends the guest's booking confirmation; reports each channel. */
+function SendConfirmationButton({ reservationId }: { reservationId: string }) {
+  const [busy, setBusy] = React.useState(false);
+
+  async function send() {
+    setBusy(true);
+    try {
+      const result = await api.post<{ email: ChannelResult; sms: ChannelResult }>(
+        `/api/reservations/${reservationId}/send-confirmation`,
+      );
+      const line = (label: string, c: ChannelResult) =>
+        `${label}: ${c.status === "sent" ? "sent" : `${c.status}${c.reason ? ` — ${c.reason}` : ""}`}`;
+      const anySent = result.email.status === "sent" || result.sms.status === "sent";
+      (anySent ? toast.success : toast.error)(
+        `${line("Email", result.email)}. ${line("SMS", result.sms)}.`,
+      );
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't send the confirmation.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Button variant="outline" icon={<Send />} loading={busy} loadingText="Sending…" onClick={send}>
+      Send confirmation
+    </Button>
+  );
+}
 
 /** The group's name, plus bulk confirm / cancel for every room in it. */
 function GroupActions({ group, canManage }: { group: { id: string; name: string }; canManage: boolean }) {
@@ -154,6 +190,9 @@ export function ReservationDetailDialog({
           )}
         </DialogBody>
         <DialogFooter>
+          {canManage && data && ["PENDING", "CONFIRMED", "CHECKED_IN"].includes(data.status) && (
+            <SendConfirmationButton reservationId={data.id} />
+          )}
           <DialogClose asChild>
             <Button type="button" variant="outline">
               Close

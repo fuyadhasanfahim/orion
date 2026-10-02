@@ -1,5 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
+import { smsConfigured } from "../../lib/sms.js";
 import type { UpdateHotelSettingsInput } from "./settings.schema.js";
 
 export interface HotelSettings {
@@ -14,6 +15,10 @@ export interface HotelSettings {
     serviceChargeRate: string;
     checkInTime: string;
     checkOutTime: string;
+    notifyGuestEmail: boolean;
+    notifyGuestSms: boolean;
+    // Whether the server has an SMS gateway at all (env), so the toggle means something.
+    smsAvailable: boolean;
 }
 
 const SETTINGS_SELECT = {
@@ -27,6 +32,8 @@ const SETTINGS_SELECT = {
     serviceChargeRate: true,
     checkInTime: true,
     checkOutTime: true,
+    notifyGuestEmail: true,
+    notifyGuestSms: true,
 } satisfies Prisma.OrganizationSelect;
 
 function toSettings(
@@ -36,6 +43,7 @@ function toSettings(
         ...org,
         vatRate: org.vatRate.toFixed(2),
         serviceChargeRate: org.serviceChargeRate.toFixed(2),
+        smsAvailable: smsConfigured(),
     };
 }
 

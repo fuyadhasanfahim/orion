@@ -26,6 +26,7 @@ import { ratePlanRoutes } from "./modules/rate-plans/rate-plan.routes.js";
 import { taskRoutes } from "./modules/tasks/task.routes.js";
 import { companyRoutes } from "./modules/companies/company.routes.js";
 import { shiftRoutes } from "./modules/shifts/shift.routes.js";
+import { notificationRoutes } from "./modules/notifications/notification.routes.js";
 
 export function createApp(): Application {
     const app: Application = express();
@@ -63,6 +64,7 @@ export function createApp(): Application {
     app.use("/api/tasks", taskRoutes);
     app.use("/api/companies", companyRoutes);
     app.use("/api/shifts", shiftRoutes);
+    app.use("/api/notifications", notificationRoutes);
 
     app.use(notFoundHandler);
     app.use(errorHandler);

@@ -35,6 +35,8 @@ settingsRoutes.patch("/hotel", requireSettingsWrite, async (req, res, next) => {
             vatRegistrationNo: "BIN",
             checkInTime: "check-in time",
             checkOutTime: "check-out time",
+            notifyGuestEmail: "guest email confirmations",
+            notifyGuestSms: "guest SMS confirmations",
         };
         await logActivity(req, {
             action: "settings.updated",

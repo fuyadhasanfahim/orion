@@ -19,6 +19,7 @@ import {
     calendarHandler,
     createGroupHandler,
     groupActionHandler,
+    sendConfirmationHandler,
 } from "./reservation.controller.js";
 
 export const reservationRoutes: Router = Router();
@@ -53,3 +54,8 @@ reservationRoutes.post(
 );
 reservationRoutes.post("/:id/no-show", requireReservationMutationAccess, noShowReservationHandler);
 reservationRoutes.post("/:id/move-room", requireReservationMutationAccess, moveRoomHandler);
+reservationRoutes.post(
+    "/:id/send-confirmation",
+    requireReservationMutationAccess,
+    sendConfirmationHandler,
+);

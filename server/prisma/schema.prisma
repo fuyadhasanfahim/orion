@@ -145,6 +145,10 @@ model Organization {
   invoiceSequence   Int     @default(0)
   // Last payment receipt number for this hotel (same scheme as invoices).
   receiptSequence   Int     @default(0)
+  // Guest messages when a booking is confirmed: email (when the guest has
+  // one) and SMS (needs the SMS gateway configured on the server).
+  notifyGuestEmail  Boolean @default(true)
+  notifyGuestSms    Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

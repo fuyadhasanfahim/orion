@@ -28,6 +28,8 @@ import {
 } from "./reservation.service.js";
 import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import { logActivity } from "../../lib/activity.js";
+import { sendBookingConfirmation, sentChannels } from "../notifications/guest-notify.js";
+import { logger } from "../../core/logger.js";
 
 export async function listReservationsHandler(
     req: Request,
@@ -157,6 +159,20 @@ export async function confirmReservationHandler(
             metadata: { room: reservation.roomNumber },
         });
         res.status(200).json(reservation);
+        // Tell the guest in the background — a slow mail server mustn't hold
+        // up the front desk, and a failed message doesn't undo the booking.
+        void sendBookingConfirmation(organizationId, reservation.id)
+            .then((result) => {
+                const via = sentChannels(result);
+                if (!via) return;
+                return logActivity(req, {
+                    action: "reservation.confirmation_sent",
+                    category: "reservation",
+                    entityId: reservation.id,
+                    summary: `Sent ${reservation.guestName} a booking confirmation by ${via}`,
+                });
+            })
+            .catch((err: unknown) => logger.warn({ err }, "Booking confirmation failed"));
     } catch (err) {
         next(err);
     }
@@ -309,6 +325,31 @@ export async function groupActionHandler(
             });
         }
         res.status(200).json({ changed: result.changed.length, skipped: result.skipped });
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function sendConfirmationHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
+    try {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { id } = reservationIdParamSchema.parse(req.params);
+        const result = await sendBookingConfirmation(organizationId, id);
+        const via = sentChannels(result);
+        if (via) {
+            const r = await getReservation(organizationId, id);
+            await logActivity(req, {
+                action: "reservation.confirmation_sent",
+                category: "reservation",
+                entityId: id,
+                summary: `Sent ${r.guestName} a booking confirmation by ${via}`,
+            });
+        }
+        res.status(200).json(result);
     } catch (err) {
         next(err);
     }

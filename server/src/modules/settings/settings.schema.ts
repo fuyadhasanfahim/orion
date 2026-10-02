@@ -33,6 +33,8 @@ export const updateHotelSettingsSchema = z.object({
     serviceChargeRate: percentSchema.optional(),
     checkInTime: timeSchema.optional(),
     checkOutTime: timeSchema.optional(),
+    notifyGuestEmail: z.boolean().optional(),
+    notifyGuestSms: z.boolean().optional(),
 });
 
 export type UpdateHotelSettingsInput = z.infer<typeof updateHotelSettingsSchema>;

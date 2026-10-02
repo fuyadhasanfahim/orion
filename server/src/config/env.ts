@@ -12,6 +12,12 @@ const envSchema = z.object({
     MAILER_PASSWORD: z.string().min(1),
     FRONTEND_URL: z.url(),
     INVITATION_TOKEN_TTL_HOURS: z.coerce.number().int().positive().default(48),
+    // SMS gateway (optional). A GET to SMS_API_URL with api_key, senderid,
+    // number and message query params — the shape Bangladeshi bulk-SMS
+    // providers (e.g. BulkSMSBD) use. Unset = SMS is skipped.
+    SMS_API_URL: z.url().optional(),
+    SMS_API_KEY: z.string().min(1).optional(),
+    SMS_SENDER_ID: z.string().min(1).optional(),
     // Only consumed by prisma/seed.ts — optional so the app itself never
     // requires a dev-only credential to boot.
 });
