@@ -4,6 +4,8 @@ import helmet from "helmet";
 import { toNodeHandler } from "better-auth/node";
 import { env } from "./config/env.js";
 import { auth } from "./lib/auth.js";
+import { prisma } from "./lib/prisma.js";
+import { redis } from "./lib/redis.js";
 import { requestLogger } from "./middlewares/request-logger.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
 import { errorHandler } from "./middlewares/error-handler.js";
@@ -31,6 +33,8 @@ import { notificationRoutes } from "./modules/notifications/notification.routes.
 export function createApp(): Application {
     const app: Application = express();
 
+    // Behind Nginx/Cloudflare: use X-Forwarded-For for req.ip (rate limits, logs).
+    app.set("trust proxy", env.TRUST_PROXY);
     app.use(helmet());
     app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
 
@@ -38,11 +42,24 @@ export function createApp(): Application {
     // mounted before express.json() consumes the body.
     app.all("/api/auth/*splat", toNodeHandler(auth));
 
-    app.use(express.json());
+    app.use(express.json({ limit: "100kb" }));
     app.use(requestLogger);
 
+    // Liveness: the process is up. Readiness: it can actually serve requests.
     app.get("/health", (_req: Request, res: Response) => {
         res.status(200).json({ status: "ok", uptime: process.uptime() });
+    });
+    app.get("/ready", async (_req: Request, res: Response) => {
+        // ioredis queues commands while disconnected, so cap each check or a
+        // dead Redis makes the probe hang instead of failing.
+        const timeout = () => new Promise((_, reject) => setTimeout(reject, 2000).unref());
+        const [db, cache] = await Promise.allSettled([
+            Promise.race([prisma.$queryRaw`SELECT 1`, timeout()]),
+            Promise.race([redis.ping(), timeout()]),
+        ]);
+        const checks = { db: db.status === "fulfilled", redis: cache.status === "fulfilled" };
+        const ok = checks.db && checks.redis;
+        res.status(ok ? 200 : 503).json({ status: ok ? "ok" : "unavailable", checks });
     });
 
     app.use("/api/invitations", invitationRoutes);

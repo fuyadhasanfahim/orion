@@ -11,6 +11,12 @@ const envSchema = z.object({
     MAILER_EMAIL: z.email(),
     MAILER_PASSWORD: z.string().min(1),
     FRONTEND_URL: z.url(),
+    // Express "trust proxy": hop count ("1"), "true"/"false", or a subnet list
+    // ("loopback", "10.0.0.0/8"). Default trusts only a proxy on the same host.
+    TRUST_PROXY: z
+        .string()
+        .default("loopback")
+        .transform((v) => (v === "true" ? true : v === "false" ? false : /^\d+$/.test(v) ? Number(v) : v)),
     INVITATION_TOKEN_TTL_HOURS: z.coerce.number().int().positive().default(48),
     // SMS gateway (optional). A GET to SMS_API_URL with api_key, senderid,
     // number and message query params — the shape Bangladeshi bulk-SMS

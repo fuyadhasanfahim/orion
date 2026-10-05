@@ -1,8 +1,9 @@
 // Tracks onboarding-wizard completion only. Not a security boundary and not
-// backed by a database — there is no Organization/Hotel model yet. The
-// Better Auth session is the only real authentication boundary; this cookie
-// purely decides whether to route an authenticated user through the
-// (mock/data-only) onboarding wizard or straight to the dashboard.
+// backed by the database (the Organization model exists, but has no
+// onboarded flag yet — see CHECKLIST 2.14). The Better Auth session is the
+// only real authentication boundary; this cookie purely decides whether to
+// route an authenticated user through the onboarding wizard or straight to
+// the dashboard.
 export const ONBOARDING_COOKIE = "orion_onboarding_complete";
 
 export function isOnboardingComplete(raw: string | undefined | null): boolean {

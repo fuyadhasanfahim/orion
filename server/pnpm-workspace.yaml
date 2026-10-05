@@ -6,3 +6,11 @@ allowBuilds:
     prisma: true
 minimumReleaseAgeExclude:
     - tsx@4.23.15
+# Transitive dev-tooling deps (@better-auth/cli, prisma CLI) pin vulnerable
+# versions; force patched ones. Drop an entry once upstream catches up.
+overrides:
+    "@better-auth/cli>better-auth": "1.7.5"
+    lodash: ">=4.18.1"
+    drizzle-orm: ">=0.45.2"
+    deepmerge-ts: ">=8.0.0"
+    mysql2: ">=3.23.1"
