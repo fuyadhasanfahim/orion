@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { StatCard, StatGrid, StatGridSkeleton } from "@/components/ui/stat-card";
 import { api } from "@/lib/api";
-import { useT } from "@/lib/i18n/provider";
 
 // Headline stat cards for each page, backed by /api/stats/* (server-side
 // counts — guests/staff are paginated, so the browser can't count them).
@@ -79,7 +78,6 @@ function useFrontDesk() {
 
 /** Overview + Reservations: today's front-desk picture. */
 export function FrontDeskStatCards() {
-  const t = useT();
   const { data, isLoading } = useFrontDesk();
   if (isLoading) return <StatGridSkeleton />;
   if (!data) return null;
@@ -89,38 +87,33 @@ export function FrontDeskStatCards() {
         index={0}
         icon={LogIn}
         tone="accent"
-        label={t("Arrivals today")}
+        label="Arrivals today"
         value={data.arrivalsToday}
-        hint={t("Not checked in yet")}
+        hint="Not checked in yet"
       />
       <StatCard
         index={1}
         icon={LogOut}
         tone={data.overdueDepartures > 0 ? "warning" : "info"}
-        label={t("Due out")}
+        label="Due out"
         value={data.departuresToday}
-        hint={
-          data.overdueDepartures > 0
-            ? t("incl. {count} overdue", { count: data.overdueDepartures })
-            : t("Departing today")
-        }
+        hint={data.overdueDepartures > 0 ? `incl. ${data.overdueDepartures} overdue` : "Departing today"}
       />
       <StatCard
         index={2}
         icon={UserCheck}
         tone="success"
-        label={t("In house")}
+        label="In house"
         value={data.inHouse}
-        hint={t("of {count} rooms", { count: data.totalRooms })}
+        hint={`of ${data.totalRooms} rooms`}
       />
-      <StatCard index={3} icon={CalendarClock} label={t("Upcoming bookings")} value={data.upcoming} />
+      <StatCard index={3} icon={CalendarClock} label="Upcoming bookings" value={data.upcoming} />
     </StatGrid>
   );
 }
 
 /** Rooms + Housekeeping: room readiness at a glance. */
 export function RoomStatCards() {
-  const t = useT();
   const { data, isLoading } = useFrontDesk();
   if (isLoading) return <StatGridSkeleton />;
   if (!data) return null;
@@ -130,110 +123,103 @@ export function RoomStatCards() {
         index={0}
         icon={Percent}
         tone="accent"
-        label={t("Occupancy")}
+        label="Occupancy"
         value={data.occupancyPercent}
         format="percent"
-        hint={t("{inHouse} of {total} rooms occupied", { inHouse: data.inHouse, total: data.totalRooms })}
+        hint={`${data.inHouse} of ${data.totalRooms} rooms occupied`}
       />
-      <StatCard index={1} icon={BedDouble} tone="success" label={t("Ready for guests")} value={data.roomsReady} />
+      <StatCard index={1} icon={BedDouble} tone="success" label="Ready for guests" value={data.roomsReady} />
       <StatCard
         index={2}
         icon={Sparkles}
         tone="warning"
-        label={t("Needs cleaning")}
+        label="Needs cleaning"
         value={data.roomsNeedCleaning}
       />
       <StatCard
         index={3}
         icon={Wrench}
         tone="destructive"
-        label={t("Out of service")}
+        label="Out of service"
         value={data.roomsOutOfService}
-        hint={
-          data.roomsInMaintenance > 0
-            ? t("{count} in scheduled maintenance", { count: data.roomsInMaintenance })
-            : undefined
-        }
+        hint={data.roomsInMaintenance > 0 ? `${data.roomsInMaintenance} in scheduled maintenance` : undefined}
       />
     </StatGrid>
   );
 }
 
 export function GuestStatCards() {
-  const t = useT();
   const { data, isLoading } = useStats<GuestStats>("guests");
   if (isLoading) return <StatGridSkeleton />;
   if (!data) return null;
   return (
     <StatGrid>
-      <StatCard index={0} icon={Users} tone="accent" label={t("Total guests")} value={data.totalGuests} />
+      <StatCard index={0} icon={Users} tone="accent" label="Total guests" value={data.totalGuests} />
       <StatCard
         index={1}
         icon={Repeat}
         tone="success"
-        label={t("Returning guests")}
+        label="Returning guests"
         value={data.returningGuests}
-        hint={t("More than one stay")}
+        hint="More than one stay"
       />
-      <StatCard index={2} icon={UserPlus} tone="info" label={t("New this month")} value={data.newThisMonth} />
-      <StatCard index={3} icon={UserCheck} label={t("In house now")} value={data.inHouseGuests} />
+      <StatCard index={2} icon={UserPlus} tone="info" label="New this month" value={data.newThisMonth} />
+      <StatCard index={3} icon={UserCheck} label="In house now" value={data.inHouseGuests} />
     </StatGrid>
   );
 }
 
 export function BillingStatCards() {
-  const t = useT();
   const { data, isLoading } = useStats<BillingStats>("billing");
   if (isLoading) return <StatGridSkeleton />;
   if (!data) return null;
   const outstanding = Number(data.outstanding);
   return (
     <StatGrid>
-      <StatCard index={0} icon={Wallet} tone="accent" label={t("Open folios")} value={data.openFolios} />
+      <StatCard index={0} icon={Wallet} tone="accent" label="Open folios" value={data.openFolios} />
       <StatCard
         index={1}
         icon={AlertTriangle}
         tone={outstanding > 0 ? "destructive" : "success"}
-        label={t("Outstanding")}
+        label="Outstanding"
         value={outstanding}
         format="money"
-        hint={t("Unpaid on folios and invoices")}
+        hint="Unpaid on folios and invoices"
       />
       <StatCard
         index={2}
         icon={CalendarPlus}
         tone="success"
-        label={t("Collected this month")}
+        label="Collected this month"
         value={Number(data.collectedThisMonth)}
         format="money"
-        hint={t("Payments minus refunds")}
+        hint="Payments minus refunds"
       />
-      <StatCard index={3} icon={FileText} tone="info" label={t("Invoices this month")} value={data.invoicesThisMonth} />
+      <StatCard index={3} icon={FileText} tone="info" label="Invoices this month" value={data.invoicesThisMonth} />
     </StatGrid>
   );
 }
 
 export function StaffStatCards() {
-  const t = useT();
   const { data, isLoading } = useStats<StaffStats>("staff");
   if (isLoading) return <StatGridSkeleton />;
   if (!data) return null;
   return (
     <StatGrid>
-      <StatCard index={0} icon={Users} tone="accent" label={t("Team members")} value={data.totalStaff} />
+      <StatCard index={0} icon={Users} tone="accent" label="Team members" value={data.totalStaff} />
       <StatCard
         index={1}
         icon={Shield}
         tone="info"
-        label={t("Owners & managers")}
+        label="Owners & managers"
         value={data.managers}
       />
-      <StatCard index={2} icon={UserCheck} tone="success" label={t("Front desk")} value={data.frontDesk} />
+      <StatCard index={2} icon={UserCheck} tone="success" label="Front desk" value={data.frontDesk} />
       <StatCard
         index={3}
         icon={Mail}
         tone="warning"
-        label={t("Pending invitations")}
+        label="Pending invitations"
         value={data.pendingInvitations}
       />
     </StatGrid>

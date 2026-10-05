@@ -33,7 +33,6 @@ import { isRoomReadyForCheckIn } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
 import type { HousekeepingRoomItem } from "@/app/(tenant)/housekeeping/_components/types";
 import { useStayQuote } from "@/app/(tenant)/rate-plans/_components/use-stay-quote";
-import { useT } from "@/lib/i18n/provider";
 
 function nightsBetween(from: string, to: string) {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -81,7 +80,6 @@ export function CheckOutDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const t = useT();
   const refresh = useRefreshStay(reservation.id);
   const [shortenStay, setShortenStay] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -126,7 +124,7 @@ export function CheckOutDialog({
         <DialogBody className="space-y-4">
           {early && (
             <div className="space-y-2">
-              <p className="text-sm font-medium text-foreground">{t("Leaving early — what should we bill?")}</p>
+              <p className="text-sm font-medium text-foreground">Leaving early — what should we bill?</p>
               {(
                 [
                   [true, `Nights stayed (${stayedNights})`, `Departure becomes ${formatCalendarDate(shortenedTo)}`],
@@ -151,7 +149,7 @@ export function CheckOutDialog({
               ))}
               {invoiced && (
                 <p className="text-xs text-muted-foreground">
-                  {t("The invoice is already issued for the full stay — void it first to bill fewer nights.")}
+                  The invoice is already issued for the full stay — void it first to bill fewer nights.
                 </p>
               )}
             </div>
@@ -166,18 +164,18 @@ export function CheckOutDialog({
               Collect it in the folio first, or check out anyway if it&rsquo;s billed to a company.
             </Alert>
           ) : (
-            <Alert variant="success" title={t("Folio settled")}>
-              {t("The room will be marked dirty for housekeeping.")}
+            <Alert variant="success" title="Folio settled">
+              The room will be marked dirty for housekeeping.
             </Alert>
           )}
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="ghost">
-              {t("Cancel")}
+              Cancel
             </Button>
           </DialogClose>
-          <Button icon={<LogOut />} loading={busy} loadingText={t("Checking out…")} onClick={checkOut}>
+          <Button icon={<LogOut />} loading={busy} loadingText="Checking out…" onClick={checkOut}>
             {balance > 0 && !(early && shortenStay) ? "Check out anyway" : "Check out"}
           </Button>
         </DialogFooter>
@@ -197,7 +195,6 @@ export function ExtendStayDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const t = useT();
   const refresh = useRefreshStay(reservation.id);
   const [date, setDate] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -234,14 +231,14 @@ export function ExtendStayDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>{t("Extend stay")}</DialogTitle>
+          <DialogTitle>Extend stay</DialogTitle>
           <DialogDescription>
             {reservation.guestName} · room {reservation.roomNumber} · currently until{" "}
             {formatCalendarDate(reservation.checkOutDate)}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-3">
-          <FormField label={t("New departure date")} required>
+          <FormField label="New departure date" required>
             <DatePicker value={date} onChange={setDate} minDate={minDate} />
           </FormField>
           {extraNights > 0 && (
@@ -255,11 +252,11 @@ export function ExtendStayDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="ghost">
-              {t("Cancel")}
+              Cancel
             </Button>
           </DialogClose>
-          <Button icon={<CalendarPlus />} disabled={!date} loading={busy} loadingText={t("Saving…")} onClick={save}>
-            {t("Extend")}
+          <Button icon={<CalendarPlus />} disabled={!date} loading={busy} loadingText="Saving…" onClick={save}>
+            Extend
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -278,7 +275,6 @@ export function MoveRoomDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const t = useT();
   const refresh = useRefreshStay(reservation.id);
   const [roomId, setRoomId] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -312,7 +308,7 @@ export function MoveRoomDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("Move to another room")}</DialogTitle>
+          <DialogTitle>Move to another room</DialogTitle>
           <DialogDescription>
             {reservation.guestName} is in room {reservation.roomNumber}. The nightly rates stay as booked — post an
             upgrade as a folio charge if needed.
@@ -322,7 +318,7 @@ export function MoveRoomDialog({
           {isLoading ? (
             <Skeleton className="h-32 w-full" />
           ) : (
-            <div role="radiogroup" aria-label={t("Room")} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div role="radiogroup" aria-label="Room" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {rooms.map(({ room, occupancy }) => {
                 const ready = isRoomReadyForCheckIn(room.status) && !occupancy.occupied;
                 const reason = occupancy.occupied ? "Occupied" : ROOM_STATUS_LABEL[room.status];
@@ -359,11 +355,11 @@ export function MoveRoomDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="ghost">
-              {t("Cancel")}
+              Cancel
             </Button>
           </DialogClose>
-          <Button icon={<BedDouble />} disabled={!roomId} loading={busy} loadingText={t("Moving…")} onClick={move}>
-            {t("Move guest")}
+          <Button icon={<BedDouble />} disabled={!roomId} loading={busy} loadingText="Moving…" onClick={move}>
+            Move guest
           </Button>
         </DialogFooter>
       </DialogContent>

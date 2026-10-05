@@ -5,14 +5,12 @@ import { usePathname } from "next/navigation";
 import { Hotel } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { NavGroup, NavLeaf } from "./nav-types";
-import { useT } from "@/lib/i18n/provider";
 
 function isActive(pathname: string, item: NavLeaf) {
   return item.href === "/" || item.exact ? pathname === item.href : pathname.startsWith(item.href);
 }
 
 function NavLink({ item, pathname, onNavigate }: { item: NavLeaf; pathname: string; onNavigate?: () => void }) {
-  const t = useT();
   if (item.disabled) {
     return (
       <div
@@ -20,9 +18,9 @@ function NavLink({ item, pathname, onNavigate }: { item: NavLeaf; pathname: stri
         className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground/50"
       >
         <item.icon className="size-4 shrink-0" />
-        {t(item.label)}
+        {item.label}
         <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-          {t("Soon")}
+          Soon
         </span>
       </div>
     );
@@ -49,7 +47,7 @@ function NavLink({ item, pathname, onNavigate }: { item: NavLeaf; pathname: stri
         />
       )}
       <item.icon className="size-4 shrink-0" />
-      {t(item.label)}
+      {item.label}
     </Link>
   );
 }
@@ -68,7 +66,6 @@ export function SidebarNav({
 }) {
   const pathname = usePathname();
 
-  const t = useT();
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 px-4 py-5 text-accent">
@@ -82,7 +79,7 @@ export function SidebarNav({
             <div key={item.label} className="space-y-1">
               {/* A plain section label — not a link, so it shouldn't look like one. */}
               <p className="px-2.5 text-[11px] font-semibold tracking-wider text-muted-foreground/70 uppercase">
-                {t(item.label)}
+                {item.label}
               </p>
               <div className="space-y-0.5">
                 {item.children.map((child) => (

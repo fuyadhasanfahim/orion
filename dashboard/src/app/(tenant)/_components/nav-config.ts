@@ -15,7 +15,6 @@ import {
   Wrench,
 } from "lucide-react";
 import type { NavGroup } from "@/components/layout/nav-types";
-import { msg } from "@/lib/i18n/translate";
 import type { TenantContext } from "@/lib/tenant/context";
 import { can, isOwner } from "@/lib/tenant/access";
 
@@ -23,42 +22,42 @@ import { can, isOwner } from "@/lib/tenant/access";
 // Front desk, housekeeping in Rooms, owners/admins in Team. `permission` only
 // hides links a member can't use — the server still enforces every request.
 export const NAV_ITEMS: NavGroup[] = [
-  { label: msg("Overview"), href: "/dashboard", icon: LayoutDashboard, exact: true },
+  { label: "Overview", href: "/dashboard", icon: LayoutDashboard, exact: true },
   {
-    label: msg("Front desk"),
+    label: "Front desk",
     icon: CalendarCheck,
     children: [
-      { label: msg("Reservations"), href: "/reservations", icon: CalendarCheck },
-      { label: msg("Availability"), href: "/calendar", icon: CalendarDays },
-      { label: msg("Guests"), href: "/guests", icon: Users },
-      { label: msg("Billing"), href: "/billing", icon: Wallet, permission: "billing.view" },
+      { label: "Reservations", href: "/reservations", icon: CalendarCheck },
+      { label: "Availability", href: "/calendar", icon: CalendarDays },
+      { label: "Guests", href: "/guests", icon: Users },
+      { label: "Billing", href: "/billing", icon: Wallet, permission: "billing.view" },
     ],
   },
   {
-    label: msg("Rooms"),
+    label: "Rooms",
     icon: BedDouble,
     children: [
-      { label: msg("Rooms"), href: "/rooms", icon: BedDouble },
-      { label: msg("Room types"), href: "/room-types", icon: Layers },
-      { label: msg("Rate plans"), href: "/rate-plans", icon: Tags },
-      { label: msg("Housekeeping"), href: "/housekeeping", icon: Sparkles },
-      { label: msg("Maintenance"), href: "/tasks", icon: Wrench },
+      { label: "Rooms", href: "/rooms", icon: BedDouble },
+      { label: "Room types", href: "/room-types", icon: Layers },
+      { label: "Rate plans", href: "/rate-plans", icon: Tags },
+      { label: "Housekeeping", href: "/housekeeping", icon: Sparkles },
+      { label: "Maintenance", href: "/tasks", icon: Wrench },
     ],
   },
   {
-    label: msg("Team"),
+    label: "Team",
     icon: UserCog,
     children: [
-      { label: msg("Staff"), href: "/staff", icon: UserCog },
-      { label: msg("Invitations"), href: "/invitations", icon: Mail, permission: "staff.invite" },
+      { label: "Staff", href: "/staff", icon: UserCog },
+      { label: "Invitations", href: "/invitations", icon: Mail, permission: "staff.invite" },
     ],
   },
   {
-    label: msg("Hotel"),
+    label: "Hotel",
     icon: Settings,
     children: [
-      { label: msg("Reports"), href: "/reports", icon: BarChart3, permission: "reports.view" },
-      { label: msg("Settings"), href: "/settings", icon: Settings },
+      { label: "Reports", href: "/reports", icon: BarChart3, permission: "reports.view" },
+      { label: "Settings", href: "/settings", icon: Settings },
     ],
   },
 ];

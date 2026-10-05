@@ -25,7 +25,6 @@ import { formatCalendarDate, formatDateTime } from "@/lib/format-date";
 import { RESERVATION_STATUS_LABEL, RESERVATION_STATUS_VARIANT } from "./reservation-status";
 import type { ReservationDetail } from "./types";
 import { ROOM_STATUS_LABEL } from "@/app/(tenant)/rooms/_components/room-status";
-import { useT } from "@/lib/i18n/provider";
 
 interface ChannelResult {
   status: "sent" | "skipped" | "failed";
@@ -34,7 +33,6 @@ interface ChannelResult {
 
 /** Re-sends the guest's booking confirmation; reports each channel. */
 function SendConfirmationButton({ reservationId }: { reservationId: string }) {
-  const t = useT();
   const [busy, setBusy] = React.useState(false);
 
   async function send() {
@@ -57,15 +55,14 @@ function SendConfirmationButton({ reservationId }: { reservationId: string }) {
   }
 
   return (
-    <Button variant="outline" icon={<Send />} loading={busy} loadingText={t("Sending…")} onClick={send}>
-      {t("Send confirmation")}
+    <Button variant="outline" icon={<Send />} loading={busy} loadingText="Sending…" onClick={send}>
+      Send confirmation
     </Button>
   );
 }
 
 /** The group's name, plus bulk confirm / cancel for every room in it. */
 function GroupActions({ group, canManage }: { group: { id: string; name: string }; canManage: boolean }) {
-  const t = useT();
   const queryClient = useQueryClient();
   const [busy, setBusy] = React.useState<"confirm" | "cancel" | null>(null);
 
@@ -97,10 +94,10 @@ function GroupActions({ group, canManage }: { group: { id: string; name: string 
       {canManage && (
         <>
           <Button size="sm" variant="outline" loading={busy === "confirm"} onClick={() => run("confirm")}>
-            {t("Confirm all")}
+            Confirm all
           </Button>
           <Button size="sm" variant="outline" loading={busy === "cancel"} onClick={() => run("cancel")}>
-            {t("Cancel all")}
+            Cancel all
           </Button>
         </>
       )}
@@ -137,7 +134,6 @@ export function ReservationDetailDialog({
   /** Offer the group's bulk confirm / cancel. */
   canManage?: boolean;
 }) {
-  const t = useT();
   const { data, isLoading } = useQuery({
     queryKey: ["reservations", reservationId],
     queryFn: () => api.get<ReservationDetail>(`/api/reservations/${reservationId}`),
@@ -148,8 +144,8 @@ export function ReservationDetailDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="default">
         <DialogHeader>
-          <DialogTitle>{t("Reservation details")}</DialogTitle>
-          <DialogDescription>{t("Guest, room, and stay information.")}</DialogDescription>
+          <DialogTitle>Reservation details</DialogTitle>
+          <DialogDescription>Guest, room, and stay information.</DialogDescription>
         </DialogHeader>
 
         <DialogBody>
@@ -161,31 +157,31 @@ export function ReservationDetailDialog({
             </div>
           ) : (
             <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label={t("Guest")} value={data.guestName} />
+              <Field label="Guest" value={data.guestName} />
               <Field
-                label={t("Status")}
+                label="Status"
                 value={
                   <Badge variant={RESERVATION_STATUS_VARIANT[data.status]} dot>
-                    {t(RESERVATION_STATUS_LABEL[data.status])}
+                    {RESERVATION_STATUS_LABEL[data.status]}
                   </Badge>
                 }
               />
-              <Field label={t("Email")} value={data.guestEmail ?? "—"} />
-              <Field label={t("Phone")} value={data.guestPhone} />
-              <Field label={t("Room")} value={`${data.roomNumber} · ${data.roomType.name}`} />
-              <Field label={t("Room Status")} value={t(ROOM_STATUS_LABEL[data.roomStatus])} />
-              <Field label={t("Nights")} value={data.totalNights} />
-              <Field label={t("Check-in")} value={formatCalendarDate(data.checkInDate)} />
-              <Field label={t("Check-out")} value={formatCalendarDate(data.checkOutDate)} />
-              <Field label={t("Nightly Rate")} value={describeRates(data.nightlyRates)} />
-              {data.ratePlan && <Field label={t("Rate Plan")} value={data.ratePlan.name} />}
-              <Field label={t("Total")} value={formatBDT(data.totalAmount)} />
-              <Field label={t("Created")} value={formatDateTime(data.createdAt)} />
-              {data.notes && <Field label={t("Notes")} value={data.notes} />}
+              <Field label="Email" value={data.guestEmail ?? "—"} />
+              <Field label="Phone" value={data.guestPhone} />
+              <Field label="Room" value={`${data.roomNumber} · ${data.roomType.name}`} />
+              <Field label="Room Status" value={ROOM_STATUS_LABEL[data.roomStatus]} />
+              <Field label="Nights" value={data.totalNights} />
+              <Field label="Check-in" value={formatCalendarDate(data.checkInDate)} />
+              <Field label="Check-out" value={formatCalendarDate(data.checkOutDate)} />
+              <Field label="Nightly Rate" value={describeRates(data.nightlyRates)} />
+              {data.ratePlan && <Field label="Rate Plan" value={data.ratePlan.name} />}
+              <Field label="Total" value={formatBDT(data.totalAmount)} />
+              <Field label="Created" value={formatDateTime(data.createdAt)} />
+              {data.notes && <Field label="Notes" value={data.notes} />}
               {data.group && (
                 <div className="sm:col-span-2">
                   <Field
-                    label={t("Group")}
+                    label="Group"
                     value={<GroupActions group={data.group} canManage={canManage} />}
                   />
                 </div>
@@ -199,7 +195,7 @@ export function ReservationDetailDialog({
           )}
           <DialogClose asChild>
             <Button type="button" variant="outline">
-              {t("Close")}
+              Close
             </Button>
           </DialogClose>
         </DialogFooter>

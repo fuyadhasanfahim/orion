@@ -2,8 +2,6 @@
 
 import { usePathname } from "next/navigation";
 import { NAV_ITEMS } from "./nav-config";
-import { msg } from "@/lib/i18n/translate";
-import { useT } from "@/lib/i18n/provider";
 
 function findLabel(pathname: string): { group?: string; label: string } {
   for (const item of NAV_ITEMS) {
@@ -15,24 +13,23 @@ function findLabel(pathname: string): { group?: string; label: string } {
       return { label: item.label };
     }
   }
-  if (pathname.startsWith("/profile")) return { label: msg("Profile") };
-  return { label: msg("Dashboard") };
+  if (pathname.startsWith("/profile")) return { label: "Profile" };
+  return { label: "Dashboard" };
 }
 
 export function Breadcrumb() {
   const pathname = usePathname();
   const { group, label } = findLabel(pathname);
-  const t = useT();
 
   return (
     <div className="flex items-center gap-1.5 text-sm">
       {group && (
         <>
-          <span className="text-muted-foreground">{t(group)}</span>
+          <span className="text-muted-foreground">{group}</span>
           <span className="text-muted-foreground/50">/</span>
         </>
       )}
-      <span className="font-medium text-foreground">{t(label)}</span>
+      <span className="font-medium text-foreground">{label}</span>
     </div>
   );
 }

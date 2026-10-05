@@ -32,7 +32,6 @@ import { STATS_QUERY_KEY } from "@/app/(tenant)/_components/page-stats";
 import { RATE_PLANS_QUERY_KEY, type RatePlan } from "@/app/(tenant)/rate-plans/_components/types";
 import type { StayQuote } from "@/app/(tenant)/rate-plans/_components/use-stay-quote";
 import { RESERVATIONS_QUERY_KEY } from "./reservations-query";
-import { useT } from "@/lib/i18n/provider";
 
 const NO_PLAN = "NONE";
 
@@ -78,7 +77,6 @@ function nightsBetween(from: string, to: string) {
 
 /** Several rooms for one contact and one set of dates — booked all together or not at all. */
 export function GroupBookingDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const t = useT();
   const queryClient = useQueryClient();
   const {
     register,
@@ -166,36 +164,37 @@ export function GroupBookingDialog({ open, onOpenChange }: { open: boolean; onOp
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle>{t("Group booking")}</DialogTitle>
+          <DialogTitle>Group booking</DialogTitle>
           <DialogDescription>
-            {t("Several rooms for one contact and the same dates. Every room is booked, or none — each gets its own reservation and folio.")}
+            Several rooms for one contact and the same dates. Every room is booked, or none — each gets its own
+            reservation and folio.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} noValidate>
           <DialogBody className="space-y-4">
-            <FormField label={t("Group name")} error={errors.name?.message} required>
-              <Input placeholder={t("Rahman wedding party")} prefix={<UsersRound />} autoFocus {...register("name")} />
+            <FormField label="Group name" error={errors.name?.message} required>
+              <Input placeholder="Rahman wedding party" prefix={<UsersRound />} autoFocus {...register("name")} />
             </FormField>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <FormField label={t("Contact phone")} error={errors.guestPhone?.message} required>
+              <FormField label="Contact phone" error={errors.guestPhone?.message} required>
                 <Input placeholder="01XXXXXXXXX" prefix={<Phone />} {...register("guestPhone")} />
               </FormField>
-              <FormField label={t("Contact name")} error={errors.guestName?.message} required>
+              <FormField label="Contact name" error={errors.guestName?.message} required>
                 <Input prefix={<User />} {...register("guestName")} />
               </FormField>
-              <FormField label={t("Email")} error={errors.guestEmail?.message} optional>
+              <FormField label="Email" error={errors.guestEmail?.message} optional>
                 <Input type="email" prefix={<Mail />} {...register("guestEmail")} />
               </FormField>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <FormField label={t("Check-in")} error={errors.checkInDate?.message} required>
+              <FormField label="Check-in" error={errors.checkInDate?.message} required>
                 <Controller
                   control={control}
                   name="checkInDate"
                   render={({ field }) => <DatePicker value={field.value} onChange={field.onChange} />}
                 />
               </FormField>
-              <FormField label={t("Check-out")} error={errors.checkOutDate?.message} required>
+              <FormField label="Check-out" error={errors.checkOutDate?.message} required>
                 <Controller
                   control={control}
                   name="checkOutDate"
@@ -204,7 +203,7 @@ export function GroupBookingDialog({ open, onOpenChange }: { open: boolean; onOp
                   )}
                 />
               </FormField>
-              <FormField label={t("Rate plan")} optional>
+              <FormField label="Rate plan" optional>
                 <Controller
                   control={control}
                   name="ratePlanId"
@@ -212,7 +211,7 @@ export function GroupBookingDialog({ open, onOpenChange }: { open: boolean; onOp
                     <Select value={field.value} onValueChange={field.onChange}>
                       <SelectTrigger>{plans.find((p) => p.id === field.value)?.name ?? "Standard rates"}</SelectTrigger>
                       <SelectContent>
-                        <SelectItem value={NO_PLAN}>{t("Standard rates")}</SelectItem>
+                        <SelectItem value={NO_PLAN}>Standard rates</SelectItem>
                         {plans.map((p) => (
                           <SelectItem key={p.id} value={p.id}>
                             {p.name}
@@ -225,17 +224,17 @@ export function GroupBookingDialog({ open, onOpenChange }: { open: boolean; onOp
               </FormField>
             </div>
 
-            <FormField label={t("Rooms")} error={errors.roomIds?.message} required>
+            <FormField label="Rooms" error={errors.roomIds?.message} required>
               <Controller
                 control={control}
                 name="roomIds"
                 render={({ field }) =>
                   nights === 0 ? (
                     <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">
-                      {t("Pick the dates to see which rooms are free.")}
+                      Pick the dates to see which rooms are free.
                     </p>
                   ) : nights > 62 ? (
-                    <p className="text-sm text-destructive">{t("A group stay can be at most 62 nights.")}</p>
+                    <p className="text-sm text-destructive">A group stay can be at most 62 nights.</p>
                   ) : isFetching && !calendar ? (
                     <Skeleton className="h-24 w-full" />
                   ) : (
@@ -283,17 +282,17 @@ export function GroupBookingDialog({ open, onOpenChange }: { open: boolean; onOp
               </div>
             )}
 
-            <FormField label={t("Notes")} error={errors.notes?.message} optional>
-              <Textarea rows={2} placeholder={t("Copied to every room's reservation")} {...register("notes")} />
+            <FormField label="Notes" error={errors.notes?.message} optional>
+              <Textarea rows={2} placeholder="Copied to every room's reservation" {...register("notes")} />
             </FormField>
           </DialogBody>
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost">
-                {t("Cancel")}
+                Cancel
               </Button>
             </DialogClose>
-            <Button type="submit" loading={isSubmitting} loadingText={t("Booking…")}>
+            <Button type="submit" loading={isSubmitting} loadingText="Booking…">
               Book {roomIds.length > 0 ? `${roomIds.length} rooms` : "group"}
             </Button>
           </DialogFooter>

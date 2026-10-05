@@ -43,13 +43,11 @@ import {
   TASKS_QUERY_KEY,
   type Task,
 } from "./types";
-import { useT } from "@/lib/i18n/provider";
 
 type Filter = "open" | "closed" | "all";
 type Step = "start" | "complete" | "cancel" | "reopen";
 
 export function TasksPageClient({ access, userId }: { access: TenantContext["access"]; userId: string }) {
-  const t = useT();
   const queryClient = useQueryClient();
   const canManage = can(access, "tasks.manage");
   const readOnly = access.mode === "PLATFORM_VIEW";
@@ -87,14 +85,14 @@ export function TasksPageClient({ access, userId }: { access: TenantContext["acc
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">{t("Maintenance & Tasks")}</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Maintenance &amp; Tasks</h1>
           <p className="text-sm text-muted-foreground">
             Repairs and housekeeping jobs. Anyone can report one; the person it&rsquo;s assigned to marks it done.
           </p>
         </div>
         {!readOnly && (
           <Button icon={<Plus />} onClick={() => setForm({ open: true, task: null })}>
-            {t("Report Task")}
+            Report Task
           </Button>
         )}
       </div>
@@ -102,14 +100,14 @@ export function TasksPageClient({ access, userId }: { access: TenantContext["acc
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
           <TabsList>
-            <TabsTrigger value="open">{t("Open")}</TabsTrigger>
-            <TabsTrigger value="closed">{t("Closed")}</TabsTrigger>
-            <TabsTrigger value="all">{t("All")}</TabsTrigger>
+            <TabsTrigger value="open">Open</TabsTrigger>
+            <TabsTrigger value="closed">Closed</TabsTrigger>
+            <TabsTrigger value="all">All</TabsTrigger>
           </TabsList>
         </Tabs>
         <label className="flex items-center gap-2 text-sm text-foreground">
           <Switch checked={mine} onCheckedChange={setMine} />
-          {t("Assigned to me")}
+          Assigned to me
         </label>
       </div>
 
@@ -121,10 +119,10 @@ export function TasksPageClient({ access, userId }: { access: TenantContext["acc
       ) : isError ? (
         <Card className="p-6">
           <PageError
-            description={t("Couldn't load tasks.")}
+            description="Couldn't load tasks."
             action={
               <Button variant="outline" onClick={() => refetch()}>
-                {t("Retry")}
+                Retry
               </Button>
             }
           />
@@ -141,13 +139,13 @@ export function TasksPageClient({ access, userId }: { access: TenantContext["acc
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("Priority")}</TableHead>
-              <TableHead>{t("Task")}</TableHead>
-              <TableHead>{t("Room")}</TableHead>
-              <TableHead>{t("Assigned to")}</TableHead>
-              <TableHead>{t("Due")}</TableHead>
-              <TableHead>{t("Status")}</TableHead>
-              <TableHead className="text-right">{t("Actions")}</TableHead>
+              <TableHead>Priority</TableHead>
+              <TableHead>Task</TableHead>
+              <TableHead>Room</TableHead>
+              <TableHead>Assigned to</TableHead>
+              <TableHead>Due</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -178,7 +176,7 @@ export function TasksPageClient({ access, userId }: { access: TenantContext["acc
                     {task.room ? (
                       <span className="flex flex-col">
                         {task.room.roomNumber}
-                        {task.roomOutOfService && <span className="text-xs text-destructive">{t("Out of service")}</span>}
+                        {task.roomOutOfService && <span className="text-xs text-destructive">Out of service</span>}
                       </span>
                     ) : (
                       <span className="text-muted-foreground">—</span>
@@ -198,27 +196,27 @@ export function TasksPageClient({ access, userId }: { access: TenantContext["acc
                   <TableCell>
                     <div className="flex items-center justify-end gap-1">
                       {canMove && task.status === "OPEN" && (
-                        <IconButton label={t("Start")} icon={<CirclePlay />} onClick={() => step(task, "start")} />
+                        <IconButton label="Start" icon={<CirclePlay />} onClick={() => step(task, "start")} />
                       )}
                       {canMove && open && (
                         <IconButton
-                          label={t("Mark done")}
+                          label="Mark done"
                           icon={<Check />}
                           onClick={() => setClosing({ task, step: "complete" })}
                         />
                       )}
                       {!readOnly && canManage && open && (
                         <>
-                          <IconButton label={t("Edit")} icon={<Pencil />} onClick={() => setForm({ open: true, task })} />
+                          <IconButton label="Edit" icon={<Pencil />} onClick={() => setForm({ open: true, task })} />
                           <IconButton
-                            label={t("Cancel task")}
+                            label="Cancel task"
                             icon={<X />}
                             onClick={() => setClosing({ task, step: "cancel" })}
                           />
                         </>
                       )}
                       {!readOnly && canManage && !open && (
-                        <IconButton label={t("Reopen")} icon={<RotateCcw />} onClick={() => step(task, "reopen")} />
+                        <IconButton label="Reopen" icon={<RotateCcw />} onClick={() => step(task, "reopen")} />
                       )}
                     </div>
                   </TableCell>
@@ -258,7 +256,6 @@ function CloseTaskDialog({
   onOpenChange: (open: boolean) => void;
   onConfirm: (resolution: string) => Promise<void>;
 }) {
-  const t = useT();
   const [note, setNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const done = closing?.step === "complete";
@@ -288,7 +285,7 @@ function CloseTaskDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="ghost">
-              {t("Back")}
+              Back
             </Button>
           </DialogClose>
           <Button

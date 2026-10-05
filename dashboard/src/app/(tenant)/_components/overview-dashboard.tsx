@@ -23,8 +23,6 @@ import { HOUSEKEEPING_QUERY_KEY } from "@/app/(tenant)/housekeeping/_components/
 import type { HousekeepingRoomItem, RoomStatus } from "@/app/(tenant)/housekeeping/_components/types";
 import type { ActivityPage, ReportSummary } from "@/app/(tenant)/reports/_components/report-types";
 import { FrontDeskStatCards, STATS_QUERY_KEY } from "./page-stats";
-import { useT } from "@/lib/i18n/provider";
-import { msg } from "@/lib/i18n/translate";
 
 interface TodayStay {
   reservationId: string;
@@ -68,7 +66,7 @@ function initials(name: string) {
 
 function greeting() {
   const hour = Number(formatInTimeZone(new Date(), MARKET_TIMEZONE, "H"));
-  return hour < 12 ? msg("Good morning") : hour < 17 ? msg("Good afternoon") : msg("Good evening");
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
 export function OverviewDashboard({
@@ -80,7 +78,6 @@ export function OverviewDashboard({
   hotelName: string;
   access: TenantContext["access"];
 }) {
-  const t = useT();
   const today = todayBusinessDate();
   return (
     <div className="space-y-6">
@@ -90,30 +87,28 @@ export function OverviewDashboard({
             {formatInTimeZone(new Date(), MARKET_TIMEZONE, "EEEE, d MMMM yyyy")}
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            {t(greeting())}
+            {greeting()}
             {firstName ? `, ${firstName}` : ""}
           </h1>
-          <p className="text-sm text-muted-foreground">
-            {t("Here’s what’s happening at {hotel} today.", { hotel: hotelName })}
-          </p>
+          <p className="text-sm text-muted-foreground">Here&rsquo;s what&rsquo;s happening at {hotelName} today.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
             <Link href="/reservations">
-              <CalendarCheck /> {t("Reservations")}
+              <CalendarCheck /> Reservations
             </Link>
           </Button>
           {can(access, "billing.view") && (
             <Button asChild variant="outline">
               <Link href="/billing">
-                <Wallet /> {t("Billing")}
+                <Wallet /> Billing
               </Link>
             </Button>
           )}
           {can(access, "reports.view") && (
             <Button asChild>
               <Link href="/reports">
-                <BarChart3 /> {t("Reports")}
+                <BarChart3 /> Reports
               </Link>
             </Button>
           )}
@@ -152,7 +147,6 @@ function useToday() {
 }
 
 function TodayList({ kind, today }: { kind: "arrivals" | "departures"; today: string }) {
-  const t = useT();
   const { data, isLoading } = useToday();
   const rows = data?.[kind] ?? [];
   const arrivals = kind === "arrivals";
@@ -164,10 +158,10 @@ function TodayList({ kind, today }: { kind: "arrivals" | "departures"; today: st
         <div>
           <CardTitle className="flex items-center gap-2">
             <Icon className={cn("size-4", arrivals ? "text-accent" : "text-info")} />
-            {arrivals ? t("Arriving today") : t("Departing today")}
+            {arrivals ? "Arriving today" : "Departing today"}
           </CardTitle>
           <CardDescription>
-            {arrivals ? t("Not checked in yet") : t("Still checked in, due out today or overdue")}
+            {arrivals ? "Not checked in yet" : "Still checked in, due out today or overdue"}
           </CardDescription>
         </div>
         {!isLoading && (
@@ -184,7 +178,7 @@ function TodayList({ kind, today }: { kind: "arrivals" | "departures"; today: st
           </div>
         ) : rows.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
-            {arrivals ? t("No more arrivals today.") : t("Nobody is due out.")}
+            {arrivals ? "No more arrivals today." : "Nobody is due out."}
           </p>
         ) : (
           <ul className="divide-y divide-border">
@@ -198,29 +192,29 @@ function TodayList({ kind, today }: { kind: "arrivals" | "departures"; today: st
                       {stay.guestName}
                       {arrivals && stay.missingId && (
                         <span
-                          title={t("No ID on the guest profile — collect NID or passport at check-in")}
+                          title="No ID on the guest profile — collect NID or passport at check-in"
                           className="rounded bg-warning/15 px-1 text-[10px] font-semibold text-warning"
                         >
-                          {t("No ID")}
+                          No ID
                         </span>
                       )}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {t("Room {number}", { number: stay.roomNumber })} · {stay.roomType}
-                      {!arrivals && ` · ${t("since {date}", { date: formatCalendarDate(stay.checkInDate) })}`}
+                      Room {stay.roomNumber} · {stay.roomType}
+                      {!arrivals && ` · since ${formatCalendarDate(stay.checkInDate)}`}
                     </p>
                   </div>
                   {arrivals ? (
                     <Badge variant={ready ? "success" : ROOM_STATUS_VARIANT[stay.roomStatus]}>
-                      {ready ? t("Room ready") : t(ROOM_STATUS_LABEL[stay.roomStatus])}
+                      {ready ? "Room ready" : ROOM_STATUS_LABEL[stay.roomStatus]}
                     </Badge>
                   ) : stay.overdue ? (
                     <Badge variant="destructive">
-                      <AlertTriangle /> {t("Overdue")}
+                      <AlertTriangle /> Overdue
                     </Badge>
                   ) : (
                     <Badge variant="info">
-                      {stay.checkOutDate === today ? t("Today") : formatCalendarDate(stay.checkOutDate)}
+                      {stay.checkOutDate === today ? "Today" : formatCalendarDate(stay.checkOutDate)}
                     </Badge>
                   )}
                 </li>
@@ -228,11 +222,11 @@ function TodayList({ kind, today }: { kind: "arrivals" | "departures"; today: st
             })}
           </ul>
         )}
-        {rows.length > 6 && <p className="pt-2 text-xs text-muted-foreground">{t("+{count} more", { count: rows.length - 6 })}</p>}
+        {rows.length > 6 && <p className="pt-2 text-xs text-muted-foreground">+{rows.length - 6} more</p>}
       </CardContent>
       <div className="border-t border-border px-6 py-3">
         <Link href="/reservations" className="flex items-center gap-1 text-sm font-medium text-accent hover:underline">
-          {t("Open reservations")} <ArrowRight className="size-3.5" />
+          Open reservations <ArrowRight className="size-3.5" />
         </Link>
       </div>
     </Card>
@@ -249,7 +243,6 @@ function useRooms() {
 }
 
 function OccupancyCard() {
-  const t = useT();
   const { data, isLoading } = useRooms();
   const rooms = data?.rooms ?? [];
   const total = rooms.length;
@@ -266,8 +259,8 @@ function OccupancyCard() {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle>{t("Occupancy now")}</CardTitle>
-        <CardDescription>{t("Rooms with a checked-in guest")}</CardDescription>
+        <CardTitle>Occupancy now</CardTitle>
+        <CardDescription>Rooms with a checked-in guest</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
@@ -293,19 +286,19 @@ function OccupancyCard() {
                   <AnimatedNumber value={pct} format="percent" />
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {t("{occupied} of {total} rooms", { occupied, total })}
+                  {occupied} of {total} rooms
                 </span>
               </div>
             </div>
             <dl className="grid w-full grid-cols-3 gap-2 text-center">
               {[
-                [msg("Vacant & ready"), vacantReady, "text-success"],
-                [msg("Needs cleaning"), needsCleaning, "text-warning"],
-                [msg("Out of service"), outOfService, "text-destructive"],
+                ["Vacant & ready", vacantReady, "text-success"],
+                ["Needs cleaning", needsCleaning, "text-warning"],
+                ["Out of service", outOfService, "text-destructive"],
               ].map(([label, value, tone]) => (
                 <div key={label as string} className="rounded-lg bg-muted/40 px-2 py-2">
                   <dd className={cn("text-lg font-semibold tabular-nums", tone as string)}>{value as number}</dd>
-                  <dt className="text-[11px] leading-tight text-muted-foreground">{t(label as string)}</dt>
+                  <dt className="text-[11px] leading-tight text-muted-foreground">{label as string}</dt>
                 </div>
               ))}
             </dl>
@@ -319,7 +312,6 @@ function OccupancyCard() {
 // ─── Room board ─────────────────────────────────────────────────────────────
 
 function RoomBoard() {
-  const t = useT();
   const { data, isLoading } = useRooms();
   const rooms = data?.rooms ?? [];
   const floors = [...new Set(rooms.map((r) => r.room.floor))].sort((a, b) => a - b);
@@ -328,20 +320,20 @@ function RoomBoard() {
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 pb-3">
         <div>
-          <CardTitle>{t("Room board")}</CardTitle>
+          <CardTitle>Room board</CardTitle>
           <CardDescription>
-            {t("Every room at a glance — colour is housekeeping status, a dot means occupied.")}
+            Every room at a glance — colour is housekeeping status, a dot means occupied.
           </CardDescription>
         </div>
         <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
           {(["CLEAN", "DIRTY", "CLEANING", "OUT_OF_SERVICE"] as RoomStatus[]).map((s) => (
             <span key={s} className="flex items-center gap-1.5">
               <span className={cn("size-2.5 rounded-sm border", TILE[s])} />
-              {s === "CLEAN" ? t("Clean / inspected") : t(ROOM_STATUS_LABEL[s])}
+              {s === "CLEAN" ? "Clean / inspected" : ROOM_STATUS_LABEL[s]}
             </span>
           ))}
           <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-foreground" /> {t("Occupied")}
+            <span className="size-2 rounded-full bg-foreground" /> Occupied
           </span>
         </div>
       </CardHeader>
@@ -349,12 +341,12 @@ function RoomBoard() {
         {isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : rooms.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">{t("No rooms yet — add them under Rooms.")}</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">No rooms yet — add them under Rooms.</p>
         ) : (
           <div className="space-y-3">
             {floors.map((floor) => (
               <div key={floor} className="flex gap-3">
-                <span className="w-14 shrink-0 pt-2 text-xs font-medium text-muted-foreground">{t("Floor {floor}", { floor })}</span>
+                <span className="w-14 shrink-0 pt-2 text-xs font-medium text-muted-foreground">Floor {floor}</span>
                 <div className="flex flex-wrap gap-2">
                   {rooms
                     .filter((r) => r.room.floor === floor)
@@ -362,7 +354,7 @@ function RoomBoard() {
                       <Link
                         key={room.id}
                         href="/housekeeping"
-                        title={`Room ${room.roomNumber} · ${room.roomType.name} · ${t(ROOM_STATUS_LABEL[room.status])}${occupancy.occupied ? ` · ${t("Occupied")}` : ""}`}
+                        title={`Room ${room.roomNumber} · ${room.roomType.name} · ${ROOM_STATUS_LABEL[room.status]}${occupancy.occupied ? " · Occupied" : ""}`}
                         className={cn(
                           "relative flex h-11 w-16 items-center justify-center rounded-lg border text-sm font-semibold tabular-nums outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring",
                           TILE[room.status],
@@ -372,7 +364,7 @@ function RoomBoard() {
                         {occupancy.occupied && (
                           <span
                             className="absolute top-1 right-1 size-2 rounded-full bg-foreground"
-                            aria-label={t("Occupied")}
+                            aria-label="Occupied"
                           />
                         )}
                       </Link>
@@ -396,7 +388,6 @@ function shift(date: string, days: number) {
 }
 
 function MoneyCard({ showTrend }: { showTrend: boolean }) {
-  const t = useT();
   const today = todayBusinessDate();
   const { data: stats, isLoading } = useQuery({
     queryKey: [...STATS_QUERY_KEY, "billing"],
@@ -413,9 +404,9 @@ function MoneyCard({ showTrend }: { showTrend: boolean }) {
     <Card className={cn(!showTrend && "xl:col-span-3", showTrend && "xl:col-span-2")}>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2">
-          <Wallet className="size-4 text-success" /> {t("Money")}
+          <Wallet className="size-4 text-success" /> Money
         </CardTitle>
-        <CardDescription>{t("This month, and what’s still owed")}</CardDescription>
+        <CardDescription>This month, and what&rsquo;s still owed</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {isLoading || !stats ? (
@@ -423,19 +414,19 @@ function MoneyCard({ showTrend }: { showTrend: boolean }) {
         ) : (
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-lg bg-muted/40 p-3">
-              <p className="text-xs text-muted-foreground">{t("Collected this month")}</p>
+              <p className="text-xs text-muted-foreground">Collected this month</p>
               <p className="text-lg font-semibold text-foreground">
                 <AnimatedNumber value={Number(stats.collectedThisMonth)} format="money" />
               </p>
             </div>
             <div className="rounded-lg bg-muted/40 p-3">
-              <p className="text-xs text-muted-foreground">{t("Outstanding")}</p>
+              <p className="text-xs text-muted-foreground">Outstanding</p>
               <p className={cn("text-lg font-semibold", outstanding > 0 ? "text-destructive" : "text-foreground")}>
                 <AnimatedNumber value={outstanding} format="money" />
               </p>
             </div>
             <div className="rounded-lg bg-muted/40 p-3">
-              <p className="text-xs text-muted-foreground">{t("Open folios")}</p>
+              <p className="text-xs text-muted-foreground">Open folios</p>
               <p className="text-lg font-semibold text-foreground">
                 <AnimatedNumber value={stats.openFolios} />
               </p>
@@ -444,10 +435,10 @@ function MoneyCard({ showTrend }: { showTrend: boolean }) {
         )}
         {showTrend && report && (
           <div>
-            <p className="mb-2 text-xs font-medium text-muted-foreground">{t("Collected, last 14 days")}</p>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Collected, last 14 days</p>
             <BarChart
               height={110}
-              ariaLabel={t("Collected, last 14 days")}
+              ariaLabel="Collected, last 14 days"
               data={report.daily.map((d) => ({
                 key: d.date,
                 label: formatCalendarDate(d.date).replace(/ \d{4}$/, ""),
@@ -458,7 +449,7 @@ function MoneyCard({ showTrend }: { showTrend: boolean }) {
           </div>
         )}
         <Link href="/billing" className="flex items-center gap-1 text-sm font-medium text-accent hover:underline">
-          {t("Open billing")} <ArrowRight className="size-3.5" />
+          Open billing <ArrowRight className="size-3.5" />
         </Link>
       </CardContent>
     </Card>
@@ -468,7 +459,6 @@ function MoneyCard({ showTrend }: { showTrend: boolean }) {
 // ─── Recent activity ────────────────────────────────────────────────────────
 
 function RecentActivity() {
-  const t = useT();
   const { data, isLoading } = useQuery({
     queryKey: ["reports", "activity", { recent: true }],
     queryFn: () => api.get<ActivityPage>("/api/reports/activity?page=1&pageSize=6"),
@@ -479,9 +469,9 @@ function RecentActivity() {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2">
-          <History className="size-4 text-accent" /> {t("Recent activity")}
+          <History className="size-4 text-accent" /> Recent activity
         </CardTitle>
-        <CardDescription>{t("Latest actions by your team")}</CardDescription>
+        <CardDescription>Latest actions by your team</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
@@ -491,7 +481,7 @@ function RecentActivity() {
             <Skeleton className="h-9 w-full" />
           </div>
         ) : items.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">{t("Nothing yet today.")}</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">Nothing yet today.</p>
         ) : (
           <ul className="space-y-3">
             {items.map((item) => (

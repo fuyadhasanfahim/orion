@@ -25,12 +25,10 @@ import { GuestDetailDialog } from "./guest-detail-dialog";
 import type { GuestListResponse } from "./types";
 import { IconButton } from "@/components/ui/icon-button";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { useT } from "@/lib/i18n/provider";
 
 const PAGE_SIZE = 20;
 
 export function GuestsTable({ canEdit }: { canEdit: boolean }) {
-  const t = useT();
   const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(1);
   const [viewingId, setViewingId] = React.useState<string | null>(null);
@@ -67,7 +65,7 @@ export function GuestsTable({ canEdit }: { canEdit: boolean }) {
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         onClear={() => setSearch("")}
-        placeholder={t("Search by name, phone, or email...")}
+        placeholder="Search by name, phone, or email..."
         className="max-w-sm"
         loading={isFetching && !isLoading}
       />
@@ -81,10 +79,10 @@ export function GuestsTable({ canEdit }: { canEdit: boolean }) {
       ) : isError ? (
         <Card className="p-6">
           <PageError
-            description={t("Couldn't load guests.")}
+            description="Couldn't load guests."
             action={
               <Button variant="outline" onClick={() => refetch()}>
-                {t("Retry")}
+                Retry
               </Button>
             }
           />
@@ -106,12 +104,12 @@ export function GuestsTable({ canEdit }: { canEdit: boolean }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{t("Name")}</TableHead>
-                <TableHead>{t("Phone")}</TableHead>
-                <TableHead>{t("Email")}</TableHead>
-                <TableHead>{t("Reservations")}</TableHead>
-                <TableHead>{t("Last Reservation")}</TableHead>
-                <TableHead className="text-right">{t("Actions")}</TableHead>
+                <TableHead>Name</TableHead>
+                <TableHead>Phone</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Reservations</TableHead>
+                <TableHead>Last Reservation</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -128,7 +126,7 @@ export function GuestsTable({ canEdit }: { canEdit: boolean }) {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center justify-end">
-                      <IconButton label={t("View details")} icon={<Eye />} onClick={() => setViewingId(guest.id)} />
+                      <IconButton label="View details" icon={<Eye />} onClick={() => setViewingId(guest.id)} />
                     </div>
                   </TableCell>
                 </TableRow>

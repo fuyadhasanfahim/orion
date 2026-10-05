@@ -10,35 +10,34 @@ import {
   Wallet,
 } from "lucide-react";
 import type { NavGroup } from "@/components/layout/nav-types";
-import { msg } from "@/lib/i18n/translate";
 
 // Platform Settings is the one entry without a route yet — rendered
 // disabled, not as a dead link or a fake "coming soon" page.
 export const NAV_ITEMS: NavGroup[] = [
-  { label: msg("Overview"), href: "/admin", icon: LayoutDashboard, exact: true },
+  { label: "Overview", href: "/admin", icon: LayoutDashboard, exact: true },
   {
-    label: msg("Platform"),
+    label: "Platform",
     icon: Building2,
     children: [
-      { label: msg("Organizations"), href: "/admin/organizations", icon: Building2 },
-      { label: msg("Invitations"), href: "/admin/invitations", icon: Mail },
-      { label: msg("Users"), href: "/admin/users", icon: Users },
+      { label: "Organizations", href: "/admin/organizations", icon: Building2 },
+      { label: "Invitations", href: "/admin/invitations", icon: Mail },
+      { label: "Users", href: "/admin/users", icon: Users },
     ],
   },
   {
-    label: msg("Business"),
+    label: "Business",
     icon: Wallet,
     children: [
-      { label: msg("Subscriptions"), href: "/admin/subscriptions", icon: CreditCard },
-      { label: msg("Billing"), href: "/admin/billing", icon: Receipt },
+      { label: "Subscriptions", href: "/admin/subscriptions", icon: CreditCard },
+      { label: "Billing", href: "/admin/billing", icon: Receipt },
     ],
   },
   {
-    label: msg("System"),
+    label: "System",
     icon: Settings,
     children: [
-      { label: msg("Activity"), href: "/admin/activity", icon: Activity },
-      { label: msg("Settings"), href: "/admin/settings", icon: Settings, disabled: true },
+      { label: "Activity", href: "/admin/activity", icon: Activity },
+      { label: "Settings", href: "/admin/settings", icon: Settings, disabled: true },
     ],
   },
 ];

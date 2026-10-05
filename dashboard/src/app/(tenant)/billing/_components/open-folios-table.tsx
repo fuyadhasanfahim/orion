@@ -26,10 +26,8 @@ import {
 import { FolioDialog } from "@/app/(tenant)/reservations/_components/folio-dialog";
 import type { ReservationStatus } from "@/app/(tenant)/reservations/_components/types";
 import { IconButton } from "@/components/ui/icon-button";
-import { useT } from "@/lib/i18n/provider";
 
 export function OpenFoliosTable({ access }: { access: TenantContext["access"] }) {
-  const t = useT();
   const [folioId, setFolioId] = React.useState<string | null>(null);
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: OPEN_FOLIOS_QUERY_KEY,
@@ -49,10 +47,10 @@ export function OpenFoliosTable({ access }: { access: TenantContext["access"] })
     return (
       <Card className="p-6">
         <PageError
-          description={t("Couldn't load open folios.")}
+          description="Couldn't load open folios."
           action={
             <Button variant="outline" onClick={() => refetch()}>
-              {t("Retry")}
+              Retry
             </Button>
           }
         />
@@ -68,19 +66,19 @@ export function OpenFoliosTable({ access }: { access: TenantContext["access"] })
         <Card className="p-6">
           <EmptyState
             icon={<Wallet />}
-            title={t("No open folios")}
-            description={t("Stays show up here once a guest checks in or a payment/charge is recorded on their reservation.")}
+            title="No open folios"
+            description="Stays show up here once a guest checks in or a payment/charge is recorded on their reservation."
           />
         </Card>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("Stay")}</TableHead>
-              <TableHead>{t("Status")}</TableHead>
-              <TableHead className="text-right">{t("Paid")}</TableHead>
-              <TableHead className="text-right">{t("Balance")}</TableHead>
-              <TableHead className="text-right">{t("Actions")}</TableHead>
+              <TableHead>Stay</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Paid</TableHead>
+              <TableHead className="text-right">Balance</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -98,7 +96,7 @@ export function OpenFoliosTable({ access }: { access: TenantContext["access"] })
                   <TableCell>
                     <div className="flex flex-col items-start gap-1">
                       <Badge variant={RESERVATION_STATUS_VARIANT[status]} dot>
-                        {t(RESERVATION_STATUS_LABEL[status])}
+                        {RESERVATION_STATUS_LABEL[status]}
                       </Badge>
                       {folio.invoiceBlockedReason === null ? (
                         <span className="flex items-center gap-1 text-xs text-success">
@@ -119,7 +117,7 @@ export function OpenFoliosTable({ access }: { access: TenantContext["access"] })
                     <p className="text-xs whitespace-nowrap text-muted-foreground">of {formatMoney(folio.total)}</p>
                   </TableCell>
                   <TableCell className="text-right">
-                    <IconButton label={t("Open folio")} icon={<Wallet />} onClick={() => setFolioId(folio.reservationId)} />
+                    <IconButton label="Open folio" icon={<Wallet />} onClick={() => setFolioId(folio.reservationId)} />
                   </TableCell>
                 </TableRow>
               );
