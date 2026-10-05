@@ -1,3 +1,4 @@
+import { requirePlanFeature } from "../../middlewares/require-plan.js";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
@@ -53,6 +54,7 @@ ratePlanRoutes.get(
 ratePlanRoutes.post(
     "/",
     requireRatesManage,
+    requirePlanFeature("ratePlans"),
     handle(201, async (org, req) => {
         const plan = await createRatePlan(org, createRatePlanSchema.parse(req.body));
         await logActivity(req, {

@@ -74,6 +74,15 @@ export const PERMISSIONS = [
         requires: ["billing.view"],
     },
     {
+        key: "billing.discount_override",
+        group: "Billing",
+        label: "Give large discounts",
+        description:
+            "Give a discount above the hotel's discount limit (set by the owner in Settings → Fraud controls).",
+        defaultRoles: ["ADMIN"],
+        requires: ["billing.discount"],
+    },
+    {
         key: "reports.view",
         group: "Reports",
         label: "View reports & activity log",

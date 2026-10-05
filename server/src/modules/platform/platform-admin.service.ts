@@ -3,6 +3,9 @@ import type { SubscriptionPlan, SubscriptionStatus } from "../../generated/prism
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
 import { businessDayStart, todayBusinessDate } from "../../lib/business-date.js";
+import { effectiveStatus } from "../../lib/subscription.js";
+import { amountDue } from "../../lib/plans.js";
+import { applySubscriptionPayment, normalizeReference } from "../subscription/subscription.service.js";
 import type {
     PlatformActivityQuery,
     RecordSubscriptionPaymentInput,
@@ -62,16 +65,7 @@ export async function listUsers(query: UserListQuery) {
 
 // ─── Subscriptions ──────────────────────────────────────────────────────────
 
-/** A lapsed paid/trial period reads as PAST_DUE; cancelled stays cancelled. */
-export function effectiveStatus(
-    status: SubscriptionStatus,
-    currentPeriodEnd: Date | null,
-    now: Date = new Date(),
-): SubscriptionStatus {
-    if (status === "CANCELLED") return status;
-    if (currentPeriodEnd && currentPeriodEnd < now) return "PAST_DUE";
-    return status;
-}
+export { effectiveStatus };
 
 export interface SubscriptionItem {
     organizationId: string;
@@ -161,59 +155,41 @@ export async function updateSubscription(
     );
 }
 
-function addMonths(date: Date, months: number): Date {
-    const next = new Date(date);
-    next.setUTCMonth(next.getUTCMonth() + months);
-    return next;
-}
-
 /**
- * Records a hotel's payment and extends its subscription by `months`, from
- * the current period end — or from now, if that already lapsed.
+ * Records a hotel's payment (entered by the Super Admin) and extends its
+ * subscription by `months`. Warns, but doesn't refuse, when the amount isn't
+ * the monthly fee times the billed months.
  */
 export async function recordSubscriptionPayment(
     organizationId: string,
     admin: { id: string; name: string },
     input: RecordSubscriptionPaymentInput,
-): Promise<{ periodEnd: string }> {
-    const periodEnd = await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM organization WHERE id = ${organizationId} FOR UPDATE`;
-        const org = await tx.organization.findUnique({ where: { id: organizationId } });
-        if (!org) throw new AppError(404, "Organization not found");
-        const now = new Date();
-        const periodStart =
-            org.currentPeriodEnd && org.currentPeriodEnd > now ? org.currentPeriodEnd : now;
-        const periodEnd = addMonths(periodStart, input.months);
-        await tx.subscriptionPayment.create({
-            data: {
-                organizationId,
-                amount: input.amount,
-                method: input.method,
-                reference: input.reference || null,
-                note: input.note || null,
-                months: input.months,
-                periodStart,
-                periodEnd,
-                recordedById: admin.id,
-            },
+): Promise<{ periodEnd: string; warning: string | null }> {
+    const reference = input.reference ? normalizeReference(input.reference) : null;
+    const { periodEnd, monthlyFee } = await prisma.$transaction(async (tx) => {
+        const { periodEnd } = await applySubscriptionPayment(tx, organizationId, {
+            amount: input.amount,
+            method: input.method,
+            months: input.months,
+            reference: reference || null,
+            note: input.note || null,
+            recordedById: admin.id,
         });
-        await tx.organization.update({
-            where: { id: organizationId },
-            data: {
-                currentPeriodEnd: periodEnd,
-                subscriptionStatus: "ACTIVE",
-                ...(org.plan === "TRIAL" ? { plan: "STARTER" } : {}),
-            },
-        });
-        return periodEnd;
+        const org = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { monthlyFee: true } });
+        return { periodEnd, monthlyFee: Number(org.monthlyFee) };
     });
     await logForHotel(
         organizationId,
         admin,
         "subscription.payment",
-        `Orion subscription paid: ৳${Number(input.amount).toLocaleString("en-US")} for ${input.months} month${input.months === 1 ? "" : "s"}`,
+        `Orion subscription paid: ৳${Number(input.amount).toLocaleString("en-US")} for ${input.months} month${input.months === 1 ? "" : "s"}${reference ? ` (ref ${reference})` : ""}`,
     );
-    return { periodEnd: periodEnd.toISOString() };
+    const expected = amountDue(monthlyFee, input.months);
+    const warning =
+        monthlyFee > 0 && Number(input.amount) !== expected
+            ? `Recorded — but ${input.months} month(s) at this hotel's fee is ৳${expected.toLocaleString("en-US")}.`
+            : null;
+    return { periodEnd: periodEnd.toISOString(), warning };
 }
 
 export async function getPlatformBilling() {

@@ -26,19 +26,22 @@ model User {
 
   // Billing audit trail — Restrict: a user who has posted or collected money
   // can't be hard-deleted out from under that history.
-  chargesPosted                FolioCharge[]         @relation("ChargePostedBy")
-  chargesVoided                FolioCharge[]         @relation("ChargeVoidedBy")
-  paymentsTaken                Payment[]             @relation("PaymentReceivedBy")
-  paymentsVoided               Payment[]             @relation("PaymentVoidedBy")
-  invoicesIssued               Invoice[]             @relation("InvoiceIssuedBy")
-  invoicesVoided               Invoice[]             @relation("InvoiceVoidedBy")
+  chargesPosted                FolioCharge[]                @relation("ChargePostedBy")
+  chargesVoided                FolioCharge[]                @relation("ChargeVoidedBy")
+  paymentsTaken                Payment[]                    @relation("PaymentReceivedBy")
+  paymentsVoided               Payment[]                    @relation("PaymentVoidedBy")
+  invoicesIssued               Invoice[]                    @relation("InvoiceIssuedBy")
+  invoicesVoided               Invoice[]                    @relation("InvoiceVoidedBy")
   activity                     ActivityLog[]
-  tasksAssigned                Task[]                @relation("TaskAssignee")
-  companyPaymentsTaken         CompanyPayment[]      @relation("CompanyPaymentReceivedBy")
-  companyPaymentsVoided        CompanyPayment[]      @relation("CompanyPaymentVoidedBy")
+  tasksAssigned                Task[]                       @relation("TaskAssignee")
+  companyPaymentsTaken         CompanyPayment[]             @relation("CompanyPaymentReceivedBy")
+  companyPaymentsVoided        CompanyPayment[]             @relation("CompanyPaymentVoidedBy")
   shiftsClosed                 ShiftClose[]
   subscriptionPaymentsRecorded SubscriptionPayment[]
-  tasksCreated                 Task[]                @relation("TaskCreatedBy")
+  tasksCreated                 Task[]                       @relation("TaskCreatedBy")
+  paymentRequestsSubmitted     SubscriptionPaymentRequest[] @relation("PaymentRequestSubmittedBy")
+  paymentRequestsReviewed      SubscriptionPaymentRequest[] @relation("PaymentRequestReviewedBy")
+  loginDevices                 LoginDevice[]
 
   @@unique([email])
   @@map("user")
@@ -153,11 +156,24 @@ model Organization {
 
   // The hotel's Orion subscription (managed by Super Admin). Status is
   // derived when read: a lapsed currentPeriodEnd shows as PAST_DUE.
-  plan               SubscriptionPlan   @default(TRIAL)
-  subscriptionStatus SubscriptionStatus @default(TRIALING)
-  monthlyFee         Decimal            @default(0) @db.Decimal(10, 2)
+  plan                         SubscriptionPlan   @default(TRIAL)
+  subscriptionStatus           SubscriptionStatus @default(TRIALING)
+  monthlyFee                   Decimal            @default(0) @db.Decimal(10, 2)
   // Paid (or trial) through this instant.
-  currentPeriodEnd   DateTime?
+  currentPeriodEnd             DateTime?
+  // The period end each reminder email was last sent for, so the daily job
+  // sends one reminder per period no matter how often it runs.
+  reminderSentForPeriodEnd     DateTime?
+  expiryNoticeSentForPeriodEnd DateTime?
+
+  // Set when the owner finishes (or skips) the setup wizard.
+  onboardedAt DateTime?
+
+  // Fraud controls. A discount above this % of the folio needs the
+  // billing.discount_override permission; a shift close whose counted cash
+  // is off by more than the threshold (৳) is flagged to the owner.
+  maxDiscountPercent    Decimal @default(10) @db.Decimal(5, 2)
+  cashVarianceThreshold Decimal @default(500) @db.Decimal(10, 2)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -182,6 +198,7 @@ model Organization {
   companyPayments      CompanyPayment[]
   shiftCloses          ShiftClose[]
   subscriptionPayments SubscriptionPayment[]
+  paymentRequests      SubscriptionPaymentRequest[]
 
   @@map("organization")
 }
@@ -879,10 +896,94 @@ model SubscriptionPayment {
   recordedById   String
   paidAt         DateTime      @default(now())
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  recordedBy   User         @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  organization Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recordedBy   User                        @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  request      SubscriptionPaymentRequest?
 
   @@index([organizationId])
   @@index([paidAt])
   @@map("subscription_payment")
+}
+
+// A hotel's "I paid" claim (bKash send-money etc.), waiting for a Super Admin
+// to match it against the account statement. Approving it records a
+// SubscriptionPayment and extends the subscription. A TrxID can back only one
+// live request (partial unique index in the level2 migration) and never a
+// second recorded payment.
+enum PaymentRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model SubscriptionPaymentRequest {
+  id                    String               @id @default(cuid())
+  organizationId        String
+  plan                  SubscriptionPlan
+  months                Int
+  amount                Decimal              @db.Decimal(10, 2)
+  method                PaymentMethod
+  // Normalized: trimmed, upper-case (bKash TrxIDs are case-insensitive).
+  reference             String
+  senderNumber          String?
+  note                  String?
+  status                PaymentRequestStatus @default(PENDING)
+  submittedById         String
+  submittedAt           DateTime             @default(now())
+  reviewedById          String?
+  reviewedAt            DateTime?
+  reviewNote            String?
+  // The recorded payment, once approved.
+  subscriptionPaymentId String?              @unique
+
+  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  submittedBy         User                 @relation("PaymentRequestSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy          User?                @relation("PaymentRequestReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  subscriptionPayment SubscriptionPayment? @relation(fields: [subscriptionPaymentId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([status])
+  @@map("subscription_payment_request")
+}
+
+// Platform-wide business rules the Super Admin edits without a deploy. One
+// row (id = 1), created by the level2 migration.
+model PlatformSetting {
+  id                  Int      @id @default(1)
+  trialDays           Int      @default(14)
+  graceDays           Int      @default(3)
+  reminderDays        Int      @default(3)
+  starterPrice        Decimal  @default(1500) @db.Decimal(10, 2)
+  professionalPrice   Decimal  @default(3500) @db.Decimal(10, 2)
+  enterprisePrice     Decimal  @default(7500) @db.Decimal(10, 2)
+  // Where hotels send subscription money until the bKash gateway is live.
+  bkashNumber         String?
+  bkashAccountType    String   @default("Personal")
+  paymentInstructions String?
+  supportPhone        String?
+  supportEmail        String?
+  // Shown as a banner to every hotel user while set.
+  announcement        String?
+  allowSelfSignup     Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+  updatedById         String?
+
+  @@map("platform_setting")
+}
+
+// A browser/device a user has signed in from — the first sign-in from a new
+// one triggers a "new sign-in" email. fingerprint = sha256(user agent).
+model LoginDevice {
+  id          String   @id @default(cuid())
+  userId      String
+  fingerprint String
+  userAgent   String
+  lastIp      String?
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fingerprint])
+  @@map("login_device")
 }

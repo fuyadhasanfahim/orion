@@ -15,7 +15,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, PageError } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
-import { can } from "@/lib/tenant/access";
+import { can, isOwner } from "@/lib/tenant/access";
+import { FraudControlsCard } from "./fraud-controls-card";
 import type { TenantContext } from "@/lib/tenant/context";
 
 interface HotelSettings {
@@ -31,6 +32,8 @@ interface HotelSettings {
   checkOutTime: string;
   notifyGuestEmail: boolean;
   notifyGuestSms: boolean;
+  maxDiscountPercent: string;
+  cashVarianceThreshold: string;
   smsAvailable: boolean;
 }
 
@@ -59,6 +62,8 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
+// Extra keys (smsAvailable, fraud controls) are stripped by the zod resolver
+// on submit, so the main form never sends the owner-only fields.
 function toFormValues(s: HotelSettings): FormValues {
   return {
     ...s,
@@ -119,141 +124,151 @@ export function HotelSettingsForm({ access }: { access: TenantContext["access"] 
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
-      {!canEdit && (
-        <Alert variant="info" title="View only">
-          Only the owner or an admin can change hotel settings.
-        </Alert>
-      )}
+    <div className="space-y-6">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
+        {!canEdit && (
+          <Alert variant="info" title="View only">
+            Only the owner or an admin can change hotel settings.
+          </Alert>
+        )}
 
-      {/* Two columns on wide screens: the profile on the left, the money and
-          front-desk settings stacked on the right. */}
-      <fieldset disabled={!canEdit} className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <Card className="xl:row-span-2">
-          <CardHeader>
-            <CardTitle>Hotel profile</CardTitle>
-            <CardDescription>Printed at the top of every invoice.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="Hotel name" error={errors.name?.message} required>
-              <Input {...register("name")} />
-            </FormField>
-            <FormField label="City" error={errors.city?.message} required>
-              <Input {...register("city")} />
-            </FormField>
-            <div className="sm:col-span-2">
-              <FormField label="Address" error={errors.address?.message} required>
-                <Input {...register("address")} />
+        {/* Two columns on wide screens: the profile on the left, the money and
+            front-desk settings stacked on the right. */}
+        <fieldset disabled={!canEdit} className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <Card className="xl:row-span-2">
+            <CardHeader>
+              <CardTitle>Hotel profile</CardTitle>
+              <CardDescription>Printed at the top of every invoice.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormField label="Hotel name" error={errors.name?.message} required>
+                <Input {...register("name")} />
               </FormField>
-            </div>
-            <FormField label="Phone" error={errors.phone?.message} optional>
-              <Input placeholder="+8801…" {...register("phone")} />
-            </FormField>
-            <FormField label="Email" error={errors.email?.message} optional>
-              <Input type="email" placeholder="frontdesk@hotel.com" {...register("email")} />
-            </FormField>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Taxes &amp; charges</CardTitle>
-            <CardDescription>
-              Service charge is added to the subtotal; VAT is charged on subtotal + service charge. Changes apply to
-              folios not yet invoiced — issued invoices keep their rates.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="VAT (%)" error={errors.vatRate?.message} required>
-              <Input inputMode="decimal" placeholder="15" {...register("vatRate")} />
-            </FormField>
-            <FormField label="Service charge (%)" error={errors.serviceChargeRate?.message} required>
-              <Input inputMode="decimal" placeholder="10" {...register("serviceChargeRate")} />
-            </FormField>
-            <div className="sm:col-span-2">
-              <FormField label="BIN (VAT registration)" error={errors.vatRegistrationNo?.message} optional>
-                <Input placeholder="000000000-0000" {...register("vatRegistrationNo")} />
+              <FormField label="City" error={errors.city?.message} required>
+                <Input {...register("city")} />
               </FormField>
-            </div>
-          </CardContent>
-        </Card>
+              <div className="sm:col-span-2">
+                <FormField label="Address" error={errors.address?.message} required>
+                  <Input {...register("address")} />
+                </FormField>
+              </div>
+              <FormField label="Phone" error={errors.phone?.message} optional>
+                <Input placeholder="+8801…" {...register("phone")} />
+              </FormField>
+              <FormField label="Email" error={errors.email?.message} optional>
+                <Input type="email" placeholder="frontdesk@hotel.com" {...register("email")} />
+              </FormField>
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Front desk</CardTitle>
-            <CardDescription>Your standard check-in and check-out times.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="Check-in time" error={errors.checkInTime?.message} required>
-              <Controller
-                control={control}
-                name="checkInTime"
-                render={({ field }) => <TimePicker value={field.value} onChange={field.onChange} disabled={!canEdit} />}
-              />
-            </FormField>
-            <FormField label="Check-out time" error={errors.checkOutTime?.message} required>
-              <Controller
-                control={control}
-                name="checkOutTime"
-                render={({ field }) => <TimePicker value={field.value} onChange={field.onChange} disabled={!canEdit} />}
-              />
-            </FormField>
-          </CardContent>
-        </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Taxes &amp; charges</CardTitle>
+              <CardDescription>
+                Service charge is added to the subtotal; VAT is charged on subtotal + service charge. Changes apply to
+                folios not yet invoiced — issued invoices keep their rates.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormField label="VAT (%)" error={errors.vatRate?.message} required>
+                <Input inputMode="decimal" placeholder="15" {...register("vatRate")} />
+              </FormField>
+              <FormField label="Service charge (%)" error={errors.serviceChargeRate?.message} required>
+                <Input inputMode="decimal" placeholder="10" {...register("serviceChargeRate")} />
+              </FormField>
+              <div className="sm:col-span-2">
+                <FormField label="BIN (VAT registration)" error={errors.vatRegistrationNo?.message} optional>
+                  <Input placeholder="000000000-0000" {...register("vatRegistrationNo")} />
+                </FormField>
+              </div>
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Guest notifications</CardTitle>
-            <CardDescription>
-              Sent when a booking is confirmed (and from &ldquo;Send confirmation&rdquo; on a reservation).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {(
-              [
-                ["notifyGuestEmail", "Email", "To guests who gave an email address."],
-                [
-                  "notifyGuestSms",
-                  "SMS",
-                  data.smsAvailable
-                    ? "To the guest's phone, through the server's SMS gateway."
-                    : "No SMS gateway is set up on the server yet (SMS_API_URL / SMS_API_KEY) — messages will be skipped.",
-                ],
-              ] as const
-            ).map(([name, label, hint]) => (
-              <label key={name} className="flex items-center justify-between gap-3 text-sm">
-                <span>
-                  <span className="font-medium text-foreground">{label}</span>
-                  <span className="block text-xs text-muted-foreground">{hint}</span>
-                </span>
+          <Card>
+            <CardHeader>
+              <CardTitle>Front desk</CardTitle>
+              <CardDescription>Your standard check-in and check-out times.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormField label="Check-in time" error={errors.checkInTime?.message} required>
                 <Controller
                   control={control}
-                  name={name}
-                  render={({ field }) => (
-                    <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!canEdit} />
-                  )}
+                  name="checkInTime"
+                  render={({ field }) => <TimePicker value={field.value} onChange={field.onChange} disabled={!canEdit} />}
                 />
-              </label>
-            ))}
-          </CardContent>
-        </Card>
-      </fieldset>
+              </FormField>
+              <FormField label="Check-out time" error={errors.checkOutTime?.message} required>
+                <Controller
+                  control={control}
+                  name="checkOutTime"
+                  render={({ field }) => <TimePicker value={field.value} onChange={field.onChange} disabled={!canEdit} />}
+                />
+              </FormField>
+            </CardContent>
+          </Card>
 
-      {canEdit && (
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={!isDirty || isSubmitting}
-            onClick={() => reset(toFormValues(data))}
-          >
-            Discard
-          </Button>
-          <Button type="submit" disabled={!isDirty} loading={isSubmitting} loadingText="Saving…">
-            Save changes
-          </Button>
-        </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>Guest notifications</CardTitle>
+              <CardDescription>
+                Sent when a booking is confirmed (and from &ldquo;Send confirmation&rdquo; on a reservation).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {(
+                [
+                  ["notifyGuestEmail", "Email", "To guests who gave an email address."],
+                  [
+                    "notifyGuestSms",
+                    "SMS",
+                    data.smsAvailable
+                      ? "To the guest's phone, through the server's SMS gateway."
+                      : "No SMS gateway is set up on the server yet (SMS_API_URL / SMS_API_KEY) — messages will be skipped.",
+                  ],
+                ] as const
+              ).map(([name, label, hint]) => (
+                <label key={name} className="flex items-center justify-between gap-3 text-sm">
+                  <span>
+                    <span className="font-medium text-foreground">{label}</span>
+                    <span className="block text-xs text-muted-foreground">{hint}</span>
+                  </span>
+                  <Controller
+                    control={control}
+                    name={name}
+                    render={({ field }) => (
+                      <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!canEdit} />
+                    )}
+                  />
+                </label>
+              ))}
+            </CardContent>
+          </Card>
+        </fieldset>
+
+        {canEdit && (
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!isDirty || isSubmitting}
+              onClick={() => reset(toFormValues(data))}
+            >
+              Discard
+            </Button>
+            <Button type="submit" disabled={!isDirty} loading={isSubmitting} loadingText="Saving…">
+              Save changes
+            </Button>
+          </div>
+        )}
+      </form>
+      {isOwner(access) && (
+        <FraudControlsCard
+          key={`${data.maxDiscountPercent}:${data.cashVarianceThreshold}`}
+          maxDiscountPercent={data.maxDiscountPercent}
+          cashVarianceThreshold={data.cashVarianceThreshold}
+          queryKey={HOTEL_SETTINGS_QUERY_KEY}
+        />
       )}
-    </form>
+    </div>
   );
 }

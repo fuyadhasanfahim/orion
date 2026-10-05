@@ -4,6 +4,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import { AppError } from "../core/errors.js";
 import { logger } from "../core/logger.js";
 import { env } from "../config/env.js";
+import { Sentry } from "../instrument.js";
 
 // Postgres exclusion constraints (add_reservation_integrity_constraints
 // migration) that back up app-level checks. The app checks normally run
@@ -24,6 +25,7 @@ function constraintConflictMessage(err: Prisma.PrismaClientKnownRequestError): s
 interface ErrorBody {
     error: {
         message: string;
+        code?: string;
         details?: unknown;
     };
 }
@@ -38,10 +40,12 @@ export function errorHandler(
     let statusCode = 500;
     let message = "Internal server error";
     let details: unknown;
+    let code: string | undefined;
 
     if (err instanceof AppError) {
         statusCode = err.statusCode;
         message = err.message;
+        code = err.code;
     } else if (err instanceof ZodError) {
         statusCode = 422;
         message = "Invalid request data";
@@ -56,6 +60,7 @@ export function errorHandler(
 
     if (statusCode >= 500) {
         logger.error({ err }, message);
+        if (env.SENTRY_DSN) Sentry.captureException(err, { tags: { method: req.method, route: req.route?.path ?? req.path } });
     }
 
     const body: ErrorBody = {
@@ -66,6 +71,7 @@ export function errorHandler(
                     : message,
         },
     };
+    if (code) body.error.code = code;
     if (details !== undefined) {
         body.error.details = details;
     }

@@ -24,6 +24,7 @@ export type Permission =
   | "billing.manage"
   | "billing.void"
   | "billing.discount"
+  | "billing.discount_override"
   | "reports.view"
   | "staff.invite"
   | "staff.manage"

@@ -19,7 +19,7 @@ export function AdminHeader({ user }: { user: SessionUser }) {
       />
       <AdminBreadcrumb />
       <div className="ml-auto flex items-center gap-1.5">
-        <NotificationsButton />
+        <NotificationsButton endpoint="/api/platform/notifications" />
       </div>
     </header>
   );

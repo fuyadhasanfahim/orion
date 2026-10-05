@@ -8,7 +8,22 @@ import {
     recordSubscriptionPayment,
     updateSubscription,
 } from "./platform-admin.service.js";
+import { readPlatformSettings, updatePlatformSettings } from "./platform-settings.service.js";
+import { getPlatformSettings } from "../../lib/platform-settings.js";
+import { prisma } from "../../lib/prisma.js";
 import {
+    approvePaymentRequest,
+    listPaymentRequests,
+    rejectPaymentRequest,
+} from "../subscription/subscription.service.js";
+import {
+    approvePaymentRequestSchema,
+    paymentRequestIdParamSchema,
+    paymentRequestListQuerySchema,
+    rejectPaymentRequestSchema,
+} from "../subscription/subscription.schema.js";
+import {
+    updatePlatformSettingsSchema,
     organizationIdParamSchema,
     platformActivityQuerySchema,
     recordSubscriptionPaymentSchema,
@@ -131,4 +146,90 @@ platformRoutes.get(
     requireSession,
     requireSuperAdmin,
     admin((req) => listPlatformActivity(platformActivityQuerySchema.parse(req.query))),
+);
+
+// ─── Hotel payment requests (manual bKash) and platform settings ───────────
+
+platformRoutes.get(
+    "/payment-requests",
+    requireSession,
+    requireSuperAdmin,
+    admin(async (req) => ({
+        requests: await listPaymentRequests(paymentRequestListQuerySchema.parse(req.query).status),
+    })),
+);
+platformRoutes.post(
+    "/payment-requests/:id/approve",
+    requireSession,
+    requireSuperAdmin,
+    admin((req, adminUser) =>
+        approvePaymentRequest(
+            paymentRequestIdParamSchema.parse(req.params).id,
+            adminUser,
+            approvePaymentRequestSchema.parse(req.body ?? {}),
+        ),
+    ),
+);
+platformRoutes.post(
+    "/payment-requests/:id/reject",
+    requireSession,
+    requireSuperAdmin,
+    admin(async (req, adminUser) => {
+        await rejectPaymentRequest(
+            paymentRequestIdParamSchema.parse(req.params).id,
+            adminUser,
+            rejectPaymentRequestSchema.parse(req.body).reason,
+        );
+        return { ok: true };
+    }),
+);
+platformRoutes.get(
+    "/settings",
+    requireSession,
+    requireSuperAdmin,
+    admin(() => readPlatformSettings()),
+);
+platformRoutes.patch(
+    "/settings",
+    requireSession,
+    requireSuperAdmin,
+    admin((req, adminUser) => updatePlatformSettings(adminUser.id, updatePlatformSettingsSchema.parse(req.body))),
+);
+
+// The Super Admin's bell: payments waiting for a look, hotels about to lose
+// access. Same shape as the hotel bell (/api/notifications).
+platformRoutes.get(
+    "/notifications",
+    requireSession,
+    requireSuperAdmin,
+    admin(async () => {
+        const settings = await getPlatformSettings();
+        const now = new Date();
+        const [pending, lapsed] = await Promise.all([
+            prisma.subscriptionPaymentRequest.count({ where: { status: "PENDING" } }),
+            prisma.organization.count({
+                where: {
+                    subscriptionStatus: { not: "CANCELLED" },
+                    currentPeriodEnd: { lt: now, gt: new Date(now.getTime() - settings.graceDays * 86_400_000) },
+                },
+            }),
+        ]);
+        const alerts = [
+            pending > 0 && {
+                id: `payment-requests:${pending}`,
+                severity: "warning",
+                title: `${pending} payment${pending === 1 ? "" : "s"} to verify`,
+                detail: "Hotels submitted bKash transaction IDs — check them against the statement.",
+                href: "/admin/subscriptions",
+            },
+            lapsed > 0 && {
+                id: `lapsed:${now.toISOString().slice(0, 10)}:${lapsed}`,
+                severity: "info",
+                title: `${lapsed} hotel${lapsed === 1 ? "" : "s"} in the grace period`,
+                detail: "Their subscription ended; they go read-only when grace runs out.",
+                href: "/admin/subscriptions",
+            },
+        ].filter(Boolean);
+        return { alerts };
+    }),
 );

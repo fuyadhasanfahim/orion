@@ -34,10 +34,11 @@ function readSeen(): Set<string> {
 const ICON = { info: Info, warning: AlertTriangle, critical: CircleAlert } as const;
 const TONE = { info: "text-info", warning: "text-warning", critical: "text-destructive" } as const;
 
-export function NotificationsButton() {
+/** `endpoint`: the hotel's alerts by default; the Super Admin console passes its own. */
+export function NotificationsButton({ endpoint = "/api/notifications" }: { endpoint?: string }) {
   const { data } = useQuery({
-    queryKey: ["notifications"],
-    queryFn: () => api.get<{ alerts: Alert[] }>("/api/notifications"),
+    queryKey: ["notifications", endpoint],
+    queryFn: () => api.get<{ alerts: Alert[] }>(endpoint),
     refetchInterval: 60_000,
   });
   const alerts = data?.alerts ?? [];

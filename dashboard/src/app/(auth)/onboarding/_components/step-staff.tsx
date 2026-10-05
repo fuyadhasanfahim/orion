@@ -11,7 +11,9 @@ import {
   SelectTrigger,
 } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Alert } from "@/components/ui/alert";
 import { ROLE_LABELS, STAFF_ROLES, type Role } from "@/lib/onboarding-data";
+import { api, ApiError } from "@/lib/api";
 
 export interface StaffInvite {
   id: string;
@@ -19,16 +21,13 @@ export interface StaffInvite {
   role: Role;
 }
 
-export function StepStaff({
-  defaultValues,
-  onNext,
-  onBack,
-}: {
-  defaultValues: StaffInvite[];
-  onNext: (invites: StaffInvite[]) => void;
-  onBack: () => void;
-}) {
-  const [invites, setInvites] = React.useState<StaffInvite[]>(defaultValues);
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Sends real staff invitations (each gets an email with a sign-up link). */
+export function StepStaff({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
+  const [invites, setInvites] = React.useState<StaffInvite[]>([]);
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
 
   function addRow() {
     setInvites((rows) => [
@@ -45,12 +44,30 @@ export function StepStaff({
     setInvites((rows) => rows.filter((row) => row.id !== id));
   }
 
-  function handleContinue() {
-    onNext(invites.filter((row) => row.email.trim().length > 0));
+  async function handleContinue() {
+    const rows = invites.filter((row) => row.email.trim().length > 0);
+    const bad = rows.find((row) => !EMAIL.test(row.email.trim()));
+    if (bad) return setError(`"${bad.email}" isn't a valid email address.`);
+    setError(null);
+    setBusy(true);
+    // One at a time so a failure says which address it was; the ones that
+    // went through are dropped from the list so a retry doesn't resend them.
+    for (const row of rows) {
+      try {
+        await api.post("/api/staff/invitations", { email: row.email.trim(), role: row.role });
+        setInvites((all) => all.filter((r) => r.id !== row.id));
+      } catch (err) {
+        setBusy(false);
+        return setError(`${row.email}: ${err instanceof ApiError ? err.message : "couldn't send the invitation."}`);
+      }
+    }
+    setBusy(false);
+    onNext();
   }
 
   return (
     <div className="space-y-5">
+      {error && <Alert variant="destructive">{error}</Alert>}
       {invites.length === 0 ? (
         <EmptyState
           icon={<UserPlus />}
@@ -96,15 +113,15 @@ export function StepStaff({
       </Button>
 
       <p className="text-xs text-muted-foreground">
-        Development mode — no invitation emails are sent from this step.
+        Each person gets an email with a link to set up their account. You can invite more later from Team → Staff.
       </p>
 
       <div className="flex gap-3">
         <Button type="button" variant="secondary" onClick={onBack}>
           Back
         </Button>
-        <Button type="button" fullWidth onClick={handleContinue}>
-          {invites.length === 0 ? "Skip for now" : "Continue"}
+        <Button type="button" fullWidth loading={busy} loadingText="Sending invitations…" onClick={handleContinue}>
+          {invites.some((r) => r.email.trim()) ? "Send invitations" : "Skip for now"}
         </Button>
       </div>
     </div>

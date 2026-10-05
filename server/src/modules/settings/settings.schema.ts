@@ -35,6 +35,15 @@ export const updateHotelSettingsSchema = z.object({
     checkOutTime: timeSchema.optional(),
     notifyGuestEmail: z.boolean().optional(),
     notifyGuestSms: z.boolean().optional(),
+    // Fraud controls — owner only (enforced in the route).
+    maxDiscountPercent: percentSchema.optional(),
+    cashVarianceThreshold: z
+        .union([z.string().trim(), z.number()])
+        .transform(String)
+        .pipe(z.string().regex(/^\d{1,8}(\.\d{1,2})?$/, "Enter an amount with at most 2 decimals"))
+        .optional(),
 });
+
+export const OWNER_ONLY_SETTINGS = ["maxDiscountPercent", "cashVarianceThreshold"] as const;
 
 export type UpdateHotelSettingsInput = z.infer<typeof updateHotelSettingsSchema>;

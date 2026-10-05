@@ -1,6 +1,7 @@
 import {
   BarChart3,
   BedDouble,
+  CreditCard,
   CalendarCheck,
   CalendarDays,
   Layers,
@@ -58,6 +59,7 @@ export const NAV_ITEMS: NavGroup[] = [
     children: [
       { label: "Reports", href: "/reports", icon: BarChart3, permission: "reports.view" },
       { label: "Settings", href: "/settings", icon: Settings },
+      { label: "Subscription", href: "/subscription", icon: CreditCard, permission: "settings.manage" },
     ],
   },
 ];

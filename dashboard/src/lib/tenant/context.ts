@@ -1,5 +1,20 @@
 import { cache } from "react";
+import { serverApiUrl } from "@/lib/api/server-url";
 import { cookies } from "next/headers";
+
+export type SubscriptionPlan = "TRIAL" | "STARTER" | "PROFESSIONAL" | "ENTERPRISE";
+export type SubscriptionStatus = "TRIALING" | "ACTIVE" | "PAST_DUE" | "CANCELLED";
+
+/** Mirrors server/src/lib/subscription.ts — the server decides, this displays. */
+export interface SubscriptionState {
+  plan: SubscriptionPlan;
+  status: SubscriptionStatus;
+  phase: "trial" | "active" | "ending_soon" | "grace" | "expired" | "cancelled";
+  access: "full" | "read_only" | "locked";
+  periodEnd: string | null;
+  graceEndsAt: string | null;
+  daysLeft: number | null;
+}
 
 export interface TenantContext {
   user: { id: string; name: string; email: string };
@@ -20,6 +35,10 @@ export interface TenantContext {
     | { mode: "PLATFORM_VIEW"; role: "SUPER_ADMIN"; permissions: string[] };
   /** Every hotel this user works at (switcher); empty in platform view. */
   hotels: { id: string; name: string; role: string }[];
+  subscription: SubscriptionState;
+  /** False until the owner finishes (or skips) the setup wizard. */
+  onboarded: boolean;
+  platform: { announcement: string | null; supportPhone: string | null; supportEmail: string | null };
 }
 
 // Cached per request (React `cache`) so layout + page can both call this
@@ -28,7 +47,7 @@ export interface TenantContext {
 // Returns null whenever the user has no organization membership (403) or
 // isn't authenticated — never fabricates a fallback organization.
 export const getTenantContext = cache(async (): Promise<TenantContext | null> => {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = serverApiUrl();
   if (!apiUrl) return null;
 
   const cookieStore = await cookies();

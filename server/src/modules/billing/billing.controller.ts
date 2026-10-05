@@ -26,7 +26,7 @@ import {
     getReceipt,
     emailInvoice,
 } from "./billing.service.js";
-import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
+import { hasPermission, type TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import { logActivity, type ActivityEntry } from "../../lib/activity.js";
 import type { Folio } from "./billing.types.js";
 
@@ -192,6 +192,7 @@ export const applyDiscountHandler = handle(
             reservationIdParamSchema.parse(req.params).id,
             userId,
             discountSchema.parse(req.body),
+            hasPermission((req as TenantScopedRequest).tenant.access, "billing.discount_override"),
         ),
     (f) => {
         const d = latest(f.charges);
@@ -199,8 +200,8 @@ export const applyDiscountHandler = handle(
             action: "billing.discount_applied",
             category: "billing",
             entityId: f.reservation.id,
-            summary: `${d.description} (${money(d.amount.replace("-", ""))}) for ${who(f)}`,
-            metadata: { amount: d.amount },
+            summary: `${d.description} (${money(d.amount.replace("-", ""))}) for ${who(f)}${f.discountOverLimit ? " — above the hotel's discount limit" : ""}`,
+            metadata: { amount: d.amount, overLimit: f.discountOverLimit },
         };
     },
 );

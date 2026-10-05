@@ -5,11 +5,13 @@ import { PartyPopper } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function StepComplete({
-  organizationName,
+  hotelName,
+  trialEndsAt,
   loading,
   onFinish,
 }: {
-  organizationName: string;
+  hotelName: string;
+  trialEndsAt: string | null;
   loading: boolean;
   onFinish: () => void;
 }) {
@@ -25,10 +27,13 @@ export function StepComplete({
       <div className="space-y-1.5">
         <h2 className="text-lg font-semibold text-foreground">You&rsquo;re all set</h2>
         <p className="max-w-xs text-sm text-muted-foreground">
-          {organizationName} is ready on Orion. You can fine-tune everything later from Settings.
+          {hotelName} is ready on Orion.
+          {trialEndsAt &&
+            ` Your free trial runs until ${new Date(trialEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long" })} — renew anytime from Hotel → Subscription.`}{" "}
+          Fine-tune everything later from Settings.
         </p>
       </div>
-      <Button fullWidth loading={loading} loadingText="Setting up your dashboard…" onClick={onFinish}>
+      <Button fullWidth loading={loading} loadingText="Opening your dashboard…" onClick={onFinish}>
         Go to dashboard
       </Button>
     </motion.div>

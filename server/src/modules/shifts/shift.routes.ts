@@ -55,6 +55,7 @@ shiftRoutes.post(
             category: "billing",
             entityId: close.id,
             summary: `Closed the shift: cash counted ${taka(close.countedCash)} vs expected ${taka(close.expectedCash)}${diff === 0 ? " (balanced)" : diff < 0 ? ` (short ${taka(String(-diff))})` : ` (over ${taka(close.difference)})`}`,
+            metadata: { difference: close.difference, flagged: close.flagged },
         });
         return close;
     }),

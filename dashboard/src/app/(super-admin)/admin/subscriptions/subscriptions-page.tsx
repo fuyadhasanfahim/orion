@@ -29,6 +29,7 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api";
 import { formatMoney } from "@/lib/format-currency";
 import { MONEY_METHODS, PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/billing";
+import { PaymentRequests } from "./payment-requests";
 
 type Plan = "TRIAL" | "STARTER" | "PROFESSIONAL" | "ENTERPRISE";
 type Status = "TRIALING" | "ACTIVE" | "PAST_DUE" | "CANCELLED";
@@ -85,6 +86,7 @@ export function SubscriptionsPage() {
           Each hotel&rsquo;s plan, fee and paid-through date. Recording a payment extends the subscription.
         </p>
       </div>
+      <PaymentRequests />
       {isLoading ? (
         <Skeleton className="h-64 w-full" />
       ) : isError ? (
@@ -260,11 +262,12 @@ function PaymentDialog({ sub, onClose }: { sub: Subscription | null; onClose: ()
     if (!MONEY.test(amount) || Number(amount) <= 0) return toast.error("Enter the amount received.");
     setBusy(true);
     try {
-      const { periodEnd } = await api.post<{ periodEnd: string }>(
+      const { periodEnd, warning } = await api.post<{ periodEnd: string; warning: string | null }>(
         `/api/platform/organizations/${sub.organizationId}/subscription/payments`,
         { amount, method, months: Number(months), reference: reference || undefined },
       );
       toast.success(`Payment recorded — paid through ${new Date(periodEnd).toLocaleDateString()}.`);
+      if (warning) toast.warning(warning);
       await queryClient.invalidateQueries({ queryKey: ["platform"] });
       setAmount("");
       setReference("");

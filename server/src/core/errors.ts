@@ -1,11 +1,15 @@
 export class AppError extends Error {
     readonly statusCode: number;
     readonly isOperational: boolean;
+    // Machine-readable reason the dashboard can branch on (e.g.
+    // SUBSCRIPTION_READ_ONLY, PLAN_LIMIT_REACHED); the message stays human.
+    readonly code?: string;
 
-    constructor(statusCode: number, message: string, isOperational = true) {
+    constructor(statusCode: number, message: string, isOperational = true, code?: string) {
         super(message);
         this.statusCode = statusCode;
         this.isOperational = isOperational;
+        this.code = code;
         Object.setPrototypeOf(this, new.target.prototype);
     }
 }

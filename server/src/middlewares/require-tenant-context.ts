@@ -4,6 +4,7 @@ import { getTenantContext } from "../modules/tenant/tenant.service.js";
 import { readActiveHotelId, readPlatformViewOrganizationId } from "../lib/platform-view-cookie.js";
 import type { AuthedRequest } from "./require-session.js";
 import type { TenantContext } from "../modules/tenant/tenant.types.js";
+import { allowsRequest, type SubscriptionState } from "../lib/subscription.js";
 import {
     platformViewPermissions,
     resolvePermissions,
@@ -19,7 +20,7 @@ type ScopedAccess = TenantContext["access"] extends infer A
     : never;
 
 export interface TenantScopedRequest extends AuthedRequest {
-    tenant: { organizationId: string; access: ScopedAccess };
+    tenant: { organizationId: string; access: ScopedAccess; subscription?: SubscriptionState };
 }
 
 // Must run after requireSession. Resolves the same server-authoritative
@@ -42,22 +43,57 @@ export function tenantContextParams(req: Request) {
     };
 }
 
-export async function requireTenantContext(
-    req: Request,
-    _res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
-        const context = await getTenantContext(tenantContextParams(req));
-        (req as TenantScopedRequest).tenant = {
-            organizationId: context.organization.id,
-            access: context.access,
-        };
-        next();
-    } catch (err) {
-        next(err);
-    }
+// What a hotel with a lapsed subscription may still reach on a route:
+// "enforce" follows the subscription (read-only after grace, nothing when
+// cancelled); "allow-reads" also lets a cancelled hotel read (exports);
+// "allow" is for the subscription routes themselves, so a hotel can always pay.
+type LapsedPolicy = "enforce" | "allow-reads" | "allow";
+
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+const LAPSED_ERROR = {
+    read_only: {
+        code: "SUBSCRIPTION_READ_ONLY",
+        message:
+            "Your Orion subscription has expired, so the hotel is read-only. Renew it from the Subscription page to keep working.",
+    },
+    locked: {
+        code: "SUBSCRIPTION_LOCKED",
+        message:
+            "This hotel's Orion subscription is cancelled. Renew it from the Subscription page to get access back.",
+    },
+} as const;
+
+function tenantContextGate(policy: LapsedPolicy) {
+    return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+        try {
+            const context = await getTenantContext(tenantContextParams(req));
+            (req as TenantScopedRequest).tenant = {
+                organizationId: context.organization.id,
+                access: context.access,
+                subscription: context.subscription,
+            };
+            // Super Admin platform view is never blocked (and is read-only anyway).
+            const access = context.subscription.access;
+            const allowed =
+                context.access.mode !== "TENANT" ||
+                policy === "allow" ||
+                (policy === "allow-reads" && READ_METHODS.has(req.method)) ||
+                allowsRequest(access, req.method);
+            if (!allowed && access !== "full") {
+                const { code, message } = LAPSED_ERROR[access];
+                throw new AppError(402, message, true, code);
+            }
+            next();
+        } catch (err) {
+            next(err);
+        }
+    };
 }
+
+export const requireTenantContext = tenantContextGate("enforce");
+export const requireTenantContextReadable = tenantContextGate("allow-reads");
+export const requireTenantContextAllowLapsed = tenantContextGate("allow");
 
 // ─── Permission gates ───────────────────────────────────────────────────────
 // Every tenant mutation is gated by a permission key (lib/permissions.ts),

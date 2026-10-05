@@ -3,6 +3,9 @@ import { getServerSession } from "@/lib/auth/session";
 import { getTenantContext } from "@/lib/tenant/context";
 import { TenantSidebar } from "./_components/tenant-sidebar";
 import { Header } from "./_components/header";
+import { SubscriptionBanner } from "./_components/subscription-banner";
+import { SubscriptionGate } from "./_components/subscription-gate";
+import { can, isOwner } from "@/lib/tenant/access";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   // Proxy already enforces this optimistically; this is the real,
@@ -11,9 +14,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (!session) redirect("/sign-in");
 
   // The real tenant authorization gate: a resolved OrganizationMembership +
-  // Organization from the database, not the onboarding cookie (that's a UX
-  // convenience only — see @/lib/onboarding-status). No membership means
-  // this account hasn't completed (or isn't eligible for) hotel setup yet.
+  // Organization from the database. No membership means this account hasn't
+  // set up (or been invited to) a hotel yet.
   //
   // A Super Admin has no membership by design — for them, a null tenant
   // means no organization is currently selected for viewing, so they belong
@@ -22,6 +24,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (!tenant) {
     redirect(session.user.platformRole === "SUPER_ADMIN" ? "/admin" : "/onboarding");
   }
+  // A new hotel's owner finishes setup first (rooms, staff); staff and
+  // hotels that already went through it go straight in.
+  if (!tenant.onboarded && isOwner(tenant.access)) redirect("/onboarding");
+  const canPay = tenant.access.mode === "TENANT" && can(tenant.access, "settings.manage");
 
   return (
     <div className="flex min-h-screen">
@@ -38,7 +44,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
             hotels={tenant.hotels ?? []}
           />
         </div>
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 print:p-0">{children}</main>
+        <SubscriptionBanner tenant={tenant} canPay={canPay} />
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 print:p-0">
+          <SubscriptionGate subscription={tenant.subscription}>{children}</SubscriptionGate>
+        </main>
       </div>
     </div>
   );

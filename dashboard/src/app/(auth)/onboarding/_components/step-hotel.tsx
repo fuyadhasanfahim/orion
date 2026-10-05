@@ -1,93 +1,103 @@
 "use client";
 
+import * as React from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ImageUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/ui/form-field";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { TEAM_SIZES } from "@/lib/onboarding-data";
+import { Combobox } from "@/components/ui/combobox";
+import { Alert } from "@/components/ui/alert";
+import { BANGLADESH_CITIES, MARKET_COUNTRY } from "@/lib/onboarding-data";
+import { api, ApiError } from "@/lib/api";
 
-export const hotelSchema = z.object({
-  teamSize: z.string().min(1, "Select a team size"),
-  description: z.string().max(280, "Keep it under 280 characters").optional(),
+const CITY_OPTIONS = BANGLADESH_CITIES.map((city) => ({ value: city, label: city }));
+
+const hotelSchema = z.object({
+  name: z.string().trim().min(2, "Enter your hotel's name").max(120),
+  city: z.string().min(1, "Select a city"),
+  address: z.string().trim().min(4, "Enter the address").max(300),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^(?:\+?88)?01[3-9]\d{8}$/, "A Bangladeshi mobile number like 01712345678"),
 });
+type HotelValues = z.infer<typeof hotelSchema>;
 
-export type HotelValues = z.infer<typeof hotelSchema>;
-
-export function StepHotel({
-  defaultValues,
-  onNext,
-  onBack,
-}: {
-  defaultValues: HotelValues;
-  onNext: (values: HotelValues) => void;
-  onBack: () => void;
-}) {
+/**
+ * Creates the hotel. An invited owner (`token`) goes through the invitation
+ * endpoint; someone who signed up on their own starts a free trial.
+ */
+export function StepHotel({ token, onCreated }: { token?: string; onCreated: (name: string) => void }) {
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const {
-    handleSubmit,
     register,
+    handleSubmit,
     control,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<HotelValues>({
     resolver: zodResolver(hotelSchema),
-    defaultValues,
+    defaultValues: { name: "", city: "", address: "", phone: "" },
   });
 
+  async function onSubmit(values: HotelValues) {
+    setSubmitError(null);
+    try {
+      await api.post(token ? "/api/platform/organizations" : "/api/onboarding/hotel", token ? { token, ...values } : values);
+      onCreated(values.name);
+    } catch (err) {
+      setSubmitError(err instanceof ApiError ? err.message : "Couldn't create your hotel. Please try again.");
+    }
+  }
+
   return (
-    <form onSubmit={handleSubmit(onNext)} className="space-y-5" noValidate>
-      <FormField label="Team size" error={errors.teamSize?.message} required>
-        <Controller
-          control={control}
-          name="teamSize"
-          render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger>{field.value || "Select team size"}</SelectTrigger>
-              <SelectContent>
-                {TEAM_SIZES.map((size) => (
-                  <SelectItem key={size} value={size}>
-                    {size} employees
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        />
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+      {submitError && <Alert variant="destructive">{submitError}</Alert>}
+
+      <FormField label="Hotel name" error={errors.name?.message} required>
+        <Input placeholder="Hotel Sea Pearl" autoFocus {...register("name")} />
       </FormField>
 
-      <div className="space-y-1.5">
-        <p className="flex items-center gap-1 text-sm font-medium text-foreground">
-          Logo <span className="text-xs font-normal text-muted-foreground">(optional)</span>
-        </p>
-        <button
-          type="button"
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong bg-surface-muted py-6 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <ImageUp className="size-4" />
-          Upload logo
-        </button>
-        <p className="text-xs text-muted-foreground">Mock upload — no file is actually stored.</p>
+      <div className="grid grid-cols-2 gap-4">
+        <FormField label="Country" description="Orion serves Bangladesh.">
+          <Input value={MARKET_COUNTRY} disabled />
+        </FormField>
+        <FormField label="City" error={errors.city?.message} required>
+          <Controller
+            control={control}
+            name="city"
+            render={({ field }) => (
+              <Combobox
+                options={CITY_OPTIONS}
+                value={field.value}
+                onChange={(value) => field.onChange(value ?? "")}
+                placeholder="Select a city…"
+                searchPlaceholder="Search cities…"
+                invalid={Boolean(errors.city)}
+                clearable={false}
+              />
+            )}
+          />
+        </FormField>
       </div>
+
+      <FormField label="Address" error={errors.address?.message} required>
+        <Input placeholder="Plot 5, Kolatoli Road" {...register("address")} />
+      </FormField>
 
       <FormField
-        label="About this hotel"
-        optional
-        error={errors.description?.message}
-        description="A short internal description — guests won't see this."
+        label="Hotel phone"
+        error={errors.phone?.message}
+        required
+        description="Printed on invoices; Orion's renewal reminders go here by SMS."
       >
-        <Textarea placeholder="A boutique hotel in the heart of the city…" {...register("description")} />
+        <Input inputMode="tel" placeholder="01712345678" {...register("phone")} />
       </FormField>
 
-      <div className="flex gap-3">
-        <Button type="button" variant="secondary" onClick={onBack}>
-          Back
-        </Button>
-        <Button type="submit" fullWidth>
-          Continue
-        </Button>
-      </div>
+      <Button type="submit" fullWidth loading={isSubmitting} loadingText="Creating your hotel…">
+        {token ? "Create hotel" : "Create hotel and start free trial"}
+      </Button>
     </form>
   );
 }

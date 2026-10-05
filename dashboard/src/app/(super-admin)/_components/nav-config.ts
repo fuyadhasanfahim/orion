@@ -11,8 +11,6 @@ import {
 } from "lucide-react";
 import type { NavGroup } from "@/components/layout/nav-types";
 
-// Platform Settings is the one entry without a route yet — rendered
-// disabled, not as a dead link or a fake "coming soon" page.
 export const NAV_ITEMS: NavGroup[] = [
   { label: "Overview", href: "/admin", icon: LayoutDashboard, exact: true },
   {
@@ -37,7 +35,7 @@ export const NAV_ITEMS: NavGroup[] = [
     icon: Settings,
     children: [
       { label: "Activity", href: "/admin/activity", icon: Activity },
-      { label: "Settings", href: "/admin/settings", icon: Settings, disabled: true },
+      { label: "Settings", href: "/admin/settings", icon: Settings },
     ],
   },
 ];

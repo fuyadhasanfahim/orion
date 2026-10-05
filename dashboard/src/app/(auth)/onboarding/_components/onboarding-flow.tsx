@@ -4,37 +4,38 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { StepIndicator } from "./step-indicator";
-import { StepOrganization, type OrganizationValues } from "./step-organization";
-import { StepHotel, type HotelValues } from "./step-hotel";
-import { StepStaff, type StaffInvite } from "./step-staff";
+import { StepHotel } from "./step-hotel";
+import { StepRooms } from "./step-rooms";
+import { StepStaff } from "./step-staff";
 import { StepComplete } from "./step-complete";
-import { markOnboardingComplete } from "@/lib/onboarding-status";
+import { toast } from "@/components/ui/toast";
+import { api, ApiError } from "@/lib/api";
+import type { TenantContext } from "@/lib/tenant/context";
 
-const STEPS = ["Organization", "Hotel Setup", "Staff", "Complete"];
+const STEPS = ["Hotel", "Rooms", "Team", "Done"];
 
-const DEFAULT_ORGANIZATION: OrganizationValues = {
-  name: "",
-  city: "",
-  address: "",
-};
-
-const DEFAULT_HOTEL: HotelValues = { teamSize: "", description: "" };
-
-export function OnboardingFlow() {
+/**
+ * New hotel setup. Each step saves for real, so leaving halfway is fine:
+ * coming back resumes after the hotel exists (the tenant layout sends an
+ * owner here until setup is finished or skipped).
+ */
+export function OnboardingFlow({ token, existing }: { token?: string; existing: TenantContext | null }) {
   const router = useRouter();
-  const [step, setStep] = React.useState(0);
-  const [organization, setOrganization] = React.useState(DEFAULT_ORGANIZATION);
-  const [hotel, setHotel] = React.useState(DEFAULT_HOTEL);
-  const [staff, setStaff] = React.useState<StaffInvite[]>([]);
+  const [step, setStep] = React.useState(existing ? 1 : 0);
+  const [hotelName, setHotelName] = React.useState(existing?.organization.name ?? "");
+  const [trialEndsAt, setTrialEndsAt] = React.useState<string | null>(existing?.subscription.periodEnd ?? null);
   const [finishing, setFinishing] = React.useState(false);
 
-  async function handleFinish() {
+  async function finish() {
     setFinishing(true);
-    // Organization/hotel setup has no backend yet — this only marks the
-    // onboarding wizard as complete so the user reaches the dashboard.
-    markOnboardingComplete();
-    router.push("/dashboard");
-    router.refresh();
+    try {
+      await api.post("/api/onboarding/complete");
+      router.push("/dashboard");
+      router.refresh();
+    } catch (err) {
+      setFinishing(false);
+      toast.error(err instanceof ApiError ? err.message : "Couldn't finish setup. Please try again.");
+    }
   }
 
   return (
@@ -49,40 +50,21 @@ export function OnboardingFlow() {
           transition={{ duration: 0.15, ease: "easeOut" }}
         >
           {step === 0 && (
-            <StepOrganization
-              defaultValues={organization}
-              onNext={(values) => {
-                setOrganization(values);
+            <StepHotel
+              token={token}
+              onCreated={async (name) => {
+                setHotelName(name);
+                // Pick up the trial end date the server set.
+                const ctx = await api.get<TenantContext>("/api/tenant/context").catch(() => null);
+                setTrialEndsAt(ctx?.subscription.periodEnd ?? null);
                 setStep(1);
               }}
             />
           )}
-          {step === 1 && (
-            <StepHotel
-              defaultValues={hotel}
-              onBack={() => setStep(0)}
-              onNext={(values) => {
-                setHotel(values);
-                setStep(2);
-              }}
-            />
-          )}
-          {step === 2 && (
-            <StepStaff
-              defaultValues={staff}
-              onBack={() => setStep(1)}
-              onNext={(invites) => {
-                setStaff(invites);
-                setStep(3);
-              }}
-            />
-          )}
+          {step === 1 && <StepRooms onNext={() => setStep(2)} />}
+          {step === 2 && <StepStaff onBack={() => setStep(1)} onNext={() => setStep(3)} />}
           {step === 3 && (
-            <StepComplete
-              organizationName={organization.name || "Your hotel"}
-              loading={finishing}
-              onFinish={handleFinish}
-            />
+            <StepComplete hotelName={hotelName || "Your hotel"} trialEndsAt={trialEndsAt} loading={finishing} onFinish={finish} />
           )}
         </motion.div>
       </AnimatePresence>

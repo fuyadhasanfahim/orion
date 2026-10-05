@@ -1,3 +1,4 @@
+import { requirePlanFeature } from "../../middlewares/require-plan.js";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
@@ -66,6 +67,7 @@ companyRoutes.get(
 companyRoutes.post(
     "/",
     requireBillingWrite,
+    requirePlanFeature("cityLedger"),
     handle(201, async ({ org, req }) => {
         const company = await createCompany(org, createCompanySchema.parse(req.body));
         await logActivity(req, {

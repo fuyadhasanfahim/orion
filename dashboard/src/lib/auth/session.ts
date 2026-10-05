@@ -1,7 +1,7 @@
 import { cache } from "react";
+import { serverApiUrl } from "@/lib/api/server-url";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ONBOARDING_COOKIE, isOnboardingComplete } from "@/lib/onboarding-status";
 
 export type PlatformRole = "USER" | "SUPER_ADMIN";
 
@@ -22,7 +22,7 @@ export interface ServerSession {
 // Cached per request (React `cache`) so layout + page can both call this
 // without doubling the network round trip to the Express backend.
 export const getServerSession = cache(async (): Promise<ServerSession | null> => {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = serverApiUrl();
   if (!apiUrl) return null;
 
   const cookieStore = await cookies();
@@ -51,11 +51,8 @@ export async function requireSuperAdminSession(): Promise<ServerSession> {
   const session = await getServerSession();
   if (!session) redirect("/sign-in");
 
-  if (session.user.platformRole !== "SUPER_ADMIN") {
-    const cookieStore = await cookies();
-    const onboardingComplete = isOnboardingComplete(cookieStore.get(ONBOARDING_COOKIE)?.value);
-    redirect(onboardingComplete ? "/" : "/onboarding");
-  }
+  // The tenant layout sends them on to their hotel or to setup.
+  if (session.user.platformRole !== "SUPER_ADMIN") redirect("/dashboard");
 
   return session;
 }

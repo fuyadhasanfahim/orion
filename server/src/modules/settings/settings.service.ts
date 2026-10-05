@@ -17,6 +17,8 @@ export interface HotelSettings {
     checkOutTime: string;
     notifyGuestEmail: boolean;
     notifyGuestSms: boolean;
+    maxDiscountPercent: string;
+    cashVarianceThreshold: string;
     // Whether the server has an SMS gateway at all (env), so the toggle means something.
     smsAvailable: boolean;
 }
@@ -34,6 +36,8 @@ const SETTINGS_SELECT = {
     checkOutTime: true,
     notifyGuestEmail: true,
     notifyGuestSms: true,
+    maxDiscountPercent: true,
+    cashVarianceThreshold: true,
 } satisfies Prisma.OrganizationSelect;
 
 function toSettings(
@@ -43,6 +47,8 @@ function toSettings(
         ...org,
         vatRate: org.vatRate.toFixed(2),
         serviceChargeRate: org.serviceChargeRate.toFixed(2),
+        maxDiscountPercent: org.maxDiscountPercent.toFixed(2),
+        cashVarianceThreshold: org.cashVarianceThreshold.toFixed(2),
         smsAvailable: smsConfigured(),
     };
 }

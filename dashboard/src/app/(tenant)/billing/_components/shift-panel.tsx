@@ -40,6 +40,8 @@ interface ShiftClose {
   expectedCash: string;
   countedCash: string;
   difference: string;
+  /** Off by more than the hotel's cash-variance threshold — the owner was alerted. */
+  flagged: boolean;
   note: string | null;
 }
 
@@ -225,7 +227,7 @@ export function ShiftPanel({ canClose }: { canClose: boolean }) {
               {history.data!.closes.map((c) => {
                 const diff = Number(c.difference);
                 return (
-                  <TableRow key={c.id}>
+                  <TableRow key={c.id} className={cn(c.flagged && "bg-destructive/5")}>
                     <TableCell className="whitespace-nowrap text-xs">{formatDateTime(c.closedAt)}</TableCell>
                     <TableCell>{c.closedBy}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">
@@ -240,7 +242,10 @@ export function ShiftPanel({ canClose }: { canClose: boolean }) {
                         diff === 0 ? "text-success" : diff < 0 ? "text-destructive" : "text-warning",
                       )}
                     >
-                      {diff === 0 ? "Balanced" : `${diff < 0 ? "−" : "+"}${formatMoney(Math.abs(diff).toFixed(2))}`}
+                      <span className="inline-flex items-center gap-1">
+                        {c.flagged && <AlertTriangle className="size-3.5" aria-label="Above the alert threshold" />}
+                        {diff === 0 ? "Balanced" : `${diff < 0 ? "−" : "+"}${formatMoney(Math.abs(diff).toFixed(2))}`}
+                      </span>
                     </TableCell>
                   </TableRow>
                 );

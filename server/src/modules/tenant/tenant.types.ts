@@ -1,5 +1,6 @@
 import type { TenantRole } from "../../generated/prisma/enums.js";
 import type { Permission } from "../../lib/permissions.js";
+import type { SubscriptionState } from "../../lib/subscription.js";
 
 export interface TenantContext {
     user: { id: string; name: string; email: string };
@@ -20,4 +21,9 @@ export interface TenantContext {
         | { mode: "PLATFORM_VIEW"; role: "SUPER_ADMIN"; permissions: Permission[] };
     // Every hotel this user works at (for the switcher); empty in platform view.
     hotels: { id: string; name: string; role: TenantRole }[];
+    subscription: SubscriptionState;
+    // False until the owner finishes (or skips) the setup wizard.
+    onboarded: boolean;
+    // Platform-wide notices and who to call (Super Admin → Settings).
+    platform: { announcement: string | null; supportPhone: string | null; supportEmail: string | null };
 }

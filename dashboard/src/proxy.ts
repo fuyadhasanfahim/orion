@@ -13,11 +13,8 @@ const PRE_SESSION_PATHS = ["/sign-in", "/invitation", "/create-account", "/verif
  * (that would mean a network round trip to the backend on every navigation).
  * Real authorization happens server-side in each protected layout:
  * - `(tenant)` resolves a real OrganizationMembership (@/lib/tenant/context)
- *   and redirects to /onboarding itself when there isn't one. The
- *   `orion_onboarding_complete` cookie is a UX convenience only — this proxy
- *   deliberately does not route on it, since it can be stale relative to the
- *   real membership (e.g. present for a Super Admin, who has no hotel) and
- *   routing on it here previously caused a "/" <-> "/onboarding" loop.
+ *   and redirects to /onboarding itself when there isn't one, or while the
+ *   owner hasn't finished setup (Organization.onboardedAt, from the API).
  * - `(super-admin)` resolves the real `platformRole` (@/lib/auth/session).
  */
 export function proxy(request: NextRequest) {

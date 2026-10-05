@@ -29,6 +29,10 @@ import { taskRoutes } from "./modules/tasks/task.routes.js";
 import { companyRoutes } from "./modules/companies/company.routes.js";
 import { shiftRoutes } from "./modules/shifts/shift.routes.js";
 import { notificationRoutes } from "./modules/notifications/notification.routes.js";
+import { subscriptionRoutes } from "./modules/subscription/subscription.routes.js";
+import { onboardingRoutes } from "./modules/onboarding/onboarding.routes.js";
+import { publicRoutes } from "./modules/public/public.routes.js";
+import { apiRateLimit } from "./middlewares/rate-limit.js";
 
 export function createApp(): Application {
     const app: Application = express();
@@ -62,6 +66,7 @@ export function createApp(): Application {
         res.status(ok ? 200 : 503).json({ status: ok ? "ok" : "unavailable", checks });
     });
 
+    app.use("/api", apiRateLimit);
     app.use("/api/invitations", invitationRoutes);
     app.use("/api/platform", platformRoutes);
     app.use("/api/tenant", tenantRoutes);
@@ -82,6 +87,9 @@ export function createApp(): Application {
     app.use("/api/companies", companyRoutes);
     app.use("/api/shifts", shiftRoutes);
     app.use("/api/notifications", notificationRoutes);
+    app.use("/api/subscription", subscriptionRoutes);
+    app.use("/api/onboarding", onboardingRoutes);
+    app.use("/api/public", publicRoutes);
 
     app.use(notFoundHandler);
     app.use(errorHandler);

@@ -21,6 +21,7 @@ import {
   type PasswordResetOtpStatus,
 } from "@/lib/password-reset-otp";
 import { RateLimitInfo } from "./rate-limit-info";
+import { Turnstile, captchaHeaders } from "@/components/ui/turnstile";
 
 type Step = "email" | "otp" | "reset" | "success";
 
@@ -61,6 +62,9 @@ export function ForgotPasswordFlow() {
   const [code, setCode] = React.useState("");
   const [otpInvalid, setOtpInvalid] = React.useState(false);
   const [rateLimit, setRateLimit] = React.useState<PasswordResetOtpStatus | null>(null);
+  // Bot check for sending (and resending) a code; single-use, reset after each send.
+  const [captcha, setCaptcha] = React.useState("");
+  const [captchaKey, setCaptchaKey] = React.useState(0);
   const { remaining, isDone, restart } = useCountdown(60);
 
   const emailForm = useForm<{ email: string }>({
@@ -121,7 +125,12 @@ export function ForgotPasswordFlow() {
   }
 
   async function handleSendEmail(values: { email: string }) {
-    const { error } = await emailOtp.requestPasswordReset({ email: values.email });
+    const { error } = await emailOtp.requestPasswordReset({
+      email: values.email,
+      fetchOptions: { headers: captchaHeaders(captcha) },
+    });
+    setCaptcha("");
+    setCaptchaKey((k) => k + 1);
     if (error) {
       setEmail(values.email);
       if (applyRateLimitError(error)) return;
@@ -154,7 +163,9 @@ export function ForgotPasswordFlow() {
     restart();
     setCode("");
     setOtpInvalid(false);
-    const { error } = await emailOtp.requestPasswordReset({ email });
+    const { error } = await emailOtp.requestPasswordReset({ email, fetchOptions: { headers: captchaHeaders(captcha) } });
+    setCaptcha("");
+    setCaptchaKey((k) => k + 1);
     if (error) {
       if (applyRateLimitError(error)) return;
       toast.error(error.message ?? "Couldn't resend the code. Please try again.");
@@ -182,6 +193,7 @@ export function ForgotPasswordFlow() {
   }
 
   return (
+    <>
     <AnimatePresence mode="wait">
       {step === "email" && (
         <motion.form
@@ -320,5 +332,11 @@ export function ForgotPasswordFlow() {
         </motion.div>
       )}
     </AnimatePresence>
+    {(step === "email" || step === "otp") && (
+      <div className="mt-4 flex justify-center">
+        <Turnstile key={captchaKey} onToken={setCaptcha} action="password-reset" />
+      </div>
+    )}
+    </>
   );
 }

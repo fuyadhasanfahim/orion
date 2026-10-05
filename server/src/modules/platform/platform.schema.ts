@@ -9,6 +9,11 @@ export const createOrganizationSchema = z.object({
     name: z.string().min(2, "Enter a hotel or organization name"),
     city: z.string().min(1, "Enter a city"),
     address: z.string().min(4, "Enter an address"),
+    phone: z
+        .string()
+        .trim()
+        .regex(/^(?:\+?88)?01[3-9]\d{8}$/, "Enter a Bangladeshi mobile number like 01712345678")
+        .optional(),
 });
 
 export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
@@ -70,3 +75,38 @@ export type UserListQuery = z.infer<typeof userListQuerySchema>;
 export type PlatformActivityQuery = z.infer<typeof platformActivityQuerySchema>;
 export type UpdateSubscriptionInput = z.infer<typeof updateSubscriptionSchema>;
 export type RecordSubscriptionPaymentInput = z.infer<typeof recordSubscriptionPaymentSchema>;
+
+const nullableText = (max: number) =>
+    z.preprocess(
+        (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+        z.string().trim().max(max).nullable().optional(),
+    );
+
+export const updatePlatformSettingsSchema = z.object({
+    trialDays: z.number().int().min(0).max(90).optional(),
+    graceDays: z.number().int().min(0).max(30).optional(),
+    reminderDays: z.number().int().min(0).max(30).optional(),
+    starterPrice: money.optional(),
+    professionalPrice: money.optional(),
+    enterprisePrice: money.optional(),
+    bkashNumber: z.preprocess(
+        (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+        z
+            .string()
+            .trim()
+            .regex(/^(?:\+?88)?01[3-9]\d{8}$/, "Enter a Bangladeshi mobile number like 01712345678")
+            .nullable()
+            .optional(),
+    ),
+    bkashAccountType: z.enum(["Personal", "Agent", "Merchant"]).optional(),
+    paymentInstructions: nullableText(1000),
+    supportPhone: nullableText(30),
+    supportEmail: z.preprocess(
+        (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+        z.string().trim().email("Enter a valid email").nullable().optional(),
+    ),
+    announcement: nullableText(300),
+    allowSelfSignup: z.boolean().optional(),
+});
+
+export type UpdatePlatformSettingsInput = z.infer<typeof updatePlatformSettingsSchema>;

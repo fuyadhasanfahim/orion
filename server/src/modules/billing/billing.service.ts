@@ -716,7 +716,9 @@ export async function applyDiscount(
     reservationId: string,
     userId: string,
     input: DiscountInput,
-): Promise<Folio> {
+    // Holds billing.discount_override: may go past the hotel's limit.
+    canExceedLimit = false,
+): Promise<Folio & { discountOverLimit: boolean }> {
     return prisma.$transaction(async (tx) => {
         await lockReservation(tx, organizationId, reservationId);
         const r = await loadFolioReservation(tx, organizationId, reservationId);
@@ -737,6 +739,20 @@ export async function applyDiscount(
                 `The discount can't exceed the subtotal (৳${money(subtotal)}).`,
             );
         }
+        // The limit is a share of the stay's subtotal, whichever way it's entered.
+        const { maxDiscountPercent } = await tx.organization.findUniqueOrThrow({
+            where: { id: organizationId },
+            select: { maxDiscountPercent: true },
+        });
+        const overLimit = amount.times(100).greaterThan(subtotal.times(maxDiscountPercent));
+        if (overLimit && !canExceedLimit) {
+            throw new AppError(
+                403,
+                `Discounts above ${maxDiscountPercent.toString()}% of the bill need someone allowed to give large discounts (the owner or an admin).`,
+                true,
+                "DISCOUNT_LIMIT",
+            );
+        }
         const label = input.kind === "PERCENT" ? `Discount ${value.toString()}%` : "Discount";
         await tx.folioCharge.create({
             data: {
@@ -751,7 +767,10 @@ export async function applyDiscount(
                 postedById: userId,
             },
         });
-        return buildFolio(await loadFolioReservation(tx, organizationId, reservationId));
+        return {
+            ...buildFolio(await loadFolioReservation(tx, organizationId, reservationId)),
+            discountOverLimit: overLimit,
+        };
     });
 }
 

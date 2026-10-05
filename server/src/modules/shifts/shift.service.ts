@@ -36,6 +36,7 @@ export interface ShiftCloseItem {
     expectedCash: string;
     countedCash: string;
     difference: string;
+    flagged: boolean;
     note: string | null;
 }
 
@@ -153,6 +154,10 @@ export async function listShiftCloses(
     organizationId: string,
     id?: string,
 ): Promise<ShiftCloseItem[]> {
+    const { cashVarianceThreshold } = await prisma.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+        select: { cashVarianceThreshold: true },
+    });
     const rows = await prisma.shiftClose.findMany({
         where: { organizationId, ...(id ? { id } : {}) },
         include: { closedBy: { select: { name: true } } },
@@ -169,6 +174,8 @@ export async function listShiftCloses(
         expectedCash: r.expectedCash.toFixed(2),
         countedCash: r.countedCash.toFixed(2),
         difference: r.difference.toFixed(2),
+        // Counted cash off by more than the hotel's threshold, either way.
+        flagged: r.difference.abs().greaterThan(cashVarianceThreshold),
         note: r.note,
     }));
 }

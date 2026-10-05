@@ -57,10 +57,28 @@ cd dashboard
 pnpm dev
 ```
 
+### First accounts and demo data
+
+```bash
+cd server
+pnpm db:seed you@example.com 'a-strong-password'   # create (or promote) a Super Admin
+pnpm db:seed-demo                                   # small demo hotel
+pnpm db:seed-bulk owner@example.com 'password'      # a hotel with ~100 of everything
+```
+
+### Checks
+
+```bash
+cd server && pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e
+cd dashboard && pnpm lint && pnpm test && pnpm build
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the same on every push and
+pull request, and builds the Docker images on `main`.
+
 ## Environment Configuration
 
-Each application manages its own environment variables — there is no root
-`.env` file.
+For development each application has its own environment file:
 
 ```
 server/.env            # local secrets, not committed
@@ -72,3 +90,47 @@ dashboard/.env.example  # tracked reference
 
 Copy each `.env.example` to its real counterpart (`.env` / `.env.local`) and
 fill in values for your machine before running either application.
+
+## Running with Docker (production)
+
+The root `docker-compose.yml` runs the whole stack — Postgres, Redis, a
+one-shot migration job, the API and the dashboard. Every setting comes from
+the root `.env`; nothing is hard-coded in the images.
+
+```bash
+cp .env.example .env              # fill in URLs, secrets, SMTP…
+docker compose up -d --build      # start / update everything
+docker compose ps                 # all services should be "healthy"
+docker compose logs -f server     # follow the API
+docker compose down               # stop (data stays in the volumes)
+```
+
+`NEXT_PUBLIC_*` values are compiled into the dashboard, so change them in
+`.env` and rebuild (`docker compose up -d --build dashboard`). Put a reverse
+proxy with HTTPS (Caddy, Nginx or a Cloudflare Tunnel) in front of the two
+published ports and set `TRUST_PROXY` to match it.
+
+### Health checks and uptime monitoring
+
+- `GET /health` — liveness: the API process is up.
+- `GET /ready` — readiness: Postgres and Redis answer (503 otherwise).
+
+Point a free uptime monitor (UptimeRobot, Better Stack) at
+`https://<api-domain>/ready` every minute, alerting by email/Telegram.
+Errors go to Sentry when `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` are set.
+
+## Subscriptions (manual bKash for now)
+
+1. Super Admin → **Settings**: set the bKash number, account type, plan
+   prices, trial and grace lengths.
+2. A hotel owner opens **Hotel → Subscription**, picks a plan, sends the
+   amount by bKash and submits the TrxID.
+3. Every Super Admin gets an email (and a bell alert); **Subscriptions →
+   Payments to verify** shows the TrxID, sender and expected amount. Approve
+   to extend the subscription (the owner is emailed), or reject with a reason.
+
+A TrxID can only be used once. Hotels get reminders 3 days before the period
+ends (bell, banner, email, SMS), keep full access for the grace period, then
+become read-only until they renew. When a bKash merchant account is ready,
+the Tokenized Checkout callback can call `applySubscriptionPayment` the same
+way approval does.

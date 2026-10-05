@@ -7,7 +7,7 @@ const MAX_BASE_PRICE = 1_000_000;
 
 // Decimal amounts travel as strings (see PostgreSQL Decimal column) so
 // nothing gets silently rounded through a JS number.
-const basePriceSchema = z
+export const basePriceSchema = z
     .string()
     .trim()
     .regex(/^\d+(\.\d{1,2})?$/, "Enter a non-negative amount with up to 2 decimal places")

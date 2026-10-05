@@ -1,3 +1,4 @@
+import { requireStaffCapacity } from "../../middlewares/require-plan.js";
 import { Router } from "express";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
@@ -28,7 +29,7 @@ staffRoutes.use(requireSession, requireTenantContext);
 // actions. "/invitations*" routes are registered before "/:id" so none of
 // them get swallowed by the id param route.
 staffRoutes.get("/invitations", listStaffInvitationsHandler);
-staffRoutes.post("/invitations", requireStaffInvitationAccess, inviteStaffHandler);
+staffRoutes.post("/invitations", requireStaffInvitationAccess, requireStaffCapacity, inviteStaffHandler);
 staffRoutes.post(
     "/invitations/:id/resend",
     requireStaffInvitationAccess,

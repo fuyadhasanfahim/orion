@@ -1,3 +1,4 @@
+import { requireRoomCapacity } from "../../middlewares/require-plan.js";
 import { Router } from "express";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
@@ -23,7 +24,7 @@ roomRoutes.use(requireSession, requireTenantContext);
 
 roomRoutes.get("/", listRoomsHandler);
 roomRoutes.get("/:id", getRoomHandler);
-roomRoutes.post("/", requireTenantMutationAccess, createRoomHandler);
+roomRoutes.post("/", requireTenantMutationAccess, requireRoomCapacity, createRoomHandler);
 roomRoutes.patch("/:id", requireTenantMutationAccess, updateRoomHandler);
 // Dedicated endpoint rather than allowing status through the generic PATCH
 // above — keeps the transition matrix (room.service.ts) as the only path

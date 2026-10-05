@@ -1,8 +1,9 @@
+import { heavyReadRateLimit } from "../../middlewares/rate-limit.js";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
     requireReportsRead,
-    requireTenantContext,
+    requireTenantContextReadable,
     type TenantScopedRequest,
 } from "../../middlewares/require-tenant-context.js";
 import { activityQuerySchema, reportRangeSchema } from "./reports.schema.js";
@@ -22,7 +23,7 @@ function handle(run: (organizationId: string, req: Request) => Promise<unknown>)
 
 export const reportsRoutes: Router = Router();
 
-reportsRoutes.use(requireSession, requireTenantContext, requireReportsRead);
+reportsRoutes.use(requireSession, requireTenantContextReadable, requireReportsRead, heavyReadRateLimit);
 
 reportsRoutes.get(
     "/summary",

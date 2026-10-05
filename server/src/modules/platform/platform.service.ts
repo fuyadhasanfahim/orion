@@ -1,6 +1,8 @@
 import { randomUUID, createHash } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
+import { getPlatformSettings } from "../../lib/platform-settings.js";
+import { normalizeBangladeshPhone } from "../../lib/phone.js";
 import { sendInvitation } from "../invitations/invitation.service.js";
 import type { CreateOrganizationInput } from "./platform.schema.js";
 import type {
@@ -14,7 +16,7 @@ function hashToken(token: string): string {
     return createHash("sha256").update(token).digest("hex");
 }
 
-function slugify(name: string): string {
+export function slugify(name: string): string {
     const base = name
         .toLowerCase()
         .trim()
@@ -126,6 +128,7 @@ export async function createOrganizationForInvitedOwner(
         throw new AppError(400, "This invitation was issued for a different email address");
     }
 
+    const { trialDays } = await getPlatformSettings();
     const organizationId = await prisma.$transaction(async (tx) => {
         const organization = await tx.organization.create({
             data: {
@@ -133,8 +136,9 @@ export async function createOrganizationForInvitedOwner(
                 slug: slugify(input.name),
                 city: input.city,
                 address: input.address,
-                // Every new hotel starts on a 30-day trial.
-                currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000),
+                phone: input.phone ? normalizeBangladeshPhone(input.phone) : null,
+                // Every new hotel starts on a free trial (length: Platform Settings).
+                currentPeriodEnd: new Date(Date.now() + trialDays * 86_400_000),
             },
         });
 

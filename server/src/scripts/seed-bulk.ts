@@ -177,9 +177,11 @@ async function main(): Promise<void> {
             email: "frontdesk@orion-grand.test",
             vatRate: "15",
             serviceChargeRate: "10",
-            plan: "PROFESSIONAL",
+            // Enterprise: 100 rooms and 100 staff fit without plan limits.
+            plan: "ENTERPRISE",
             subscriptionStatus: "ACTIVE",
-            monthlyFee: "5000",
+            monthlyFee: "7500",
+            onboardedAt: new Date(),
             currentPeriodEnd: new Date(Date.now() + 30 * 864e5),
             memberships: { create: { userId: ownerId, role: "OWNER" } },
         },

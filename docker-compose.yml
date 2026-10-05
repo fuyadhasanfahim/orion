@@ -1,0 +1,100 @@
+# The whole Orion stack: Postgres, Redis, migrations, API and dashboard.
+#
+#   cp .env.example .env      # then fill it in
+#   docker compose up -d --build     # start (or update) everything
+#   docker compose down              # stop (data stays in the volumes)
+#   docker compose logs -f server    # follow the API logs
+#
+# Every setting comes from .env — nothing is hard-coded here. Put a reverse
+# proxy with HTTPS (Caddy, Nginx, Cloudflare Tunnel) in front of the two
+# published ports in production.
+#
+# (server/docker-compose.yml is the lighter dev setup: just Postgres + Redis
+# for running the apps with `pnpm dev`.)
+
+name: orion-app
+
+x-database-url: &database-url postgresql://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
+
+services:
+    postgres:
+        image: postgres:17-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: ${POSTGRES_DB}
+            POSTGRES_USER: ${POSTGRES_USER}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+            interval: 5s
+            timeout: 5s
+            retries: 20
+
+    redis:
+        image: redis:8-alpine
+        restart: unless-stopped
+        # Sessions and rate-limit counters live here: persist them (AOF) and
+        # never evict keys, or everyone gets signed out when memory fills.
+        command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+        volumes:
+            - redis_data:/data
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            timeout: 5s
+            retries: 20
+
+    migrate:
+        build:
+            context: ./server
+            target: migrate
+        env_file: .env
+        environment:
+            DATABASE_URL: *database-url
+        depends_on:
+            postgres:
+                condition: service_healthy
+        restart: "no"
+
+    server:
+        build:
+            context: ./server
+            target: runtime
+        restart: unless-stopped
+        env_file: .env
+        environment:
+            NODE_ENV: production
+            PORT: 5050
+            DATABASE_URL: *database-url
+            REDIS_URL: redis://redis:6379
+        ports:
+            - "${SERVER_PORT:-5050}:5050"
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+            redis:
+                condition: service_healthy
+
+    dashboard:
+        build:
+            context: ./dashboard
+            args:
+                NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?set NEXT_PUBLIC_API_URL in .env}
+                NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+                NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+        restart: unless-stopped
+        environment:
+            # Server-side calls go straight to the API container.
+            INTERNAL_API_URL: http://server:5050
+            NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+        ports:
+            - "${DASHBOARD_PORT:-3000}:3000"
+        depends_on:
+            server:
+                condition: service_healthy
+
+volumes:
+    postgres_data:
+    redis_data:

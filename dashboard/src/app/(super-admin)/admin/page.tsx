@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { serverApiUrl } from "@/lib/api/server-url";
 import { Building2, Mail, ShieldCheck, Users } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -15,7 +16,7 @@ interface PlatformSummary {
 // getTenantContext (@/lib/auth/session, @/lib/tenant/context). Not
 // memoized with React `cache` since this page is the only caller.
 async function fetchFromApi<T>(path: string): Promise<T | null> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = serverApiUrl();
   if (!apiUrl) return null;
 
   const cookieStore = await cookies();

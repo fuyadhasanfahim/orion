@@ -7,6 +7,34 @@ import {
     type Permission,
 } from "../../lib/permissions.js";
 import type { TenantRole } from "../../generated/prisma/enums.js";
+import type { Organization } from "../../generated/prisma/client.js";
+import { getPlatformSettings } from "../../lib/platform-settings.js";
+import { subscriptionState } from "../../lib/subscription.js";
+
+// The organization fields every tenant response carries, plus its live
+// subscription state and the platform notices.
+async function organizationContext(organization: Organization) {
+    const settings = await getPlatformSettings();
+    return {
+        organization: {
+            id: organization.id,
+            name: organization.name,
+            slug: organization.slug,
+            country: organization.country,
+            currency: organization.currency,
+            timezone: organization.timezone,
+            city: organization.city,
+            address: organization.address,
+        },
+        subscription: subscriptionState(organization, settings),
+        onboarded: organization.onboardedAt !== null,
+        platform: {
+            announcement: settings.announcement,
+            supportPhone: settings.supportPhone,
+            supportEmail: settings.supportEmail,
+        },
+    };
+}
 
 // The hotel's stored overrides applied on top of the role defaults.
 export async function loadMemberPermissions(
@@ -84,16 +112,7 @@ export async function getTenantContext(params: GetTenantContextParams): Promise<
         }
         return {
             user,
-            organization: {
-                id: organization.id,
-                name: organization.name,
-                slug: organization.slug,
-                country: organization.country,
-                currency: organization.currency,
-                timezone: organization.timezone,
-                city: organization.city,
-                address: organization.address,
-            },
+            ...(await organizationContext(organization)),
             access: {
                 mode: "PLATFORM_VIEW",
                 role: "SUPER_ADMIN",
@@ -111,16 +130,7 @@ export async function getTenantContext(params: GetTenantContextParams): Promise<
 
     return {
         user,
-        organization: {
-            id: organization.id,
-            name: organization.name,
-            slug: organization.slug,
-            country: organization.country,
-            currency: organization.currency,
-            timezone: organization.timezone,
-            city: organization.city,
-            address: organization.address,
-        },
+        ...(await organizationContext(organization)),
         access: {
             mode: "TENANT",
             role: membership.role,
