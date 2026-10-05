@@ -4,9 +4,9 @@
 // hotel exists. Never run against production:
 //   pnpm db:seed-demo
 // Sign in with DEMO_OWNER_EMAIL / DEMO_PASSWORD (defaults below).
-import { randomUUID } from "node:crypto";
-import { hashPassword } from "better-auth/crypto";
 import { prisma } from "../lib/prisma.js";
+import { redis } from "../lib/redis.js";
+import { createVerifiedUser } from "./seed-users.js";
 import { addBusinessDays, todayBusinessDate } from "../lib/business-date.js";
 import { env } from "../config/env.js";
 import {
@@ -23,36 +23,10 @@ const PASSWORD = process.env.DEMO_PASSWORD ?? "orion-demo-2026";
 // A Super Admin for the platform console, same password.
 const ADMIN_EMAIL = process.env.DEMO_ADMIN_EMAIL ?? "admin@orion-demo.test";
 
-async function createVerifiedUser(
-    email: string,
-    name: string,
-    platformRole: "USER" | "SUPER_ADMIN",
-) {
-    const id = randomUUID();
-    await prisma.user.create({
-        data: {
-            id,
-            name,
-            email,
-            emailVerified: true,
-            platformRole,
-            accounts: {
-                create: {
-                    id: randomUUID(),
-                    accountId: id,
-                    providerId: "credential",
-                    password: await hashPassword(PASSWORD),
-                },
-            },
-        },
-    });
-    return id;
-}
-
 async function main(): Promise<void> {
     if (env.NODE_ENV === "production") throw new Error("Refusing to seed demo data in production");
     if (!(await prisma.user.findUnique({ where: { email: ADMIN_EMAIL } }))) {
-        await createVerifiedUser(ADMIN_EMAIL, "Demo Admin", "SUPER_ADMIN");
+        await createVerifiedUser(ADMIN_EMAIL, "Demo Admin", PASSWORD, "SUPER_ADMIN");
         console.log(`Demo Super Admin ready — sign in as ${ADMIN_EMAIL}.`);
     }
     if (await prisma.organization.findUnique({ where: { slug: DEMO_SLUG } })) {
@@ -60,7 +34,7 @@ async function main(): Promise<void> {
         return;
     }
 
-    const userId = await createVerifiedUser(EMAIL, "Demo Owner", "USER");
+    const userId = await createVerifiedUser(EMAIL, "Demo Owner", PASSWORD);
     const org = await prisma.organization.create({
         data: {
             name: "Orion Demo Hotel",
@@ -173,4 +147,4 @@ main()
         console.error("Demo seed failed:", err);
         process.exitCode = 1;
     })
-    .finally(() => prisma.$disconnect());
+    .finally(() => Promise.all([prisma.$disconnect(), redis.quit()]));

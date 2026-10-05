@@ -19,6 +19,7 @@
         "auth:generate": "node --env-file=.env node_modules/.bin/better-auth generate --config src/lib/auth.ts -y",
         "db:seed": "tsx --env-file=.env src/scripts/seed.ts",
         "db:seed-demo": "tsx --env-file=.env src/scripts/seed-demo.ts",
+        "db:seed-bulk": "tsx --env-file=.env src/scripts/seed-bulk.ts",
         "check:rooms": "tsx --env-file=.env src/scripts/room-e2e-check.ts",
         "check:reservations": "tsx --env-file=.env src/scripts/reservation-e2e-check.ts",
         "check:guests": "tsx --env-file=.env src/scripts/guest-e2e-check.ts",
