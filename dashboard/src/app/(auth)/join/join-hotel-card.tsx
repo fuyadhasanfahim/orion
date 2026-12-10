@@ -37,7 +37,7 @@ export function JoinHotelCard({
   }
 
   return (
-    <Card variant="glass" className="p-2">
+    <Card variant="elevated" className="p-2">
       <CardContent className="space-y-4 pt-4">
         <p className="text-sm text-foreground">
           You&rsquo;re invited to join <strong>{organizationName ?? "a hotel"}</strong>

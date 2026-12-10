@@ -41,10 +41,6 @@
   --ring: oklch(0.53 0.19 279 / 0.55);
   --glow-accent: oklch(0.53 0.19 279 / 0.28);
   --glow-accent-strong: oklch(0.53 0.19 279 / 0.4);
-
-  --glass-surface: oklch(1 0 0 / 0.6);
-  --glass-border: oklch(1 0 0 / 0.4);
-  --glass-shadow: oklch(0.2 0.02 260 / 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -86,10 +82,6 @@
     --ring: oklch(0.72 0.17 279 / 0.6);
     --glow-accent: oklch(0.72 0.17 279 / 0.35);
     --glow-accent-strong: oklch(0.72 0.17 279 / 0.5);
-
-    --glass-surface: oklch(0.24 0.015 260 / 0.55);
-    --glass-border: oklch(1 0 0 / 0.1);
-    --glass-shadow: oklch(0 0 0 / 0.3);
   }
 }
 
@@ -131,10 +123,6 @@
   --ring: oklch(0.72 0.17 279 / 0.6);
   --glow-accent: oklch(0.72 0.17 279 / 0.35);
   --glow-accent-strong: oklch(0.72 0.17 279 / 0.5);
-
-  --glass-surface: oklch(0.24 0.015 260 / 0.55);
-  --glass-border: oklch(1 0 0 / 0.1);
-  --glass-shadow: oklch(0 0 0 / 0.3);
 }
 
 @theme inline {
@@ -173,9 +161,6 @@
   --color-info-foreground: var(--info-foreground);
 
   --color-ring: var(--ring);
-
-  --color-glass-surface: var(--glass-surface);
-  --color-glass-border: var(--glass-border);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -266,7 +251,7 @@
 }
 
 /* Restrained, reusable glow accents — not applied everywhere, only on primary
-   actions, active/selected states and floating glass surfaces. */
+   actions, active/selected states and floating surfaces. */
 @utility glow-accent {
   box-shadow:
     0 0 0 1px color-mix(in oklch, var(--accent) 30%, transparent),

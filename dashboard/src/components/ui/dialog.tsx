@@ -62,7 +62,7 @@ export function DialogContent({
         <DialogPrimitive.Portal forceMount>
           <DialogPrimitive.Overlay asChild forceMount>
             <motion.div
-              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]"
+              className="fixed inset-0 z-50 bg-black/50"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -75,7 +75,7 @@ export function DialogContent({
             <DialogPrimitive.Content asChild forceMount {...props}>
               <motion.div
                 className={cn(
-                  "pointer-events-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-glass-border bg-surface-elevated shadow-2xl outline-none glow-accent-sm sm:max-h-[calc(100dvh-3rem)]",
+                  "pointer-events-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-border bg-surface-elevated shadow-2xl outline-none glow-accent-sm sm:max-h-[calc(100dvh-3rem)]",
                   // A <form> wrapping DialogBody + DialogFooter must pass the flex
                   // column through, or the body can't scroll and the footer is
                   // pushed off-screen.

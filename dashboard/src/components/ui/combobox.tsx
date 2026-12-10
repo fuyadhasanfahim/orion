@@ -92,7 +92,7 @@ export function Combobox({
           align="start"
           sideOffset={6}
           className={cn(
-            "z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-lg border border-glass-border bg-glass-surface text-foreground shadow-lg glow-accent-sm backdrop-blur-xl",
+            "z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-lg border border-border bg-surface-elevated text-foreground shadow-lg glow-accent-sm",
             "data-[state=open]:animate-scale-in origin-(--radix-popover-content-transform-origin)",
           )}
         >

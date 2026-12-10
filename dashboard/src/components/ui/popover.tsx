@@ -17,14 +17,14 @@ export function PopoverContent({
       <PopoverPrimitive.Content
         sideOffset={sideOffset}
         className={cn(
-          "z-50 w-72 rounded-lg border border-glass-border bg-glass-surface p-3 text-sm text-foreground shadow-lg glow-accent-sm backdrop-blur-xl",
+          "z-50 w-72 rounded-lg border border-border bg-surface-elevated p-3 text-sm text-foreground shadow-lg glow-accent-sm",
           "data-[state=open]:animate-scale-in origin-(--radix-popover-content-transform-origin)",
           className,
         )}
         {...props}
       >
         {children}
-        <PopoverPrimitive.Arrow className="fill-glass-surface" />
+        <PopoverPrimitive.Arrow className="fill-surface-elevated" />
       </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
   );

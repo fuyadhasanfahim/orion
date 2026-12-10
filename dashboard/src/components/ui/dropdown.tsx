@@ -20,7 +20,7 @@ export function DropdownContent({
             <DropdownMenuPrimitive.Content
                 sideOffset={sideOffset}
                 className={cn(
-                    "z-50 min-w-44 overflow-hidden rounded-lg border border-glass-border bg-glass-surface p-1 text-foreground shadow-lg glow-accent-sm backdrop-blur-xl",
+                    "z-50 min-w-44 overflow-hidden rounded-lg border border-border bg-surface-elevated p-1 text-foreground shadow-lg glow-accent-sm",
                     "data-[state=open]:animate-scale-in origin-(--radix-dropdown-menu-content-transform-origin)",
                     className,
                 )}
@@ -143,7 +143,7 @@ export function DropdownSubContent({
         <DropdownMenuPrimitive.Portal>
             <DropdownMenuPrimitive.SubContent
                 className={cn(
-                    "z-50 min-w-40 overflow-hidden rounded-lg border border-glass-border bg-glass-surface p-1 shadow-lg glow-accent-sm backdrop-blur-xl",
+                    "z-50 min-w-40 overflow-hidden rounded-lg border border-border bg-surface-elevated p-1 shadow-lg glow-accent-sm",
                     "data-[state=open]:animate-scale-in",
                     className,
                 )}

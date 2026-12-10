@@ -5,9 +5,10 @@
 import { Building2 } from "lucide-react";
 import type { SessionUser } from "@/lib/auth/session";
 import type { TenantContext } from "@/lib/tenant/context";
+import { canReadBilling } from "@/lib/billing";
 import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import { NotificationsButton } from "@/components/layout/notifications-button";
-import { SidebarUser } from "@/components/layout/sidebar-user";
+import { AccountMenu } from "@/components/layout/account-menu";
 import { Breadcrumb } from "./breadcrumb";
 import { navForAccess } from "./nav-config";
 import { PlatformViewBanner } from "./platform-view-banner";
@@ -25,11 +26,8 @@ export function Header({
   hotels: TenantContext["hotels"];
 }) {
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-glass-surface px-4 py-3 backdrop-blur-xl sm:px-6">
-      <MobileSidebar
-        items={navForAccess(access)}
-        footer={<SidebarUser name={user.name} email={user.email} settingsHref="/settings" />}
-      />
+    <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
+      <MobileSidebar items={navForAccess(access)} />
       {/* The resolved tenant; a switcher when the user works at several hotels. */}
       {hotels.length > 1 ? (
         <HotelSwitcher current={organization} hotels={hotels} />
@@ -48,8 +46,14 @@ export function Header({
       {access.mode === "PLATFORM_VIEW" && (
         <PlatformViewBanner organizationName={organization.name} />
       )}
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <NotificationsButton />
+        <AccountMenu
+          name={user.name}
+          email={user.email}
+          billingHref={canReadBilling(access) ? "/billing" : undefined}
+          settingsHref="/settings"
+        />
       </div>
     </header>
   );

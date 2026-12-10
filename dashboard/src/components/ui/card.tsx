@@ -8,8 +8,6 @@ const cardVariants = cva("rounded-xl transition-shadow", {
       default: "bg-surface border border-border shadow-sm",
       elevated: "bg-surface-elevated border border-border shadow-md",
       subtle: "bg-surface-muted border border-transparent",
-      glass:
-        "bg-glass-surface border border-glass-border shadow-lg backdrop-blur-xl",
     },
   },
   defaultVariants: {

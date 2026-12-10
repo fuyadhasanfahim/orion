@@ -71,7 +71,7 @@ export function SelectContent({
         position={position}
         sideOffset={6}
         className={cn(
-          "relative z-50 max-h-80 min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border border-glass-border bg-glass-surface text-foreground shadow-lg glow-accent-sm backdrop-blur-xl",
+          "relative z-50 max-h-80 min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border border-border bg-surface-elevated text-foreground shadow-lg glow-accent-sm",
           "data-[state=open]:animate-scale-in origin-(--radix-select-content-transform-origin)",
           className,
         )}

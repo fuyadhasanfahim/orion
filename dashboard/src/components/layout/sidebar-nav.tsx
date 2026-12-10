@@ -56,24 +56,21 @@ export function SidebarNav({
   items,
   onNavigate,
   brand = "Orion",
-  footer,
 }: {
   items: NavGroup[];
   onNavigate?: () => void;
   brand?: string;
-  /** Pinned under the nav (the signed-in user). */
-  footer?: React.ReactNode;
 }) {
   const pathname = usePathname();
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-4 py-5 text-accent">
+      <div className="flex shrink-0 items-center gap-2 px-4 py-5 text-accent">
         <Hotel className="size-5" />
         <span className="text-sm font-semibold tracking-wide text-foreground uppercase">{brand}</span>
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
+      <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {items.map((item) =>
           item.children ? (
             <div key={item.label} className="space-y-1">
@@ -94,7 +91,6 @@ export function SidebarNav({
           ),
         )}
       </nav>
-      {footer && <div className="shrink-0 border-t border-border p-2">{footer}</div>}
     </div>
   );
 }

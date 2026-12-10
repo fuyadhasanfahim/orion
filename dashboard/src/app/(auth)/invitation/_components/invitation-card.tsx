@@ -46,7 +46,7 @@ export function InvitationCard({
   }
 
   return (
-    <Card variant="glass" className="p-2">
+    <Card variant="elevated" className="p-2">
       <CardContent className="space-y-5 pt-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-accent">

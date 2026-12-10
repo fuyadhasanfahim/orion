@@ -11,11 +11,9 @@ import type { NavGroup } from "./nav-types";
 export function MobileSidebar({
   items,
   brand,
-  footer,
 }: {
   items: NavGroup[];
   brand?: string;
-  footer?: React.ReactNode;
 }) {
   const [open, setOpen] = React.useState(false);
 
@@ -31,7 +29,7 @@ export function MobileSidebar({
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] lg:hidden"
+                className="fixed inset-0 z-50 bg-black/50 lg:hidden"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -57,7 +55,7 @@ export function MobileSidebar({
                     <X />
                   </Button>
                 </DialogPrimitive.Close>
-                <SidebarNav items={items} onNavigate={() => setOpen(false)} brand={brand} footer={footer} />
+                <SidebarNav items={items} onNavigate={() => setOpen(false)} brand={brand} />
               </motion.div>
             </DialogPrimitive.Content>
           </DialogPrimitive.Portal>

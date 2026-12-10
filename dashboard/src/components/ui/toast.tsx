@@ -8,7 +8,7 @@ export function Toaster() {
             position="bottom-right"
             toastOptions={{
                 classNames: {
-                    toast: "rounded-lg! border! border-border! bg-glass-surface! text-foreground! shadow-lg! backdrop-blur-xl!",
+                    toast: "rounded-lg! border! border-border! bg-surface-elevated! text-foreground! shadow-lg!",
                     title: "font-medium!",
                     description: "text-muted-foreground!",
                     actionButton: "bg-primary! text-primary-foreground!",

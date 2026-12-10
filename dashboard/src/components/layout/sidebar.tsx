@@ -7,15 +7,13 @@ import type { NavGroup } from "./nav-types";
 export function Sidebar({
   items,
   brand,
-  footer,
 }: {
   items: NavGroup[];
   brand?: string;
-  footer?: React.ReactNode;
 }) {
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 self-start border-r border-border-strong bg-sidebar lg:block">
-      <SidebarNav items={items} brand={brand} footer={footer} />
+      <SidebarNav items={items} brand={brand} />
     </aside>
   );
 }
