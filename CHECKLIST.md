@@ -145,13 +145,6 @@ Somoy ekjon developer-er andaj, test shoho.
 
 ## C. DevOps
 
-- [x] **2.10 CI pipeline (GitHub Actions)** `P0`
-  - **Keno:** `.github` nei. Bhanga code main-e jete pare.
-  - **Ki korte hobe:** Push/PR-e: `pnpm install --frozen-lockfile` → `lint` → `typecheck` → `test` → `build` (server + dashboard alada job). Postgres + Redis service container diye `test:e2e` (tarpor).
-  - **Korle ki hobe:** Prottek change-e automatic safety net.
-  - **Somoy:** 1 din (e2e shoho 1.5 din).
-  - ✅ **Kora hoyeche: `.github/workflows/ci.yml` — server (Postgres+Redis service, lint, typecheck, unit, build, e2e, audit), dashboard (lint, tsc, test, build, audit), main-e Docker build. Public repo-te free, private-e 2,000 min/mash free.**
-
 - [x] **2.11 Dockerfile + production compose** `P0`
   - **Keno:** Ekhon shudhu local DB compose. Deploy-er jonno kono repeatable build nei.
   - **Ki korte hobe:** Multi-stage Dockerfile (server, dashboard), non-root user, `.dockerignore`, prod `docker-compose` (app + postgres + redis + reverse proxy), `prisma migrate deploy` startup step.

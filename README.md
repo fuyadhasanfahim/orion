@@ -73,9 +73,6 @@ cd server && pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e
 cd dashboard && pnpm lint && pnpm test && pnpm build
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the same on every push and
-pull request, and builds the Docker images on `main`.
-
 ## Environment Configuration
 
 For development each application has its own environment file:
@@ -91,7 +88,7 @@ dashboard/.env.example  # tracked reference
 Copy each `.env.example` to its real counterpart (`.env` / `.env.local`) and
 fill in values for your machine before running either application.
 
-## Running with Docker (production)
+## Running with Docker
 
 The root `docker-compose.yml` runs the whole stack — Postgres, Redis, a
 one-shot migration job, the API and the dashboard. Every setting comes from
@@ -99,11 +96,14 @@ the root `.env`; nothing is hard-coded in the images.
 
 ```bash
 cp .env.example .env              # fill in URLs, secrets, SMTP…
-docker compose up -d --build      # start / update everything
-docker compose ps                 # all services should be "healthy"
+docker compose up -d --build --wait  # build and start the stack
+docker compose ps --all             # check services and the migration exit status
 docker compose logs -f server     # follow the API
 docker compose down               # stop (data stays in the volumes)
 ```
+
+With the example URLs, open the dashboard at `http://localhost:3000` and
+check API readiness at `http://localhost:5050/ready`.
 
 `NEXT_PUBLIC_*` values are compiled into the dashboard, so change them in
 `.env` and rebuild (`docker compose up -d --build dashboard`). Put a reverse
