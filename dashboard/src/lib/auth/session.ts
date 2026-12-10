@@ -19,17 +19,13 @@ export interface ServerSession {
   session: { id: string; userId: string; expiresAt: string };
 }
 
-// Cached per request (React `cache`) so layout + page can both call this
-// without doubling the network round trip to the Express backend.
-export const getServerSession = cache(async (): Promise<ServerSession | null> => {
+export async function fetchServerSession(cookieHeader: string): Promise<ServerSession | null> {
   const apiUrl = serverApiUrl();
   if (!apiUrl) return null;
 
-  const cookieStore = await cookies();
-
   try {
     const res = await fetch(`${apiUrl}/api/auth/get-session`, {
-      headers: { cookie: cookieStore.toString() },
+      headers: { cookie: cookieHeader },
       cache: "no-store",
     });
     if (!res.ok) return null;
@@ -39,6 +35,12 @@ export const getServerSession = cache(async (): Promise<ServerSession | null> =>
   } catch {
     return null;
   }
+}
+
+// Cached per request so layouts and pages can share the session lookup.
+export const getServerSession = cache(async (): Promise<ServerSession | null> => {
+  const cookieStore = await cookies();
+  return fetchServerSession(cookieStore.toString());
 });
 
 /**

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { fetchServerSession } from "@/lib/auth/session";
 
 // Reachable without a session — these are the pages that get someone *to* a
 // session (sign in, invitation, account creation, its email verification, or
@@ -8,16 +9,14 @@ import { getSessionCookie } from "better-auth/cookies";
 const PRE_SESSION_PATHS = ["/sign-in", "/invitation", "/create-account", "/verify-email", "/forgot-password"];
 
 /**
- * Optimistic auth check only — `getSessionCookie` confirms a session cookie
- * exists and is well-formed, it does not validate it against the database
- * (that would mean a network round trip to the backend on every navigation).
+ * Check for a cookie optimistically when routing to protected pages.
  * Real authorization happens server-side in each protected layout:
  * - `(tenant)` resolves a real OrganizationMembership (@/lib/tenant/context)
  *   and redirects to /onboarding itself when there isn't one, or while the
  *   owner hasn't finished setup (Organization.onboardedAt, from the API).
  * - `(super-admin)` resolves the real `platformRole` (@/lib/auth/session).
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const hasSession = Boolean(getSessionCookie(request));
@@ -36,6 +35,11 @@ export function proxy(request: NextRequest) {
   }
 
   if (isPreSessionPath) {
+    // An expired cookie can still be present after a protected layout sends
+    // the user to sign-in. Validate it before redirecting back to the app.
+    const session = await fetchServerSession(request.cookies.toString());
+    if (!session) return NextResponse.next();
+
     const url = request.nextUrl.clone();
     // Already signed in and invited to (another) hotel: accept it as this
     // account rather than being bounced to the dashboard.
