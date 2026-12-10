@@ -7,7 +7,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="w-full max-w-md">{children}</div>
       </div>
       <div className="h-full lg:col-span-3">
-        <BrandPanel />
+        <BrandPanel year={new Date().getFullYear()} />
       </div>
     </div>
   );
