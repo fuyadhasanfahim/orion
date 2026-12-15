@@ -2,113 +2,93 @@
 
 Orion is a multi-tenant Hotel Management SaaS for the Bangladesh market.
 
-## Repository Structure
+## Workspace
 
+```text
+apps/
+  merchant/    Next.js app for hotel owners and staff
+  admin/       Next.js app for Orion administrators
+  api/         Express API, Prisma schema and migrations
+packages/
+  ui/          Shared UI, theme, app providers and account components
+  shared/      API client, auth helpers, types and utilities
 ```
-orion/
-├── .git/
-├── dashboard/    # Next.js frontend
-└── server/       # Express backend
-```
 
-This is a single Git repository containing two independent applications. The
-frontend and backend each have their own `package.json`, dependencies, and
-scripts, and can be run separately. **This is not a monorepo/workspace
-architecture** — there is no shared root `package.json`, no workspace
-configuration, and no shared build tooling between `dashboard/` and `server/`.
+The workspace uses Node.js 24 and pnpm. The Merchant app owns hotel operations,
+onboarding and invitations. The Admin app owns the platform console. Both use
+the same API and authorization rules.
 
-## Frontend Stack (`dashboard/`)
-
-- Next.js (App Router)
-- React
-- TypeScript
-- Tailwind CSS
-- TanStack Query
-- TanStack Table
-- Radix UI primitives
-- Framer Motion
-
-## Backend Stack (`server/`)
-
-- Node.js
-- Express
-- TypeScript
-- PostgreSQL
-- Prisma 7
-- Better Auth
-- Redis
-- Zod
-- Pino
-
-## Local Development
-
-### Backend
+## Local development
 
 ```bash
-cd server
-pnpm docker:up   # starts local PostgreSQL + Redis
+pnpm install --frozen-lockfile
+cp apps/api/.env.example apps/api/.env
+cp apps/merchant/.env.example apps/merchant/.env.local
+cp apps/admin/.env.example apps/admin/.env.local
+```
+
+After filling in the local environment files, run these commands from the
+workspace root.
+
+```bash
+pnpm --filter @orion/api docker:up
+pnpm --filter @orion/api prisma:migrate
+pnpm --filter @orion/api prisma:generate
 pnpm dev
 ```
 
-### Frontend
-
 ```bash
-cd dashboard
-pnpm dev
+pnpm --filter @orion/api db:seed-admin
+pnpm --filter @orion/api db:seed-demo
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm --filter @orion/api test:e2e
 ```
-
-### First accounts and demo data
-
-```bash
-cd server
-pnpm db:seed you@example.com 'a-strong-password'   # create (or promote) a Super Admin
-pnpm db:seed-demo                                   # small demo hotel
-pnpm db:seed-bulk owner@example.com 'password'      # a hotel with ~100 of everything
-```
-
-### Checks
-
-```bash
-cd server && pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e
-cd dashboard && pnpm lint && pnpm test && pnpm build
-```
-
-## Environment Configuration
-
-For development each application has its own environment file:
-
-```
-server/.env            # local secrets, not committed
-server/.env.example     # tracked reference
-
-dashboard/.env.local    # local config, not committed
-dashboard/.env.example  # tracked reference
-```
-
-Copy each `.env.example` to its real counterpart (`.env` / `.env.local`) and
-fill in values for your machine before running either application.
 
 ## Running with Docker
 
-The root `docker-compose.yml` runs the whole stack — Postgres, Redis, a
-one-shot migration job, the API and the dashboard. Every setting comes from
-the root `.env`; nothing is hard-coded in the images.
+The root Compose file starts PostgreSQL, Redis, migrations, the API, Merchant
+and Admin. Copy `.env.example` to `.env` and fill in the settings first.
 
 ```bash
-cp .env.example .env              # fill in URLs, secrets, SMTP…
-docker compose up -d --build --wait  # build and start the stack
-docker compose ps --all             # check services and the migration exit status
-docker compose logs -f server     # follow the API
-docker compose down               # stop (data stays in the volumes)
+docker compose up -d --build --wait
+docker compose ps --all
+docker compose logs -f server
 ```
 
-With the example URLs, open the dashboard at `http://localhost:3000` and
-check API readiness at `http://localhost:5050/ready`.
+- Merchant sign-in at [localhost:3000/sign-in](http://localhost:3000/sign-in)
+- Admin sign-in at [localhost:3001/sign-in](http://localhost:3001/sign-in)
+- API readiness at [localhost:5050/ready](http://localhost:5050/ready)
 
-`NEXT_PUBLIC_*` values are compiled into the dashboard, so change them in
-`.env` and rebuild (`docker compose up -d --build dashboard`). Put a reverse
-proxy with HTTPS (Caddy, Nginx or a Cloudflare Tunnel) in front of the two
-published ports and set `TRUST_PROXY` to match it.
+For an existing stack, stop the old `orion-app-dashboard-1` container before
+starting Merchant so it can bind port 3000. Compose keeps the existing Postgres
+and Redis volumes under the same project name.
+
+Set `FRONTEND_URL`, `ADMIN_FRONTEND_URL` and `NEXT_PUBLIC_API_URL` to their
+public URLs for deployment. `CORS_ORIGIN` can override the Merchant origin.
+With separate subdomains under a shared parent, set `AUTH_COOKIE_DOMAIN` to
+that parent so both apps receive the session and the Admin hotel-view cookie.
+Terminate HTTPS at a reverse proxy and set `TRUST_PROXY` accordingly.
+Rebuild `merchant` and `admin` after changing browser-facing settings.
+
+### Bootstrap the first Admin
+
+Set `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` in the root `.env` for Docker
+or in `apps/api/.env` for local development. Use a dedicated email and a
+temporary password of at least 16 characters. With Docker, apply the
+environment and migrations by starting the stack, then run:
+
+```bash
+docker compose up -d --build --wait
+docker compose exec server node dist/scripts/seed-admin.js
+```
+
+For local development, run `pnpm --filter @orion/api db:seed-admin` after
+applying the migrations. The command creates the account only when there
+are zero Admins and the email is unused. Sign in to the Admin app, change the
+temporary password, then sign in again with the new password. Remove the seed
+credentials from the API environment after the initial setup.
 
 ### Health checks and uptime monitoring
 
@@ -121,11 +101,11 @@ Errors go to Sentry when `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` are set.
 
 ## Subscriptions (manual bKash for now)
 
-1. Super Admin → **Settings**: set the bKash number, account type, plan
+1. Admin → **Settings**: set the bKash number, account type, plan
    prices, trial and grace lengths.
 2. A hotel owner opens **Hotel → Subscription**, picks a plan, sends the
    amount by bKash and submits the TrxID.
-3. Every Super Admin gets an email (and a bell alert); **Subscriptions →
+3. Every Admin gets an email (and a bell alert); **Subscriptions →
    Payments to verify** shows the TrxID, sender and expected amount. Approve
    to extend the subscription (the owner is emailed), or reject with a reason.
 

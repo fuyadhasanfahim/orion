@@ -1,0 +1,13 @@
+.git
+.agents
+.aws
+.claude
+.codex
+**/node_modules
+**/.next
+**/dist
+**/src/generated
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+**/*.log

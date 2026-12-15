@@ -2,21 +2,31 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "orion-dashboard",
+      "name": "orion-merchant",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": [
-        "--dir",
-        "dashboard",
+        "--filter",
+        "@orion/merchant",
         "dev"
       ],
       "port": 3000
     },
     {
-      "name": "orion-server",
+      "name": "orion-admin",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": [
-        "--dir",
-        "server",
+        "--filter",
+        "@orion/admin",
+        "dev"
+      ],
+      "port": 3001
+    },
+    {
+      "name": "orion-api",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@orion/api",
         "dev"
       ],
       "port": 5050

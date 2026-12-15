@@ -1,0 +1,46 @@
+# syntax=docker/dockerfile:1
+# Build from the workspace root with WEB_APP=merchant or WEB_APP=admin.
+FROM node:24-slim AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable
+WORKDIR /repo
+
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/merchant/package.json apps/merchant/
+COPY apps/admin/package.json apps/admin/
+COPY apps/api/package.json apps/api/
+COPY packages/ui/package.json packages/ui/
+COPY packages/shared/package.json packages/shared/
+RUN --mount=type=cache,id=orion-pnpm,target=/pnpm/store \
+    pnpm --filter @orion/merchant... --filter @orion/admin... install --frozen-lockfile
+
+FROM deps AS build
+ARG WEB_APP
+ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_MERCHANT_URL
+ARG NEXT_PUBLIC_ADMIN_URL
+ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY=""
+ARG NEXT_PUBLIC_SENTRY_DSN=""
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    NEXT_PUBLIC_MERCHANT_URL=$NEXT_PUBLIC_MERCHANT_URL \
+    NEXT_PUBLIC_ADMIN_URL=$NEXT_PUBLIC_ADMIN_URL \
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY \
+    NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN \
+    NEXT_OUTPUT_STANDALONE=1
+COPY apps/$WEB_APP apps/$WEB_APP
+COPY packages packages
+RUN test -n "$NEXT_PUBLIC_API_URL" && pnpm --filter "@orion/$WEB_APP" build
+
+FROM node:24-slim AS runtime
+ARG WEB_APP
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+WORKDIR /app
+COPY --from=build --chown=node:node /repo/apps/$WEB_APP/.next/standalone ./
+COPY --from=build --chown=node:node /repo/apps/$WEB_APP/.next/static ./apps/$WEB_APP/.next/static
+WORKDIR /app/apps/$WEB_APP
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:3000/sign-in').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "server.js"]

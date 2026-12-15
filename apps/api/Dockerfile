@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+# Build the Orion API from the workspace root.
+FROM node:24-slim AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
+RUN corepack enable
+WORKDIR /repo
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/merchant/package.json apps/merchant/
+COPY apps/admin/package.json apps/admin/
+COPY apps/api/package.json apps/api/
+COPY packages/ui/package.json packages/ui/
+COPY packages/shared/package.json packages/shared/
+
+FROM base AS deps
+RUN --mount=type=cache,id=orion-pnpm,target=/pnpm/store \
+    pnpm --filter @orion/api install --frozen-lockfile
+
+FROM deps AS build
+COPY apps/api apps/api
+WORKDIR /repo/apps/api
+# Prisma validates the URL at generation time without connecting to it.
+RUN DATABASE_URL=postgresql://build:build@localhost:5432/build pnpm exec prisma generate \
+    && pnpm run build
+
+FROM build AS migrate
+CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
+
+FROM base AS prod-deps
+RUN --mount=type=cache,id=orion-pnpm,target=/pnpm/store \
+    pnpm --filter @orion/api install --frozen-lockfile --prod
+
+FROM node:24-slim AS runtime
+ENV NODE_ENV=production PORT=5050
+WORKDIR /app/apps/api
+COPY --from=prod-deps --chown=node:node /repo/node_modules /app/node_modules
+COPY --from=prod-deps --chown=node:node /repo/apps/api/node_modules ./node_modules
+COPY --from=build --chown=node:node /repo/apps/api/dist ./dist
+COPY --chown=node:node apps/api/package.json ./
+USER node
+EXPOSE 5050
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||5050)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/server.js"]
