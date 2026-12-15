@@ -12,8 +12,7 @@ COPY packages/ui/package.json packages/ui/
 COPY packages/shared/package.json packages/shared/
 
 FROM base AS deps
-RUN --mount=type=cache,id=orion-pnpm,target=/pnpm/store \
-    pnpm --filter @orion/api install --frozen-lockfile
+RUN pnpm --filter @orion/api install --frozen-lockfile
 
 FROM deps AS dev
 COPY apps/api apps/api
@@ -28,8 +27,7 @@ FROM build AS migrate
 CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
 
 FROM base AS prod-deps
-RUN --mount=type=cache,id=orion-pnpm,target=/pnpm/store \
-    pnpm --filter @orion/api install --frozen-lockfile --prod
+RUN pnpm --filter @orion/api install --frozen-lockfile --prod
 
 FROM node:24-slim AS runtime
 ENV NODE_ENV=production PORT=5050
