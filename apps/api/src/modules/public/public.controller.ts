@@ -1,21 +1,18 @@
-import { Router } from "express";
+import { Controller, Get, Res } from "@nestjs/common";
+import type { Response } from "express";
 import { getPlatformSettings } from "../../lib/platform-settings.js";
 
-// What the signed-out pages need to know (sign-up open? how long is the
-// trial? who to call). Nothing private.
-export const publicRoutes: Router = Router();
-
-publicRoutes.get("/config", async (_req, res, next) => {
-    try {
+@Controller("api/public")
+export class PublicController {
+    @Get("config")
+    async getConfig(@Res({ passthrough: true }) res: Response) {
         const s = await getPlatformSettings();
         res.set("Cache-Control", "public, max-age=60");
-        res.status(200).json({
+        return {
             allowSelfSignup: s.allowSelfSignup,
             trialDays: s.trialDays,
             supportPhone: s.supportPhone,
             supportEmail: s.supportEmail,
-        });
-    } catch (err) {
-        next(err);
+        };
     }
-});
+}

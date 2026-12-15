@@ -34,8 +34,9 @@ import { todayBusinessDate } from "../lib/business-date.js";
 import { listHousekeepingRooms } from "../modules/housekeeping/housekeeping.service.js";
 import { AppError } from "../core/errors.js";
 import type { RoomStatus } from "../generated/prisma/enums.js";
-import { errorHandler } from "../middlewares/error-handler.js";
-import type { NextFunction, Request, Response } from "express";
+import { ApiExceptionFilter } from "../core/api-exception.filter.js";
+import type { ArgumentsHost } from "@nestjs/common";
+import type { Response } from "express";
 
 function is409(err: unknown): boolean {
     return err instanceof AppError && err.statusCode === 409;
@@ -219,7 +220,9 @@ async function main() {
                 sent.body = body;
             },
         } as unknown as Response;
-        errorHandler(dbError, {} as Request, res, (() => {}) as NextFunction);
+        new ApiExceptionFilter().catch(dbError, {
+            switchToHttp: () => ({ getRequest: () => ({}), getResponse: () => res }),
+        } as ArgumentsHost);
         assert.equal(sent.status, 409, "constraint violation maps to HTTP 409");
         assert.match(sent.body?.error.message ?? "", /not available/);
         sent = {};

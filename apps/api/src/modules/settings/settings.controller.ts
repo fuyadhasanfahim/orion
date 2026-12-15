@@ -1,4 +1,7 @@
-import { Router } from "express";
+import { Controller, Get, Patch, Req } from "@nestjs/common";
+import type { Request } from "express";
+import { UseRequestGuards } from "../../core/request-guards.js";
+import { ScopedController } from "../../core/scoped.controller.js";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
     requireTenantContext,
@@ -10,28 +13,28 @@ import { AppError } from "../../core/errors.js";
 import { getHotelSettings, updateHotelSettings } from "./settings.service.js";
 import { logActivity } from "../../lib/activity.js";
 
-export const settingsRoutes: Router = Router();
-
-settingsRoutes.use(requireSession, requireTenantContext);
-
-// Readable by every member (the front desk needs check-in/out times and
-// rates); only OWNER/ADMIN change them.
-settingsRoutes.get("/hotel", async (req, res, next) => {
-    try {
+@Controller("api/settings")
+@UseRequestGuards(requireSession, requireTenantContext)
+export class SettingsController extends ScopedController {
+    // Readable by every member (the front desk needs check-in/out times and
+    // rates); only OWNER/ADMIN change them.
+    @Get("hotel")
+    async getHotelSettings(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
-        res.status(200).json(await getHotelSettings(organizationId));
-    } catch (err) {
-        next(err);
+        return await getHotelSettings(organizationId);
     }
-});
 
-settingsRoutes.patch("/hotel", requireSettingsWrite, async (req, res, next) => {
-    try {
+    @Patch("hotel")
+    @UseRequestGuards(requireSettingsWrite)
+    async updateHotelSettings(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { access } = (req as TenantScopedRequest).tenant;
         const input = updateHotelSettingsSchema.parse(req.body);
         // An admin must not be able to raise their own discount limit.
-        if (OWNER_ONLY_SETTINGS.some((k) => k in input && input[k] !== undefined) && !(access.mode === "TENANT" && access.role === "OWNER")) {
+        if (
+            OWNER_ONLY_SETTINGS.some((k) => k in input && input[k] !== undefined) &&
+            !(access.mode === "TENANT" && access.role === "OWNER")
+        ) {
             throw new AppError(403, "Only the hotel owner can change fraud controls");
         }
         const saved = await updateHotelSettings(organizationId, input);
@@ -54,8 +57,6 @@ settingsRoutes.patch("/hotel", requireSettingsWrite, async (req, res, next) => {
                 .join(", ")})`,
             metadata: input,
         });
-        res.status(200).json(saved);
-    } catch (err) {
-        next(err);
+        return saved;
     }
-});
+}

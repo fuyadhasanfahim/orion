@@ -6,7 +6,7 @@
 // exit. Run with:
 //   pnpm check:billing
 import assert from "node:assert/strict";
-import type { NextFunction, Request, Response } from "express";
+import type { Request } from "express";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../core/errors.js";
 import {
@@ -48,18 +48,15 @@ const is = (status: number) => (err: unknown) =>
     err instanceof AppError && err.statusCode === status;
 
 function runGate(
-    gate: (req: Request, res: Response, next: NextFunction) => void,
+    gate: (req: Request) => void,
     access: TenantScopedRequest["tenant"]["access"],
 ): unknown {
-    let result: unknown = "not-called";
-    gate(
-        { tenant: { organizationId: "x", access } } as unknown as Request,
-        {} as Response,
-        (err?: unknown) => {
-            result = err ?? null;
-        },
-    );
-    return result;
+    try {
+        gate({ tenant: { organizationId: "x", access } } as unknown as Request);
+        return null;
+    } catch (err) {
+        return err;
+    }
 }
 
 async function main() {

@@ -12,6 +12,9 @@ allowBuilds:
     unrs-resolver: false
 minimumReleaseAgeExclude:
     - tsx@4.23.15
+    - "@nestjs/common@12.7.0"
+    - "@nestjs/core@12.7.0"
+    - "@nestjs/platform-express@12.7.0"
 # Transitive dev-tooling deps (@better-auth/cli, prisma CLI) pin vulnerable
 # versions; force patched ones. Drop an entry once upstream catches up.
 overrides:

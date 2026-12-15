@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from "express";
+import type { Request } from "express";
 import { AppError } from "../core/errors.js";
 import { getTenantContext } from "../modules/tenant/tenant.service.js";
 import { readActiveHotelId, readPlatformViewOrganizationId } from "../lib/platform-view-cookie.js";
@@ -65,28 +65,23 @@ const LAPSED_ERROR = {
 } as const;
 
 function tenantContextGate(policy: LapsedPolicy) {
-    return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
-        try {
-            const context = await getTenantContext(tenantContextParams(req));
-            (req as TenantScopedRequest).tenant = {
-                organizationId: context.organization.id,
-                access: context.access,
-                subscription: context.subscription,
-            };
-            // Super Admin platform view is never blocked (and is read-only anyway).
-            const access = context.subscription.access;
-            const allowed =
-                context.access.mode !== "TENANT" ||
-                policy === "allow" ||
-                (policy === "allow-reads" && READ_METHODS.has(req.method)) ||
-                allowsRequest(access, req.method);
-            if (!allowed && access !== "full") {
-                const { code, message } = LAPSED_ERROR[access];
-                throw new AppError(402, message, true, code);
-            }
-            next();
-        } catch (err) {
-            next(err);
+    return async (req: Request): Promise<void> => {
+        const context = await getTenantContext(tenantContextParams(req));
+        (req as TenantScopedRequest).tenant = {
+            organizationId: context.organization.id,
+            access: context.access,
+            subscription: context.subscription,
+        };
+        // Super Admin platform view is never blocked (and is read-only anyway).
+        const access = context.subscription.access;
+        const allowed =
+            context.access.mode !== "TENANT" ||
+            policy === "allow" ||
+            (policy === "allow-reads" && READ_METHODS.has(req.method)) ||
+            allowsRequest(access, req.method);
+        if (!allowed && access !== "full") {
+            const { code, message } = LAPSED_ERROR[access];
+            throw new AppError(402, message, true, code);
         }
     };
 }
@@ -117,33 +112,27 @@ export function hasPermission(
 }
 
 export function requirePermission(permission: Permission, deniedMessage?: string) {
-    return (req: Request, _res: Response, next: NextFunction): void => {
+    return (req: Request): void => {
         const { access } = (req as TenantScopedRequest).tenant;
-        if (hasPermission(access, permission)) {
-            next();
-            return;
-        }
-        next(
-            new AppError(
+        if (!hasPermission(access, permission)) {
+            throw new AppError(
                 403,
                 access.mode === "PLATFORM_VIEW"
                     ? "Platform view is read-only"
                     : (deniedMessage ?? "You don't have permission to do this"),
-            ),
-        );
+            );
+        }
     };
 }
 
 // Changing who-can-do-what is reserved for the hotel OWNER and isn't itself
 // a grantable permission — otherwise anyone granted it could grant
 // themselves everything.
-export function requireOwner(req: Request, _res: Response, next: NextFunction): void {
+export function requireOwner(req: Request): void {
     const { access } = (req as TenantScopedRequest).tenant;
-    if (access.mode === "TENANT" && access.role === "OWNER") {
-        next();
-        return;
+    if (access.mode !== "TENANT" || access.role !== "OWNER") {
+        throw new AppError(403, "Only the hotel owner can change permissions");
     }
-    next(new AppError(403, "Only the hotel owner can change permissions"));
 }
 
 // Named gates used across the route files.

@@ -1,4 +1,13 @@
-import type { NextFunction, Request, Response } from "express";
+import { Controller, Get, Post, Patch, Delete, Req } from "@nestjs/common";
+import type { Request } from "express";
+import { UseRequestGuards } from "../../core/request-guards.js";
+import { ScopedController } from "../../core/scoped.controller.js";
+import { requireSession } from "../../middlewares/require-session.js";
+import {
+    requireTenantContext,
+    requireTenantMutationAccess,
+    type TenantScopedRequest,
+} from "../../middlewares/require-tenant-context.js";
 import {
     createRoomTypeSchema,
     updateRoomTypeSchema,
@@ -11,44 +20,29 @@ import {
     updateRoomType,
     deleteRoomType,
 } from "./room-type.service.js";
-import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import { logActivity } from "../../lib/activity.js";
 
-export async function listRoomTypesHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+@Controller("api/room-types")
+@UseRequestGuards(requireSession, requireTenantContext)
+export class RoomTypeController extends ScopedController {
+    @Get()
+    async listRoomTypes(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const roomTypes = await listRoomTypes(organizationId);
-        res.status(200).json({ roomTypes });
-    } catch (err) {
-        next(err);
+        return { roomTypes };
     }
-}
 
-export async function getRoomTypeHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Get(":id")
+    async getRoomType(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = roomTypeIdParamSchema.parse(req.params);
         const roomType = await getRoomType(organizationId, id);
-        res.status(200).json(roomType);
-    } catch (err) {
-        next(err);
+        return roomType;
     }
-}
 
-export async function createRoomTypeHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Post()
+    @UseRequestGuards(requireTenantMutationAccess)
+    async createRoomType(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const input = createRoomTypeSchema.parse(req.body);
         const roomType = await createRoomType(organizationId, input);
@@ -58,18 +52,12 @@ export async function createRoomTypeHandler(
             entityId: roomType.id,
             summary: `Added room type ${roomType.name}`,
         });
-        res.status(201).json(roomType);
-    } catch (err) {
-        next(err);
+        return roomType;
     }
-}
 
-export async function updateRoomTypeHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Patch(":id")
+    @UseRequestGuards(requireTenantMutationAccess)
+    async updateRoomType(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = roomTypeIdParamSchema.parse(req.params);
         const input = updateRoomTypeSchema.parse(req.body);
@@ -80,18 +68,12 @@ export async function updateRoomTypeHandler(
             entityId: roomType.id,
             summary: `Updated room type ${roomType.name}`,
         });
-        res.status(200).json(roomType);
-    } catch (err) {
-        next(err);
+        return roomType;
     }
-}
 
-export async function deleteRoomTypeHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Delete(":id")
+    @UseRequestGuards(requireTenantMutationAccess)
+    async deleteRoomType(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = roomTypeIdParamSchema.parse(req.params);
         const deleted = await deleteRoomType(organizationId, id);
@@ -101,8 +83,6 @@ export async function deleteRoomTypeHandler(
             entityId: id,
             summary: `Deleted room type ${deleted.name}`,
         });
-        res.status(200).json({ message: "Room type deleted" });
-    } catch (err) {
-        next(err);
+        return { message: "Room type deleted" };
     }
 }

@@ -13,21 +13,17 @@ import { prisma } from "../lib/prisma.js";
 import { redis } from "../lib/redis.js";
 import { listStaff, getStaff, inviteStaffMember } from "../modules/staff/staff.service.js";
 import { staffListQuerySchema, inviteStaffSchema } from "../modules/staff/staff.schema.js";
-import { staffRoutes } from "../modules/staff/staff.routes.js";
+import { StaffController } from "../modules/staff/staff.controller.js";
+import { controllerRoutes, runRouteGuards } from "./controller-routes.js";
 import { acceptInvitation } from "../modules/invitations/invitation.service.js";
 import { createOrganizationForInvitedOwner } from "../modules/platform/platform.service.js";
 import {
     requireStaffInvitationAccess,
-    requireStaffManage,
     requireTenantMutationAccess,
 } from "../middlewares/require-tenant-context.js";
 import type { TenantScopedRequest } from "../middlewares/require-tenant-context.js";
 import { AppError } from "../core/errors.js";
-import type { Request, Response, NextFunction } from "express";
-
-interface RouterLayer {
-    route?: { path: string; methods: Record<string, boolean> };
-}
+import type { Request } from "express";
 
 function hashToken(token: string): string {
     return createHash("sha256").update(token).digest("hex");
@@ -205,28 +201,27 @@ async function main() {
         assert.equal(platformViewRead.data.length, 2);
         console.log("✓ platform-view-equivalent read (resolved organizationId) works");
 
-        // --- 11. staff.routes.ts route shape: every mutation of a staff
+        // --- 11. StaffController route shape: every mutation of a staff
         // record ("/:id" delete, "/:id/role" patch) sits behind
         // staff.manage. Invitation routes have their own check
         // (invitation-management-e2e-check.ts); the rules themselves are in
         // staff-management-e2e-check.ts. ---
-        const recordMutations: string[] = [];
-        for (const layer of staffRoutes.stack as RouterLayer[]) {
-            if (!layer.route) continue;
-            const path = (layer.route as unknown as { path: string }).path;
-            if (path.startsWith("/invitations")) continue;
-            const methods = Object.keys(layer.route.methods).filter((m) => m !== "get");
-            if (methods.length === 0) continue;
-            recordMutations.push(`${methods.join(",")} ${path}`);
-            const handlers = (layer.route as unknown as { stack: { handle: unknown }[] }).stack.map(
-                (l) => l.handle,
-            );
-            assert.ok(
-                handlers.includes(requireStaffManage),
-                `${methods.join(",")} ${path} must be gated by staff.manage`,
+        const recordMutations = controllerRoutes(StaffController).filter(
+            ({ method, path }) => method !== "get" && !path.startsWith("/invitations"),
+        );
+        assert.deepEqual(recordMutations.map(({ method, path }) => `${method} ${path}`).sort(), [
+            "delete /:id",
+            "patch /:id/role",
+        ]);
+        for (const { method, path, guards } of recordMutations) {
+            await assert.rejects(
+                () => runRouteGuards(guards, { mode: "TENANT", role: "RECEPTIONIST" }),
+                (err: unknown) =>
+                    err instanceof AppError &&
+                    err.message === "Your role does not allow managing staff",
+                `${method} ${path} must be gated by staff.manage`,
             );
         }
-        assert.deepEqual(recordMutations.sort(), ["delete /:id", "patch /:id/role"]);
         console.log("✓ staff record mutations (role change, removal) are gated by staff.manage");
 
         // ===== Staff Invitation: authorization =====
@@ -238,15 +233,11 @@ async function main() {
             guard: typeof requireStaffInvitationAccess,
             access: TenantScopedRequest["tenant"]["access"],
         ): unknown {
-            let error: unknown;
-            guard(
-                fakeReq(access),
-                {} as Response,
-                ((err?: unknown) => {
-                    error = err;
-                }) as NextFunction,
-            );
-            return error;
+            try {
+                guard(fakeReq(access));
+            } catch (err) {
+                return err;
+            }
         }
 
         // --- 1 & 2. OWNER and ADMIN can invite. ---
@@ -684,7 +675,7 @@ main()
     })
     .finally(async () => {
         await prisma.$disconnect();
-        // Importing staff.routes.ts (for the read-only route-shape check
+        // Importing StaffController (for the read-only route-shape check
         // above) transitively imports the shared better-auth instance,
         // which opens a persistent Redis connection at module load time —
         // see the identical note in guest-e2e-check.ts.

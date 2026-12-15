@@ -1,19 +1,26 @@
-import type { NextFunction, Request, Response } from "express";
+import { Controller, Get, Req } from "@nestjs/common";
+import type { Request } from "express";
+import { UseRequestGuards } from "../../core/request-guards.js";
+import { ScopedController } from "../../core/scoped.controller.js";
+import { requireSession } from "../../middlewares/require-session.js";
+import {
+    requireTenantContext,
+    type TenantScopedRequest,
+} from "../../middlewares/require-tenant-context.js";
 import { listHousekeepingRoomsQuerySchema } from "./housekeeping.schema.js";
 import { listHousekeepingRooms } from "./housekeeping.service.js";
-import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 
-export async function listHousekeepingRoomsHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+@Controller("api/housekeeping")
+@UseRequestGuards(requireSession, requireTenantContext)
+export class HousekeepingController extends ScopedController {
+    // Read-only module: status mutation reuses the existing
+    // PATCH /api/rooms/:id/status endpoint in RoomController rather than a
+    // second mutation path, so the transition matrix stays defined in one place.
+    @Get("rooms")
+    async listHousekeepingRooms(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { status } = listHousekeepingRoomsQuerySchema.parse(req.query);
         const rooms = await listHousekeepingRooms(organizationId, status);
-        res.status(200).json({ rooms });
-    } catch (err) {
-        next(err);
+        return { rooms };
     }
 }

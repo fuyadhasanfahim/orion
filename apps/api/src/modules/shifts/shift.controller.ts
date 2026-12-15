@@ -1,4 +1,7 @@
-import { Router, type NextFunction, type Request, type Response } from "express";
+import { Controller, Get, Post, Req } from "@nestjs/common";
+import type { Request } from "express";
+import { UseRequestGuards } from "../../core/request-guards.js";
+import { ScopedController } from "../../core/scoped.controller.js";
 import { z } from "zod";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
@@ -10,43 +13,33 @@ import {
 import { logActivity } from "../../lib/activity.js";
 import { moneySchema } from "../billing/billing.schema.js";
 import { closeShift, getCurrentShift, listShiftCloses } from "./shift.service.js";
-
 const closeShiftSchema = z.object({
     countedCash: moneySchema,
     note: z.string().trim().max(1000).optional(),
 });
 
-function handle(status: number, run: (org: string, req: Request) => Promise<unknown>) {
-    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-        try {
-            res.status(status).json(
-                await run((req as TenantScopedRequest).tenant.organizationId, req),
-            );
-        } catch (err) {
-            next(err);
-        }
-    };
-}
-
 const taka = (amount: string) =>
     `৳${Number(amount).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
 
-export const shiftRoutes: Router = Router();
+@Controller("api/shifts")
+@UseRequestGuards(requireSession, requireTenantContext, requireBillingRead)
+export class ShiftController extends ScopedController {
+    @Get("current")
+    getCurrentShift(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
+        return getCurrentShift(org);
+    }
 
-shiftRoutes.use(requireSession, requireTenantContext, requireBillingRead);
+    @Get()
+    async listShiftCloses(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
+        return { closes: await listShiftCloses(org) };
+    }
 
-shiftRoutes.get(
-    "/current",
-    handle(200, (org) => getCurrentShift(org)),
-);
-shiftRoutes.get(
-    "/",
-    handle(200, async (org) => ({ closes: await listShiftCloses(org) })),
-);
-shiftRoutes.post(
-    "/close",
-    requireBillingWrite,
-    handle(201, async (org, req) => {
+    @Post("close")
+    @UseRequestGuards(requireBillingWrite)
+    async closeShift(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
         const { userId } = (req as TenantScopedRequest).session;
         const close = await closeShift(org, userId, closeShiftSchema.parse(req.body));
         const diff = Number(close.difference);
@@ -58,5 +51,5 @@ shiftRoutes.post(
             metadata: { difference: close.difference, flagged: close.flagged },
         });
         return close;
-    }),
-);
+    }
+}

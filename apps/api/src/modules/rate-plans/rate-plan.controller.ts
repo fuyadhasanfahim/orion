@@ -1,5 +1,8 @@
+import { Controller, Get, Post, Patch, Delete, Req } from "@nestjs/common";
+import type { Request } from "express";
+import { UseRequestGuards } from "../../core/request-guards.js";
+import { ScopedController } from "../../core/scoped.controller.js";
 import { requirePlanFeature } from "../../middlewares/require-plan.js";
-import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
     requirePermission,
@@ -20,42 +23,31 @@ import {
     quoteStay,
     updateRatePlan,
 } from "./rate-plan.service.js";
-
 const requireRatesManage = requirePermission(
     "rates.manage",
     "Your role does not allow managing rate plans",
 );
 
-function handle(status: number, run: (organizationId: string, req: Request) => Promise<unknown>) {
-    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-        try {
-            res.status(status).json(
-                await run((req as TenantScopedRequest).tenant.organizationId, req),
-            );
-        } catch (err) {
-            next(err);
-        }
-    };
-}
+@Controller("api/rate-plans")
+@UseRequestGuards(requireSession, requireTenantContext)
+export class RatePlanController extends ScopedController {
+    // Readable by everyone who books rooms — the form lists corporate plans.
+    @Get()
+    async listRatePlans(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
+        return { ratePlans: await listRatePlans(org) };
+    }
 
-export const ratePlanRoutes: Router = Router();
+    @Get("quote")
+    quoteStay(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
+        return quoteStay(org, quoteQuerySchema.parse(req.query));
+    }
 
-ratePlanRoutes.use(requireSession, requireTenantContext);
-
-// Readable by everyone who books rooms — the form lists corporate plans.
-ratePlanRoutes.get(
-    "/",
-    handle(200, async (org) => ({ ratePlans: await listRatePlans(org) })),
-);
-ratePlanRoutes.get(
-    "/quote",
-    handle(200, (org, req) => quoteStay(org, quoteQuerySchema.parse(req.query))),
-);
-ratePlanRoutes.post(
-    "/",
-    requireRatesManage,
-    requirePlanFeature("ratePlans"),
-    handle(201, async (org, req) => {
+    @Post()
+    @UseRequestGuards(requireRatesManage, requirePlanFeature("ratePlans"))
+    async createRatePlan(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
         const plan = await createRatePlan(org, createRatePlanSchema.parse(req.body));
         await logActivity(req, {
             action: "rates.plan_created",
@@ -64,12 +56,12 @@ ratePlanRoutes.post(
             summary: `Added rate plan "${plan.name}"`,
         });
         return plan;
-    }),
-);
-ratePlanRoutes.patch(
-    "/:id",
-    requireRatesManage,
-    handle(200, async (org, req) => {
+    }
+
+    @Patch(":id")
+    @UseRequestGuards(requireRatesManage)
+    async updateRatePlan(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
         const { id } = ratePlanIdParamSchema.parse(req.params);
         const plan = await updateRatePlan(org, id, updateRatePlanSchema.parse(req.body));
         await logActivity(req, {
@@ -79,12 +71,12 @@ ratePlanRoutes.patch(
             summary: `Updated rate plan "${plan.name}"`,
         });
         return plan;
-    }),
-);
-ratePlanRoutes.delete(
-    "/:id",
-    requireRatesManage,
-    handle(200, async (org, req) => {
+    }
+
+    @Delete(":id")
+    @UseRequestGuards(requireRatesManage)
+    async deleteRatePlan(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
         const { id } = ratePlanIdParamSchema.parse(req.params);
         const { name } = await deleteRatePlan(org, id);
         await logActivity(req, {
@@ -94,5 +86,5 @@ ratePlanRoutes.delete(
             summary: `Deleted rate plan "${name}"`,
         });
         return { ok: true };
-    }),
-);
+    }
+}

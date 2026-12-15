@@ -1,4 +1,15 @@
-import type { NextFunction, Request, Response } from "express";
+import { Controller, Get, Post, Patch, Delete, Req } from "@nestjs/common";
+import type { Request } from "express";
+import { UseRequestGuards } from "../../core/request-guards.js";
+import { ScopedController } from "../../core/scoped.controller.js";
+import { requireRoomCapacity } from "../../middlewares/require-plan.js";
+import { requireSession } from "../../middlewares/require-session.js";
+import {
+    requireTenantContext,
+    requireTenantMutationAccess,
+    requireRoomStatusAccess,
+    type TenantScopedRequest,
+} from "../../middlewares/require-tenant-context.js";
 import {
     createRoomSchema,
     updateRoomSchema,
@@ -18,44 +29,29 @@ import {
     createRoomBlock,
     deleteRoomBlock,
 } from "./room.service.js";
-import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 import { logActivity } from "../../lib/activity.js";
 
-export async function listRoomsHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+@Controller("api/rooms")
+@UseRequestGuards(requireSession, requireTenantContext)
+export class RoomController extends ScopedController {
+    @Get()
+    async listRooms(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const rooms = await listRooms(organizationId);
-        res.status(200).json({ rooms });
-    } catch (err) {
-        next(err);
+        return { rooms };
     }
-}
 
-export async function getRoomHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Get(":id")
+    async getRoom(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = roomIdParamSchema.parse(req.params);
         const room = await getRoom(organizationId, id);
-        res.status(200).json(room);
-    } catch (err) {
-        next(err);
+        return room;
     }
-}
 
-export async function createRoomHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Post()
+    @UseRequestGuards(requireTenantMutationAccess, requireRoomCapacity)
+    async createRoom(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const input = createRoomSchema.parse(req.body);
         const room = await createRoom(organizationId, input);
@@ -65,18 +61,12 @@ export async function createRoomHandler(
             entityId: room.id,
             summary: `Added room ${room.roomNumber} (${room.roomType.name})`,
         });
-        res.status(201).json(room);
-    } catch (err) {
-        next(err);
+        return room;
     }
-}
 
-export async function updateRoomHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Patch(":id")
+    @UseRequestGuards(requireTenantMutationAccess)
+    async updateRoom(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = roomIdParamSchema.parse(req.params);
         const input = updateRoomSchema.parse(req.body);
@@ -87,18 +77,15 @@ export async function updateRoomHandler(
             entityId: room.id,
             summary: `Updated room ${room.roomNumber}`,
         });
-        res.status(200).json(room);
-    } catch (err) {
-        next(err);
+        return room;
     }
-}
 
-export async function updateRoomStatusHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    // Dedicated endpoint rather than allowing status through the generic PATCH
+    // above — keeps the transition matrix (room.service.ts) as the only path
+    // that can ever change status.
+    @Patch(":id/status")
+    @UseRequestGuards(requireRoomStatusAccess)
+    async updateRoomStatus(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = roomIdParamSchema.parse(req.params);
         const { status } = updateRoomStatusSchema.parse(req.body);
@@ -110,18 +97,12 @@ export async function updateRoomStatusHandler(
             summary: `Marked room ${room.roomNumber} as ${room.status.toLowerCase().replace(/_/g, " ")}`,
             metadata: { status: room.status },
         });
-        res.status(200).json(room);
-    } catch (err) {
-        next(err);
+        return room;
     }
-}
 
-export async function deleteRoomHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Delete(":id")
+    @UseRequestGuards(requireTenantMutationAccess)
+    async deleteRoom(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = roomIdParamSchema.parse(req.params);
         const deleted = await deleteRoom(organizationId, id);
@@ -131,33 +112,22 @@ export async function deleteRoomHandler(
             entityId: id,
             summary: `Deleted room ${deleted.roomNumber}`,
         });
-        res.status(200).json({ message: "Room deleted" });
-    } catch (err) {
-        next(err);
+        return { message: "Room deleted" };
     }
-}
 
-export async function listRoomBlocksHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    // Scheduled maintenance windows. Same inventory-mutation roles as room
+    // status: taking a room out of the bookable pool is an inventory decision.
+    @Get(":id/blocks")
+    async listRoomBlocks(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = roomIdParamSchema.parse(req.params);
         const blocks = await listRoomBlocks(organizationId, id);
-        res.status(200).json({ blocks });
-    } catch (err) {
-        next(err);
+        return { blocks };
     }
-}
 
-export async function createRoomBlockHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Post(":id/blocks")
+    @UseRequestGuards(requireTenantMutationAccess)
+    async createRoomBlock(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = roomIdParamSchema.parse(req.params);
         const input = createRoomBlockSchema.parse(req.body);
@@ -168,18 +138,12 @@ export async function createRoomBlockHandler(
             entityId: id,
             summary: `Scheduled maintenance (${block.reason}) for room ${(await getRoom(organizationId, id)).roomNumber}, ${block.startDate} → ${block.endDate}`,
         });
-        res.status(201).json(block);
-    } catch (err) {
-        next(err);
+        return block;
     }
-}
 
-export async function deleteRoomBlockHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Delete(":id/blocks/:blockId")
+    @UseRequestGuards(requireTenantMutationAccess)
+    async deleteRoomBlock(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id, blockId } = roomBlockParamSchema.parse(req.params);
         const removed = await deleteRoomBlock(organizationId, id, blockId);
@@ -189,8 +153,6 @@ export async function deleteRoomBlockHandler(
             entityId: id,
             summary: `Removed maintenance (${removed.reason}) from room ${removed.roomNumber}`,
         });
-        res.status(200).json({ message: "Maintenance block removed" });
-    } catch (err) {
-        next(err);
+        return { message: "Maintenance block removed" };
     }
 }

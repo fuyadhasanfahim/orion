@@ -8,7 +8,7 @@ Orion is a multi-tenant Hotel Management SaaS for the Bangladesh market.
 apps/
   merchant/    Next.js app for hotel owners and staff
   admin/       Next.js app for Orion administrators
-  api/         Express API, Prisma schema and migrations
+  api/         NestJS API, Prisma schema and migrations
 packages/
   ui/          Shared UI, theme, app providers and account components
   shared/      API client, auth helpers, types and utilities

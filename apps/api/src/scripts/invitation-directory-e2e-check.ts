@@ -12,11 +12,8 @@ import { randomUUID, createHash } from "node:crypto";
 import { prisma } from "../lib/prisma.js";
 import { listStaffInvitations } from "../modules/staff/staff.service.js";
 import { staffInvitationListQuerySchema } from "../modules/staff/staff.schema.js";
-import { staffRoutes } from "../modules/staff/staff.routes.js";
-
-interface RouterLayer {
-    route?: { path: string; methods: Record<string, boolean> };
-}
+import { StaffController } from "../modules/staff/staff.controller.js";
+import { controllerRoutes } from "./controller-routes.js";
 
 function hashToken(token: string): string {
     return createHash("sha256").update(token).digest("hex");
@@ -362,14 +359,11 @@ async function main() {
 
         // --- 20. No mutation route exists for "/invitations" other than the
         // OWNER/ADMIN-gated POST (send) — no PATCH/PUT/DELETE anywhere. ---
-        const invitationRouteMethods = new Set<string>();
-        for (const layer of staffRoutes.stack as RouterLayer[]) {
-            if (!layer.route || layer.route.path !== "/invitations") continue;
-            for (const method of Object.keys(layer.route.methods))
-                invitationRouteMethods.add(method);
-        }
+        const invitationRouteMethods = controllerRoutes(StaffController)
+            .filter(({ path }) => path === "/invitations")
+            .map(({ method }) => method);
         assert.deepEqual(
-            [...invitationRouteMethods].sort(),
+            invitationRouteMethods.sort(),
             ["get", "post"],
             "/invitations must only ever be GET (list, read-only) and POST (send, OWNER/ADMIN-gated) — no edit/revoke/delete",
         );
@@ -398,7 +392,7 @@ main()
     })
     .finally(async () => {
         await prisma.$disconnect();
-        // Importing staff.routes.ts (for the route-shape check above)
+        // Importing StaffController (for the route-shape check above)
         // transitively imports the shared better-auth instance, which opens
         // a persistent Redis connection at module load time — see the
         // identical note in guest-e2e-check.ts / staff-e2e-check.ts.

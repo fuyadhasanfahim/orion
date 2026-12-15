@@ -1,5 +1,8 @@
+import { Controller, Get, Post, Patch, Req, HttpCode } from "@nestjs/common";
+import type { Request } from "express";
+import { UseRequestGuards } from "../../core/request-guards.js";
+import { ScopedController } from "../../core/scoped.controller.js";
 import { requirePlanFeature } from "../../middlewares/require-plan.js";
-import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
     requireBillingRead,
@@ -25,50 +28,28 @@ import {
     updateCompany,
     voidCompanyPayment,
 } from "./company.service.js";
-
-function handle(
-    status: number,
-    run: (ctx: { org: string; userId: string; req: Request }) => Promise<unknown>,
-) {
-    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-        try {
-            const scoped = req as TenantScopedRequest;
-            res.status(status).json(
-                await run({
-                    org: scoped.tenant.organizationId,
-                    userId: scoped.session.userId,
-                    req,
-                }),
-            );
-        } catch (err) {
-            next(err);
-        }
-    };
-}
-
 const taka = (amount: string) =>
     `৳${Number(amount).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
 
-export const companyRoutes: Router = Router();
+@Controller("api/companies")
+@UseRequestGuards(requireSession, requireTenantContext, requireBillingRead)
+export class CompanyController extends ScopedController {
+    @Get()
+    async listCompanies(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
+        return { companies: await listCompanies(org) };
+    }
 
-// Company accounts are billing: same gates as folios.
-companyRoutes.use(requireSession, requireTenantContext, requireBillingRead);
+    @Get(":id")
+    getCompanyStatement(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
+        return getCompanyStatement(org, companyIdParamSchema.parse(req.params).id);
+    }
 
-companyRoutes.get(
-    "/",
-    handle(200, async ({ org }) => ({ companies: await listCompanies(org) })),
-);
-companyRoutes.get(
-    "/:id",
-    handle(200, ({ org, req }) =>
-        getCompanyStatement(org, companyIdParamSchema.parse(req.params).id),
-    ),
-);
-companyRoutes.post(
-    "/",
-    requireBillingWrite,
-    requirePlanFeature("cityLedger"),
-    handle(201, async ({ org, req }) => {
+    @Post()
+    @UseRequestGuards(requireBillingWrite, requirePlanFeature("cityLedger"))
+    async createCompany(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
         const company = await createCompany(org, createCompanySchema.parse(req.body));
         await logActivity(req, {
             action: "billing.company_created",
@@ -77,12 +58,12 @@ companyRoutes.post(
             summary: `Opened a company account for ${company.name}`,
         });
         return company;
-    }),
-);
-companyRoutes.patch(
-    "/:id",
-    requireBillingWrite,
-    handle(200, async ({ org, req }) => {
+    }
+
+    @Patch(":id")
+    @UseRequestGuards(requireBillingWrite)
+    async updateCompany(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
         const { id } = companyIdParamSchema.parse(req.params);
         const company = await updateCompany(org, id, updateCompanySchema.parse(req.body));
         await logActivity(req, {
@@ -92,12 +73,13 @@ companyRoutes.patch(
             summary: `Updated ${company.name}'s company account`,
         });
         return company;
-    }),
-);
-companyRoutes.post(
-    "/:id/payments",
-    requireBillingWrite,
-    handle(201, async ({ org, userId, req }) => {
+    }
+
+    @Post(":id/payments")
+    @UseRequestGuards(requireBillingWrite)
+    async recordCompanyPayment(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
+        const { userId } = (req as TenantScopedRequest).session;
         const { id } = companyIdParamSchema.parse(req.params);
         const input = companyPaymentSchema.parse(req.body);
         const { companyName } = await recordCompanyPayment(org, id, userId, input);
@@ -108,12 +90,14 @@ companyRoutes.post(
             summary: `Received ${taka(input.amount)} from ${companyName} (${input.method.toLowerCase().replace("_", " ")})`,
         });
         return getCompanyStatement(org, id);
-    }),
-);
-companyRoutes.post(
-    "/:id/payments/:paymentId/void",
-    requireBillingVoid,
-    handle(200, async ({ org, userId, req }) => {
+    }
+
+    @Post(":id/payments/:paymentId/void")
+    @HttpCode(200)
+    @UseRequestGuards(requireBillingVoid)
+    async voidCompanyPayment(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
+        const { userId } = (req as TenantScopedRequest).session;
         const { id, paymentId } = companyPaymentParamSchema.parse(req.params);
         const { reason } = voidSchema.parse(req.body);
         const { companyName, amount } = await voidCompanyPayment(
@@ -130,5 +114,5 @@ companyRoutes.post(
             summary: `Voided ${companyName}'s payment of ${taka(amount)} — ${reason}`,
         });
         return getCompanyStatement(org, id);
-    }),
-);
+    }
+}

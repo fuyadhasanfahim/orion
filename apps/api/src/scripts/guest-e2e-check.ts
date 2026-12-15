@@ -15,13 +15,9 @@ import {
     mergeGuests,
 } from "../modules/guests/guest.service.js";
 import { guestListQuerySchema, updateGuestSchema } from "../modules/guests/guest.schema.js";
-import { requireReservationMutationAccess } from "../middlewares/require-tenant-context.js";
-import { guestRoutes } from "../modules/guests/guest.routes.js";
+import { GuestController } from "../modules/guests/guest.controller.js";
+import { controllerRoutes, runRouteGuards } from "./controller-routes.js";
 import { AppError } from "../core/errors.js";
-
-interface RouterLayer {
-    route?: { methods: Record<string, boolean> };
-}
 
 async function main() {
     const suffix = Date.now().toString(36);
@@ -219,21 +215,19 @@ async function main() {
         console.log("✓ platform-view-equivalent read (resolved organizationId) works");
 
         // --- 14. Every guest mutation route is behind reservations.manage. ---
-        let mutationRoutes = 0;
-        for (const layer of guestRoutes.stack as RouterLayer[]) {
-            if (!layer.route) continue;
-            const methods = Object.keys(layer.route.methods);
-            if (methods.every((m) => m === "get")) continue;
-            mutationRoutes++;
-            const handlers = (layer.route as unknown as { stack: { handle: unknown }[] }).stack.map(
-                (l) => l.handle,
-            );
-            assert.ok(
-                handlers.includes(requireReservationMutationAccess),
-                `${methods.join(",")} ${(layer.route as unknown as { path: string }).path} must be gated by reservations.manage`,
+        const mutationRoutes = controllerRoutes(GuestController).filter(
+            ({ method }) => method !== "get",
+        );
+        assert.equal(mutationRoutes.length, 2, "PATCH /:id and POST /:id/merge");
+        for (const { method, path, guards } of mutationRoutes) {
+            await assert.rejects(
+                () => runRouteGuards(guards, { mode: "TENANT", role: "HOUSEKEEPER" }),
+                (err: unknown) =>
+                    err instanceof AppError &&
+                    err.message === "Your role does not allow managing reservations",
+                `${method} ${path} must be gated by reservations.manage`,
             );
         }
-        assert.equal(mutationRoutes, 2, "PATCH /:id and POST /:id/merge");
         console.log("✓ guest mutations (edit, merge) are gated by reservations.manage");
 
         // --- 14b. Profile edit, ID documents, duplicates and merge. ---
@@ -340,7 +334,7 @@ main()
     })
     .finally(async () => {
         await prisma.$disconnect();
-        // Importing guest.routes.ts (for the read-only route-shape check
+        // Importing GuestController (for the read-only route-shape check
         // above) transitively imports the shared better-auth instance,
         // which opens a persistent Redis connection at module load time —
         // fine for the long-running server, but it has no reason to close

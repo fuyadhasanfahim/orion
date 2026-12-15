@@ -238,7 +238,7 @@ function toInvitationListItem(
 // Tenant Invitation Directory: only ever TENANT_MEMBER invitations for this
 // organization — PLATFORM_OWNER and LEGACY belong to unrelated workflows
 // and must never surface here. Read-only, available to every tenant role
-// including PLATFORM_VIEW (see staff.routes.ts).
+// including PLATFORM_VIEW (see StaffController).
 export async function listStaffInvitations(
     organizationId: string,
     query: StaffInvitationListQuery,

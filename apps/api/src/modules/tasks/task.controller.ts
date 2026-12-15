@@ -1,4 +1,7 @@
-import { Router, type NextFunction, type Request, type Response } from "express";
+import { Controller, Get, Post, Patch, Req, HttpCode } from "@nestjs/common";
+import type { Request } from "express";
+import { UseRequestGuards } from "../../core/request-guards.js";
+import { ScopedController } from "../../core/scoped.controller.js";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
     hasPermission,
@@ -23,22 +26,9 @@ import {
     updateTask,
     type TaskActor,
 } from "./task.service.js";
-
 function actorOf(req: Request): TaskActor {
     const { tenant, session } = req as TenantScopedRequest;
     return { userId: session.userId, canManage: hasPermission(tenant.access, "tasks.manage") };
-}
-
-function handle(status: number, run: (organizationId: string, req: Request) => Promise<unknown>) {
-    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-        try {
-            res.status(status).json(
-                await run((req as TenantScopedRequest).tenant.organizationId, req),
-            );
-        } catch (err) {
-            next(err);
-        }
-    };
 }
 
 const STEP_VERB = {
@@ -48,35 +38,34 @@ const STEP_VERB = {
     reopen: "Reopened",
 };
 
-// Anyone in the hotel may report a task or move their own along; Super Admin
-// platform view is read-only (requireTasksManage answers it with that 403).
-function notPlatformView(req: Request, res: Response, next: NextFunction): void {
+// Staff may report a task or advance their own. Platform view is read-only.
+function requireTaskWriteAccess(req: Request): void {
     if ((req as TenantScopedRequest).tenant.access.mode === "PLATFORM_VIEW") {
-        requireTasksManage(req, res, next);
-        return;
+        requireTasksManage(req);
     }
-    next();
 }
 
-export const taskRoutes: Router = Router();
+@Controller("api/tasks")
+@UseRequestGuards(requireSession, requireTenantContext)
+export class TaskController extends ScopedController {
+    @Get()
+    async listTasks(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
+        return {
+            tasks: await listTasks(org, actorOf(req).userId, taskListQuerySchema.parse(req.query)),
+        };
+    }
 
-taskRoutes.use(requireSession, requireTenantContext);
+    @Get("assignees")
+    async listAssignees(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
+        return { assignees: await listAssignees(org) };
+    }
 
-taskRoutes.get(
-    "/",
-    handle(200, async (org, req) => ({
-        tasks: await listTasks(org, actorOf(req).userId, taskListQuerySchema.parse(req.query)),
-    })),
-);
-taskRoutes.get(
-    "/assignees",
-    handle(200, async (org) => ({ assignees: await listAssignees(org) })),
-);
-
-taskRoutes.post(
-    "/",
-    notPlatformView,
-    handle(201, async (org, req) => {
+    @Post()
+    @UseRequestGuards(requireTaskWriteAccess)
+    async createTask(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
         const task = await createTask(org, actorOf(req), createTaskSchema.parse(req.body));
         await logActivity(req, {
             action: "task.created",
@@ -85,13 +74,12 @@ taskRoutes.post(
             summary: `Reported ${task.kind === "REPAIR" ? "repair" : "task"} "${task.title}"${task.room ? ` in room ${task.room.roomNumber}` : ""}${task.assignee ? ` — assigned to ${task.assignee.name}` : ""}${task.roomOutOfService ? " (room out of service)" : ""}`,
         });
         return task;
-    }),
-);
+    }
 
-taskRoutes.patch(
-    "/:id",
-    requireTasksManage,
-    handle(200, async (org, req) => {
+    @Patch(":id")
+    @UseRequestGuards(requireTasksManage)
+    async updateTask(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
         const { id } = taskIdParamSchema.parse(req.params);
         const task = await updateTask(org, actorOf(req), id, updateTaskSchema.parse(req.body));
         await logActivity(req, {
@@ -101,13 +89,13 @@ taskRoutes.patch(
             summary: `Updated task "${task.title}"${task.assignee ? ` (assigned to ${task.assignee.name})` : ""}`,
         });
         return task;
-    }),
-);
+    }
 
-taskRoutes.post(
-    "/:id/:step",
-    notPlatformView,
-    handle(200, async (org, req) => {
+    @Post(":id/:step")
+    @HttpCode(200)
+    @UseRequestGuards(requireTaskWriteAccess)
+    async stepTask(@Req() req: Request) {
+        const { organizationId: org } = (req as TenantScopedRequest).tenant;
         const { id } = taskIdParamSchema.parse(req.params);
         const { step } = taskStepSchema.parse(req.params);
         const { resolution } = taskStepBodySchema.parse(req.body ?? {});
@@ -119,5 +107,5 @@ taskRoutes.post(
             summary: `${STEP_VERB[step]} task "${task.title}"${roomReleased ? ` — room ${roomReleased} back to housekeeping` : ""}`,
         });
         return task;
-    }),
-);
+    }
+}

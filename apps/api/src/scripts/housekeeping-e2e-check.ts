@@ -10,7 +10,7 @@ import { listHousekeepingRooms } from "../modules/housekeeping/housekeeping.serv
 import { updateRoomStatus } from "../modules/rooms/room.service.js";
 import { AppError } from "../core/errors.js";
 import { requireTenantMutationAccess } from "../middlewares/require-tenant-context.js";
-import type { Request, Response, NextFunction } from "express";
+import type { Request } from "express";
 import type { TenantScopedRequest } from "../middlewares/require-tenant-context.js";
 
 async function main() {
@@ -183,15 +183,11 @@ async function main() {
             return { tenant: { organizationId: orgA.id, access } } as unknown as Request;
         }
         function runGuard(access: TenantScopedRequest["tenant"]["access"]): unknown {
-            let error: unknown;
-            requireTenantMutationAccess(
-                fakeReq(access),
-                {} as Response,
-                ((err?: unknown) => {
-                    error = err;
-                }) as NextFunction,
-            );
-            return error;
+            try {
+                requireTenantMutationAccess(fakeReq(access));
+            } catch (err) {
+                return err;
+            }
         }
         const platformViewError = runGuard({ mode: "PLATFORM_VIEW", role: "SUPER_ADMIN" });
         assert.ok(

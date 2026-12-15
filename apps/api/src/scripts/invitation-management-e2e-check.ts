@@ -27,7 +27,7 @@ import {
 import { requireStaffInvitationAccess } from "../middlewares/require-tenant-context.js";
 import type { TenantScopedRequest } from "../middlewares/require-tenant-context.js";
 import { AppError } from "../core/errors.js";
-import type { Request, Response, NextFunction } from "express";
+import type { Request } from "express";
 
 function hashToken(token: string): string {
     return createHash("sha256").update(token).digest("hex");
@@ -100,15 +100,11 @@ async function main() {
             return { tenant: { organizationId: orgA.id, access } } as unknown as Request;
         }
         function runGuard(access: TenantScopedRequest["tenant"]["access"]): unknown {
-            let error: unknown;
-            requireStaffInvitationAccess(
-                fakeReq(access),
-                {} as Response,
-                ((err?: unknown) => {
-                    error = err;
-                }) as NextFunction,
-            );
-            return error;
+            try {
+                requireStaffInvitationAccess(fakeReq(access));
+            } catch (err) {
+                return err;
+            }
         }
         for (const role of ["OWNER", "ADMIN"] as const) {
             assert.equal(

@@ -1,4 +1,13 @@
-import type { NextFunction, Request, Response } from "express";
+import { Controller, Get, Post, Patch, Req, HttpCode } from "@nestjs/common";
+import type { Request } from "express";
+import { UseRequestGuards } from "../../core/request-guards.js";
+import { ScopedController } from "../../core/scoped.controller.js";
+import { requireSession } from "../../middlewares/require-session.js";
+import {
+    requireReservationMutationAccess,
+    requireTenantContext,
+    type TenantScopedRequest,
+} from "../../middlewares/require-tenant-context.js";
 import {
     guestListQuerySchema,
     guestIdParamSchema,
@@ -13,44 +22,36 @@ import {
     mergeGuests,
 } from "./guest.service.js";
 import { logActivity } from "../../lib/activity.js";
-import type { TenantScopedRequest } from "../../middlewares/require-tenant-context.js";
 
-export async function listGuestsHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+@Controller("api/guests")
+@UseRequestGuards(requireSession, requireTenantContext)
+export class GuestController extends ScopedController {
+    @Get()
+    async listGuests(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const query = guestListQuerySchema.parse(req.query);
         const result = await listGuests(organizationId, query);
-        res.status(200).json(result);
-    } catch (err) {
-        next(err);
+        return result;
     }
-}
 
-export async function getGuestHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Get(":id")
+    async getGuest(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = guestIdParamSchema.parse(req.params);
         const detail = await getGuest(organizationId, id);
-        res.status(200).json(detail);
-    } catch (err) {
-        next(err);
+        return detail;
     }
-}
 
-export async function updateGuestHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Get(":id/duplicates")
+    async guestDuplicates(@Req() req: Request) {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { id } = guestIdParamSchema.parse(req.params);
+        return { guests: await findDuplicateGuests(organizationId, id) };
+    }
+
+    @Patch(":id")
+    @UseRequestGuards(requireReservationMutationAccess)
+    async updateGuest(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = guestIdParamSchema.parse(req.params);
         const guest = await updateGuest(organizationId, id, updateGuestSchema.parse(req.body));
@@ -60,32 +61,13 @@ export async function updateGuestHandler(
             entityId: id,
             summary: `Updated guest profile for ${guest.name}`,
         });
-        res.status(200).json(guest);
-    } catch (err) {
-        next(err);
+        return guest;
     }
-}
 
-export async function guestDuplicatesHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
-        const { organizationId } = (req as TenantScopedRequest).tenant;
-        const { id } = guestIdParamSchema.parse(req.params);
-        res.status(200).json({ guests: await findDuplicateGuests(organizationId, id) });
-    } catch (err) {
-        next(err);
-    }
-}
-
-export async function mergeGuestHandler(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
+    @Post(":id/merge")
+    @HttpCode(200)
+    @UseRequestGuards(requireReservationMutationAccess)
+    async mergeGuest(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = guestIdParamSchema.parse(req.params);
         const { duplicateId } = mergeGuestSchema.parse(req.body);
@@ -96,8 +78,6 @@ export async function mergeGuestHandler(
             entityId: id,
             summary: `Merged duplicate guest ${result.removed.name} (${result.removed.phone}) into ${result.kept.name} — ${result.movedReservations} reservation(s) moved`,
         });
-        res.status(200).json(result);
-    } catch (err) {
-        next(err);
+        return result;
     }
 }
