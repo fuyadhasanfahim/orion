@@ -34,9 +34,14 @@ RUN --mount=type=cache,id=orion-pnpm,target=/pnpm/store \
 FROM node:24-slim AS runtime
 ENV NODE_ENV=production PORT=5050
 WORKDIR /app/apps/api
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=prod-deps --chown=node:node /repo/node_modules /app/node_modules
 COPY --from=prod-deps --chown=node:node /repo/apps/api/node_modules ./node_modules
 COPY --from=build --chown=node:node /repo/apps/api/dist ./dist
+COPY --from=build --chown=node:node /repo/apps/api/prisma ./prisma
+COPY --from=build --chown=node:node /repo/apps/api/prisma.config.ts ./prisma.config.ts
 COPY --chown=node:node apps/api/package.json ./
 USER node
 EXPOSE 5050

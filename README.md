@@ -117,7 +117,11 @@ The Makefile runs local Docker. On Railway, create a PostgreSQL and a Redis serv
 
 Outbound SMTP requires [Railway Pro or above](https://docs.railway.com/networking/outbound-networking#email-delivery).
 
-Use the Railway-assigned `PORT`, or set the service and domain to the same port. For a shared custom domain such as `example.com`, set `AUTH_COOKIE_DOMAIN=example.com` on the API. Rebuild the web apps when their `NEXT_PUBLIC_*` values change. Apply Prisma migrations before releasing a new API build. The production API image runs the compiled server, while the `migrate` image target includes Prisma CLI and the migrations.
+For an API-only deployment without email, set `EMAIL_DELIVERY_ENABLED=false`. Email-dependent actions cannot send OTPs, invitations, or password resets in this mode. Enable delivery once SMTP is configured.
+
+Build the API from the repository root with `apps/api/Dockerfile`. Set the Railway pre-deploy command to `node node_modules/prisma/build/index.js migrate deploy` and the healthcheck path to `/ready`. The production image includes the Prisma CLI and migrations.
+
+Use the Railway-assigned `PORT`, or set the service and domain to the same port. For a shared custom domain such as `example.com`, set `AUTH_COOKIE_DOMAIN=example.com` on the API. Rebuild the web apps when their `NEXT_PUBLIC_*` values change.
 
 The API exposes `/health` for process liveness and `/ready` for PostgreSQL and Redis readiness.
 Use `/ready` for uptime monitoring. Set `SENTRY_DSN` on the API and `NEXT_PUBLIC_SENTRY_DSN` on either web app to enable error reporting.

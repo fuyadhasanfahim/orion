@@ -1,9 +1,10 @@
 import nodemailer from "nodemailer";
 import { env } from "../config/env.js";
+import { AppError } from "../core/errors.js";
 import { logger } from "../core/logger.js";
 
 const transporter =
-    env.NODE_ENV !== "test" && env.SMTP_HOST
+    env.NODE_ENV !== "test" && env.EMAIL_DELIVERY_ENABLED && env.SMTP_HOST
         ? nodemailer.createTransport({
               host: env.SMTP_HOST,
               port: env.SMTP_PORT,
@@ -39,6 +40,9 @@ export function htmlToText(html: string): string {
 
 export async function sendMail({ to, subject, html }: SendMailInput): Promise<void> {
     if (env.NODE_ENV === "test") return;
+    if (!env.EMAIL_DELIVERY_ENABLED) {
+        throw new AppError(503, "Email delivery is unavailable", true, "EMAIL_DELIVERY_DISABLED");
+    }
 
     const text = htmlToText(html);
     if (!transporter) {

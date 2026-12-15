@@ -46,6 +46,10 @@ const envSchema = z.object({
     TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
     SENTRY_DSN: z.url().optional(),
     // Nodemailer
+    EMAIL_DELIVERY_ENABLED: z
+        .enum(["true", "false"])
+        .default("true")
+        .transform((value) => value === "true"),
     SMTP_HOST: z.string().trim().min(1).optional(),
     SMTP_PORT: z.coerce.number().int().min(1).max(65_535).optional(),
     SMTP_SECURE: z
@@ -64,8 +68,13 @@ const envSchema = z.object({
 
 const parsed = envSchema
     .superRefine((config, ctx) => {
+        if (!config.EMAIL_DELIVERY_ENABLED) return;
         if (config.NODE_ENV === "production" && !config.SMTP_HOST) {
-            ctx.addIssue({ code: "custom", path: ["SMTP_HOST"], message: "Required in production" });
+            ctx.addIssue({
+                code: "custom",
+                path: ["SMTP_HOST"],
+                message: "Required in production when email delivery is enabled",
+            });
         }
         if (config.SMTP_USER && !config.SMTP_PASSWORD) {
             ctx.addIssue({
