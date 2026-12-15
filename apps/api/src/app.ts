@@ -5,7 +5,7 @@ import express, { type Express } from "express";
 import helmet from "helmet";
 import { toNodeHandler } from "better-auth/node";
 import { AppModule } from "./app.module.js";
-import { env, frontendOrigins } from "./config/env.js";
+import { env } from "./config/env.js";
 import { auth } from "./lib/auth.js";
 import { ApiExceptionFilter, errorHandler } from "./core/api-exception.filter.js";
 import { apiRateLimit } from "./middlewares/rate-limit.js";
@@ -21,7 +21,7 @@ export async function createApp(): Promise<NestExpressApplication> {
     // Behind Nginx/Cloudflare: use X-Forwarded-For for rate limits and logs.
     app.set("trust proxy", env.TRUST_PROXY);
     app.use(helmet());
-    app.enableCors({ origin: frontendOrigins, credentials: true });
+    app.enableCors({ origin: env.CORS_ORIGIN, credentials: true });
 
     // Better Auth owns this namespace and reads the raw request stream.
     const http: Express = app.getHttpAdapter().getInstance();

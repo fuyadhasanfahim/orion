@@ -150,7 +150,7 @@ Somoy ekjon developer-er andaj, test shoho.
   - **Ki korte hobe:** Multi-stage Dockerfile (server, dashboard), non-root user, `.dockerignore`, prod `docker-compose` (app + postgres + redis + reverse proxy), `prisma migrate deploy` startup step.
   - **Korle ki hobe:** Ek command-e deploy, local = production.
   - **Somoy:** 1–2 din.
-  - ✅ **Kora hoyeche: `server/Dockerfile` (runtime + migrate target, non-root), `dashboard/Dockerfile` (standalone), root `docker-compose.yml` (postgres, redis, migrate, server, dashboard) — shob setting root `.env` theke. Local-e build + healthy test kora.**
+  - ✅ **Kora hoyeche: `apps/api/Dockerfile`, `apps/Dockerfile.web`, dev and prod Compose stacks, and Makefile targets.**
 
 - [x] **2.12 Sentry (error monitoring) + uptime monitor** `P0`
   - **Keno:** Production-e kon error hocche keu jane na. User bolbe tabei janbe.
@@ -161,10 +161,10 @@ Somoy ekjon developer-er andaj, test shoho.
 
 - [x] **2.13 Transactional email provider (Gmail theke shore)** `P1`
   - **Keno:** Gmail SMTP-er din-e ~500 limit, spam-e jay, SPF/DKIM nei. OTP ar invoice mail na gele user lock hoye jay.
-  - **Ki korte hobe:** Resend/Brevo/SES-e shift, domain verify (SPF, DKIM, DMARC), `mailer.ts` replace, bounce handling.
+  - **Ki korte hobe:** SMTP provider configure, domain verify (SPF, DKIM, DMARC), bounce handling.
   - **Korle ki hobe:** Mail deliverability, branded sender (`no-reply@yourdomain`).
   - **Somoy:** 1 din.
-  - ✅ **Kora hoyeche: Resend na, Nodemailer-i — generic SMTP (`SMTP_*`, `MAIL_FROM`), pooled, plain-text alternative; Gmail dev fallback. Domain-er SPF/DKIM/DMARC tomake set korte hobe.**
+  - ✅ **Kora hoyeche: Nodemailer SMTP with HTML and plain text.**
 
 ## D. Product polish
 

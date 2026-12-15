@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { captcha, emailOTP } from "better-auth/plugins";
 import { createAuthMiddleware, getSessionFromCtx, APIError } from "better-auth/api";
 import { prismaAdapter } from "@better-auth/prisma-adapter";
-import { env, frontendOrigins } from "../config/env.js";
+import { env } from "../config/env.js";
 import { prisma } from "./prisma.js";
 import { adminBootstrap } from "./admin-bootstrap.js";
 import { redisSecondaryStorage } from "./redis.js";
@@ -49,7 +49,7 @@ export const auth = betterAuth({
     database: prismaAdapter(prisma, { provider: "postgresql" }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
-    trustedOrigins: frontendOrigins,
+    trustedOrigins: env.CORS_ORIGIN,
     secondaryStorage: redisSecondaryStorage,
     // Per-IP limits, shared across instances through Redis. Tighter on the
     // endpoints that guess passwords or send email/OTPs.

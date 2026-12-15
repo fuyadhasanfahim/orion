@@ -1,116 +1,131 @@
 # Orion
 
-Orion is a multi-tenant Hotel Management SaaS for the Bangladesh market.
+Orion is a hotel management SaaS for Bangladesh. Merchant handles hotel operations. Admin handles platform management. Both use the same NestJS API, PostgreSQL database and Redis cache.
 
-## Workspace
+| Path | App |
+| --- | --- |
+| `apps/api` | NestJS API and Prisma migrations |
+| `apps/merchant` | Merchant dashboard |
+| `apps/admin` | Admin dashboard |
+| `packages` | Shared UI and API code |
 
-```text
-apps/
-  merchant/    Next.js app for hotel owners and staff
-  admin/       Next.js app for Orion administrators
-  api/         NestJS API, Prisma schema and migrations
-packages/
-  ui/          Shared UI, theme, app providers and account components
-  shared/      API client, auth helpers, types and utilities
+## Run locally
+
+Install Docker with Compose Watch support and Make. Run these commands from the repository root.
+
+```sh
+make init
+make dev
 ```
 
-The workspace uses Node.js 24 and pnpm. The Merchant app owns hotel operations,
-onboarding and invitations. The Admin app owns the platform console. Both use
-the same API and authorization rules.
+`make init` creates missing env files from the examples. Dev starts the three apps, PostgreSQL and Redis in Docker, applies migrations, and watches source files. Dev emails are printed in the API log when email delivery is unconfigured.
 
-## Local development
+| Command | Action |
+| --- | --- |
+| `make dev` | Start dev with hot reload in the foreground |
+| `make dev-down` or `make dev down` | Stop dev |
+| `make prod` | Build and start the production stack on your machine |
+| `make prod-down` or `make prod down` | Stop prod |
+| `make down` | Stop both stacks and keep their data |
 
-```bash
+Open [Merchant](http://localhost:3000/sign-in), [Admin](http://localhost:3001/sign-in) or [API readiness](http://localhost:5050/ready). Both stacks use the same ports by default, so stop one before starting the other. They use separate database and Redis volumes. The prod stack retains the `orion-app` Compose project name and its existing volumes.
+
+## Environment files
+
+| File | Used by |
+| --- | --- |
+| `apps/api/.env.local` | Dev API, dev database settings, and SMTP for both stacks |
+| `apps/admin/.env.local` | Dev Admin |
+| `apps/merchant/.env.local` | Dev Merchant |
+| Root `.env` | Production Compose settings |
+
+Each app has a matching `.env.example`. The root example configures the whole production stack. Keep real secrets in the local env files or the deployment platform's Variables panel.
+
+### Required per app
+
+| App | Values |
+| --- | --- |
+| API | `DATABASE_URL`, `REDIS_URL`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `FRONTEND_URL`, `CORS_ORIGIN` |
+| Admin | `NEXT_PUBLIC_API_URL` |
+| Merchant | `NEXT_PUBLIC_API_URL` |
+
+Compose supplies **the container URLs** for PostgreSQL and Redis. The URLs in the API's `.env.local` are for running the API directly on the host. Set `ADMIN_FRONTEND_URL` for a deployed Admin app. The default points to `http://localhost:3001`. Set the web apps' `NEXT_PUBLIC_MERCHANT_URL` and `NEXT_PUBLIC_ADMIN_URL` when using public domains, so links between the apps point to the deployed sites. Put the Merchant and Admin origins in the comma-separated `CORS_ORIGIN` list.
+
+### Production email
+
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` and `SMTP_PASSWORD` from your SMTP provider in `apps/api/.env.local`. Both `make dev` and `make prod` use those settings. Set `MAIL_FROM` for a display name or a custom sender. It defaults to `SMTP_USER` when configured. Orion renders templates with React Email and sends through [Nodemailer SMTP](https://nodemailer.com/smtp).
+
+Use `SMTP_SECURE=true` for implicit TLS on port 465 or `SMTP_SECURE=false` for STARTTLS on port 587. Tests skip sending.
+
+For production credentials, generate the auth secret with `openssl rand -hex 32`. Use a strong URL-safe PostgreSQL password for a new database. Existing volumes continue to use the credentials they were initialized with.
+
+## Database and checks
+
+Both stacks apply committed Prisma migrations before starting the API. For a new dev migration, edit `apps/api/prisma/schema.prisma`, start the dev database containers, and run the Prisma command on the host with Node.js 24 and pnpm.
+
+```sh
+docker compose --env-file apps/api/.env.local -f docker-compose.dev.yml up -d --wait postgres redis
 pnpm install --frozen-lockfile
-cp apps/api/.env.example apps/api/.env
-cp apps/merchant/.env.example apps/merchant/.env.local
-cp apps/admin/.env.example apps/admin/.env.local
-```
-
-After filling in the local environment files, run these commands from the
-workspace root.
-
-```bash
-pnpm --filter @orion/api docker:up
 pnpm --filter @orion/api prisma:migrate
 pnpm --filter @orion/api prisma:generate
-pnpm dev
 ```
 
-```bash
-pnpm --filter @orion/api db:seed-admin
-pnpm --filter @orion/api db:seed-demo
+You can also use `pnpm dev` with just those two database containers running. Stop the dev app containers first if they are using ports 3000, 3001 or 5050.
+
+```sh
 pnpm lint
 pnpm typecheck
 pnpm test
 pnpm --filter @orion/api test:e2e
 ```
 
-## Running with Docker
+The integration suite needs a migrated PostgreSQL database and Redis. Use dev or dedicated test data.
 
-The root Compose file starts PostgreSQL, Redis, migrations, the API, Merchant
-and Admin. Copy `.env.example` to `.env` and fill in the settings first.
+### First Admin
 
-```bash
-docker compose up -d --build --wait
-docker compose ps --all
-docker compose logs -f server
+Set `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` before starting the stack. Use a temporary password of at least 16 characters. Then run the command for the active stack.
+
+```sh
+# Dev
+docker compose --env-file apps/api/.env.local -f docker-compose.dev.yml exec server pnpm exec tsx src/scripts/seed-admin.ts
+
+# Prod
+docker compose --env-file apps/api/.env.local --env-file .env -f docker-compose.prod.yml exec server node dist/scripts/seed-admin.js
 ```
 
-- Merchant sign-in at [localhost:3000/sign-in](http://localhost:3000/sign-in)
-- Admin sign-in at [localhost:3001/sign-in](http://localhost:3001/sign-in)
-- API readiness at [localhost:5050/ready](http://localhost:5050/ready)
+Sign in, change the temporary password, then remove the seed credentials from the env file.
 
-For an existing stack, stop the old `orion-app-dashboard-1` container before
-starting Merchant so it can bind port 3000. Compose keeps the existing Postgres
-and Redis volumes under the same project name.
+## Railway env reference
 
-Set `FRONTEND_URL`, `ADMIN_FRONTEND_URL` and `NEXT_PUBLIC_API_URL` to their
-public URLs for deployment. `CORS_ORIGIN` can override the Merchant origin.
-With separate subdomains under a shared parent, set `AUTH_COOKIE_DOMAIN` to
-that parent so both apps receive the session and the Admin hotel-view cookie.
-Terminate HTTPS at a reverse proxy and set `TRUST_PROXY` accordingly.
-Rebuild `merchant` and `admin` after changing browser-facing settings.
+The Makefile runs local Docker. On Railway, create a PostgreSQL and a Redis service in the Orion project, then set the following values in each service's [Variables panel](https://docs.railway.com/variables). The local Compose database URLs are only reachable locally.
 
-### Bootstrap the first Admin
+| Service | Variable | Value or source |
+| --- | --- | --- |
+| API | `NODE_ENV` | `production` |
+| API | `DATABASE_URL` | PostgreSQL service reference, e.g. `${{Postgres.DATABASE_URL}}` |
+| API | `REDIS_URL` | Redis service reference, e.g. `${{Redis.REDIS_URL}}` |
+| API | `BETTER_AUTH_URL` | Public HTTPS URL of the API |
+| API | `BETTER_AUTH_SECRET` | `openssl rand -hex 32` for a fresh install, or the existing auth secret |
+| API | `FRONTEND_URL` | Public HTTPS URL of Merchant |
+| API | `ADMIN_FRONTEND_URL` | Public HTTPS URL of Admin |
+| API | `CORS_ORIGIN` | Comma-separated Merchant and Admin origins |
+| API | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | SMTP hostname, port and TLS mode from your mail provider |
+| API | `SMTP_USER`, `SMTP_PASSWORD` | SMTP credentials from your mail provider when it requires authentication |
+| API | `MAIL_FROM` | Optional display name and sender, such as `Orion <no-reply@example.com>` |
+| Merchant and Admin | `NEXT_PUBLIC_API_URL` | Public API URL, available when building both web apps |
+| Merchant and Admin | `NEXT_PUBLIC_MERCHANT_URL`, `NEXT_PUBLIC_ADMIN_URL` | Public Merchant and Admin URLs for cross-app links |
 
-Set `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` in the root `.env` for Docker
-or in `apps/api/.env` for local development. Use a dedicated email and a
-temporary password of at least 16 characters. With Docker, apply the
-environment and migrations by starting the stack, then run:
+Outbound SMTP requires [Railway Pro or above](https://docs.railway.com/networking/outbound-networking#email-delivery).
 
-```bash
-docker compose up -d --build --wait
-docker compose exec server node dist/scripts/seed-admin.js
-```
+Use the Railway-assigned `PORT`, or set the service and domain to the same port. For a shared custom domain such as `example.com`, set `AUTH_COOKIE_DOMAIN=example.com` on the API. Rebuild the web apps when their `NEXT_PUBLIC_*` values change. Apply Prisma migrations before releasing a new API build. The production API image runs the compiled server, while the `migrate` image target includes Prisma CLI and the migrations.
 
-For local development, run `pnpm --filter @orion/api db:seed-admin` after
-applying the migrations. The command creates the account only when there
-are zero Admins and the email is unused. Sign in to the Admin app, change the
-temporary password, then sign in again with the new password. Remove the seed
-credentials from the API environment after the initial setup.
+The API exposes `/health` for process liveness and `/ready` for PostgreSQL and Redis readiness.
+Use `/ready` for uptime monitoring. Set `SENTRY_DSN` on the API and `NEXT_PUBLIC_SENTRY_DSN` on either web app to enable error reporting.
 
-### Health checks and uptime monitoring
+## Manual bKash subscriptions
 
-- `GET /health` — liveness: the API process is up.
-- `GET /ready` — readiness: Postgres and Redis answer (503 otherwise).
+1. In **Admin → Settings**, configure the bKash number, account type, prices, trial and grace periods.
+2. In **Merchant → Hotel → Subscription**, the hotel owner selects a plan, pays via bKash and submits the TrxID.
+3. In **Admin → Subscriptions → Payments to verify**, review the payment and approve it or reject it with a reason.
 
-Point a free uptime monitor (UptimeRobot, Better Stack) at
-`https://<api-domain>/ready` every minute, alerting by email/Telegram.
-Errors go to Sentry when `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` are set.
-
-## Subscriptions (manual bKash for now)
-
-1. Admin → **Settings**: set the bKash number, account type, plan
-   prices, trial and grace lengths.
-2. A hotel owner opens **Hotel → Subscription**, picks a plan, sends the
-   amount by bKash and submits the TrxID.
-3. Every Admin gets an email (and a bell alert); **Subscriptions →
-   Payments to verify** shows the TrxID, sender and expected amount. Approve
-   to extend the subscription (the owner is emailed), or reject with a reason.
-
-A TrxID can only be used once. Hotels get reminders 3 days before the period
-ends (bell, banner, email, SMS), keep full access for the grace period, then
-become read-only until they renew. When a bKash merchant account is ready,
-the Tokenized Checkout callback can call `applySubscriptionPayment` the same
-way approval does.
+Each TrxID can be used once. Hotels receive renewal reminders three days before expiry and keep full access during the grace period. Access becomes read-only after the grace period until the hotel renews.

@@ -15,6 +15,13 @@ COPY packages/shared/package.json packages/shared/
 RUN --mount=type=cache,id=orion-pnpm,target=/pnpm/store \
     pnpm --filter @orion/merchant... --filter @orion/admin... install --frozen-lockfile
 
+FROM deps AS dev
+ARG WEB_APP
+COPY apps/$WEB_APP apps/$WEB_APP
+COPY packages packages
+WORKDIR /repo/apps/$WEB_APP
+CMD ["pnpm", "exec", "next", "dev", "--hostname", "0.0.0.0", "--port", "3000"]
+
 FROM deps AS build
 ARG WEB_APP
 ARG NEXT_PUBLIC_API_URL

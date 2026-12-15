@@ -1,0 +1,140 @@
+name: orion-dev
+
+x-database-url: &database-url postgresql://${POSTGRES_USER:-orion}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-orion}
+
+x-api-build: &api-build
+    context: .
+    dockerfile: apps/api/Dockerfile
+
+x-web-build: &web-build
+    context: .
+    dockerfile: apps/Dockerfile.web
+    target: dev
+
+x-web-app: &web-app
+    environment:
+        INTERNAL_API_URL: http://server:5050
+    depends_on:
+        server:
+            condition: service_healthy
+
+services:
+    postgres:
+        image: postgres:17-alpine
+        environment:
+            POSTGRES_DB: ${POSTGRES_DB:-orion}
+            POSTGRES_USER: ${POSTGRES_USER:-orion}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+        ports:
+            - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+            interval: 2s
+            timeout: 3s
+            retries: 20
+
+    redis:
+        image: redis:8-alpine
+        ports:
+            - "127.0.0.1:${REDIS_PORT:-6381}:6379"
+        volumes:
+            - redis_data:/data
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 2s
+            timeout: 3s
+            retries: 20
+
+    migrate:
+        build:
+            <<: *api-build
+            target: dev
+        command: ["pnpm", "exec", "prisma", "migrate", "deploy"]
+        environment:
+            DATABASE_URL: *database-url
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    server:
+        build:
+            <<: *api-build
+            target: dev
+        env_file: apps/api/.env.local
+        environment:
+            NODE_ENV: development
+            PORT: 5050
+            DATABASE_URL: *database-url
+            REDIS_URL: redis://redis:6379
+        ports:
+            - "127.0.0.1:5050:5050"
+        healthcheck:
+            test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5050/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+            interval: 5s
+            timeout: 3s
+            retries: 20
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+            redis:
+                condition: service_healthy
+        develop:
+            watch:
+                - action: sync
+                  path: apps/api/src
+                  target: /repo/apps/api/src
+                  ignore: [generated/]
+                - action: rebuild
+                  path: apps/api/prisma
+                - action: rebuild
+                  path: pnpm-lock.yaml
+
+    merchant:
+        <<: *web-app
+        build:
+            <<: *web-build
+            args:
+                WEB_APP: merchant
+        env_file: apps/merchant/.env.local
+        ports:
+            - "127.0.0.1:3000:3000"
+        develop:
+            watch:
+                - action: sync
+                  path: apps/merchant
+                  target: /repo/apps/merchant
+                  ignore: [.env.local, .next/, node_modules/, package.json]
+                - action: sync
+                  path: packages
+                  target: /repo/packages
+                  ignore: ['**/node_modules/', '**/package.json']
+                - action: rebuild
+                  path: pnpm-lock.yaml
+
+    admin:
+        <<: *web-app
+        build:
+            <<: *web-build
+            args:
+                WEB_APP: admin
+        env_file: apps/admin/.env.local
+        ports:
+            - "127.0.0.1:3001:3000"
+        develop:
+            watch:
+                - action: sync
+                  path: apps/admin
+                  target: /repo/apps/admin
+                  ignore: [.env.local, .next/, node_modules/, package.json]
+                - action: sync
+                  path: packages
+                  target: /repo/packages
+                  ignore: ['**/node_modules/', '**/package.json']
+                - action: rebuild
+                  path: pnpm-lock.yaml
+
+volumes:
+    postgres_data:
+    redis_data:

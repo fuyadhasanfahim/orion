@@ -15,12 +15,14 @@ FROM base AS deps
 RUN --mount=type=cache,id=orion-pnpm,target=/pnpm/store \
     pnpm --filter @orion/api install --frozen-lockfile
 
-FROM deps AS build
+FROM deps AS dev
 COPY apps/api apps/api
 WORKDIR /repo/apps/api
-# Prisma validates the URL at generation time without connecting to it.
-RUN DATABASE_URL=postgresql://build:build@localhost:5432/build pnpm exec prisma generate \
-    && pnpm run build
+RUN DATABASE_URL=postgresql://build:build@localhost:5432/build pnpm exec prisma generate
+CMD ["pnpm", "exec", "tsx", "watch", "src/server.ts"]
+
+FROM dev AS build
+RUN pnpm run build
 
 FROM build AS migrate
 CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
