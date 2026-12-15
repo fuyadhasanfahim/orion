@@ -12,8 +12,7 @@ COPY apps/admin/package.json apps/admin/
 COPY apps/api/package.json apps/api/
 COPY packages/ui/package.json packages/ui/
 COPY packages/shared/package.json packages/shared/
-RUN --mount=type=cache,id=orion-pnpm,target=/pnpm/store \
-    pnpm --filter @orion/merchant... --filter @orion/admin... install --frozen-lockfile
+RUN pnpm --filter @orion/merchant... --filter @orion/admin... install --frozen-lockfile
 
 FROM deps AS dev
 ARG WEB_APP
@@ -25,11 +24,13 @@ CMD ["pnpm", "exec", "next", "dev", "--hostname", "0.0.0.0", "--port", "3000"]
 FROM deps AS build
 ARG WEB_APP
 ARG NEXT_PUBLIC_API_URL
+ARG API_PROXY_URL
 ARG NEXT_PUBLIC_MERCHANT_URL
 ARG NEXT_PUBLIC_ADMIN_URL
 ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY=""
 ARG NEXT_PUBLIC_SENTRY_DSN=""
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    API_PROXY_URL=$API_PROXY_URL \
     NEXT_PUBLIC_MERCHANT_URL=$NEXT_PUBLIC_MERCHANT_URL \
     NEXT_PUBLIC_ADMIN_URL=$NEXT_PUBLIC_ADMIN_URL \
     NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY \

@@ -123,6 +123,8 @@ Build the API from the repository root with `apps/api/Dockerfile`. Set the Railw
 
 Use the Railway-assigned `PORT`, or set the service and domain to the same port. For a shared custom domain such as `example.com`, set `AUTH_COOKIE_DOMAIN=example.com` on the API. Rebuild the web apps when their `NEXT_PUBLIC_*` values change.
 
+For separate Railway domains, build each dashboard from `apps/Dockerfile.web`. Set `WEB_APP` to `admin` or `merchant`, `NEXT_PUBLIC_API_URL` to that dashboard's origin, and `API_PROXY_URL` to the API origin. The dashboard forwards `/api` requests to the API. Set `INTERNAL_API_URL` to the API URL for server-side calls. Add both dashboard origins to the API's `CORS_ORIGIN`. Each dashboard has its own sign-in session with this setup.
+
 The API exposes `/health` for process liveness and `/ready` for PostgreSQL and Redis readiness.
 Use `/ready` for uptime monitoring. Set `SENTRY_DSN` on the API and `NEXT_PUBLIC_SENTRY_DSN` on either web app to enable error reporting.
 

@@ -39,6 +39,7 @@ const securityHeaders = [
 ];
 
 export function createNextConfig(outputFileTracingRoot: string) {
+  const apiProxyOrigin = originOf(process.env.API_PROXY_URL);
   return {
     outputFileTracingRoot,
     transpilePackages: ["@orion/shared", "@orion/ui"],
@@ -49,5 +50,12 @@ export function createNextConfig(outputFileTracingRoot: string) {
     async headers() {
       return [{ source: "/:path*", headers: securityHeaders }];
     },
+    ...(apiProxyOrigin
+      ? {
+          async rewrites() {
+            return [{ source: "/api/:path*", destination: `${apiProxyOrigin}/api/:path*` }];
+          },
+        }
+      : {}),
   } satisfies NextConfig;
 }
