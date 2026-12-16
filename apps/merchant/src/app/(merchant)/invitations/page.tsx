@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
-import { getTenantContext } from "@/lib/tenant/context";
-import { InvitationsPageClient } from "./_components/invitations-page-client";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Invitations — Orion" };
-
-export default async function InvitationsPage() {
-  const tenant = await getTenantContext();
-  const access = tenant?.access ?? { mode: "TENANT" as const, role: "", permissions: [] };
-  return <InvitationsPageClient access={access} />;
+export default async function InvitationsPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const query = new URLSearchParams({ tab: "invitations" });
+  for (const [key, value] of Object.entries(await searchParams)) {
+    if (typeof value === "string" && key !== "tab") query.set(key, value);
+  }
+  redirect(`/staff?${query}`);
 }

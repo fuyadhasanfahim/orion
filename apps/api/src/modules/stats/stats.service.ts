@@ -1,7 +1,7 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { businessDayStart, calendarDate, todayBusinessDate } from "../../lib/business-date.js";
-import { listInvoices, listOpenFolios } from "../billing/billing.service.js";
+import { listInvoices, listInvoicesPage, listOpenFolios, listOpenFoliosPage } from "../billing/billing.service.js";
 import { listCompanies } from "../companies/company.service.js";
 
 // Headline numbers for the stat cards at the top of each page. Counts are
@@ -117,6 +117,30 @@ export interface BillingStats {
     invoicesThisMonth: number;
 }
 
+// Only money owed to the hotel. An overpayment on one account cannot reduce another account's balance.
+function owing(rows: { balance: string }[]) {
+    return rows.reduce((sum, { balance }) => sum.plus(Prisma.Decimal.max(balance, 0)), new Prisma.Decimal(0));
+}
+
+async function allOwing(organizationId: string, list: typeof listOpenFoliosPage | typeof listInvoicesPage) {
+    let total = new Prisma.Decimal(0);
+    for (let page = 1; ; page++) {
+        const { rows, pagination } = await list(organizationId, { page, pageSize: 200 });
+        // The pagination helper clamps to the last page if records were removed during the scan.
+        if (pagination && pagination.page < page) break;
+        total = total.plus(owing(rows));
+        if (!pagination || page >= pagination.totalPages) break;
+    }
+    return total;
+}
+
+export async function getAccountingReceivables(organizationId: string) {
+    const [folios, invoices, companies] = await Promise.all([
+        allOwing(organizationId, listOpenFoliosPage), allOwing(organizationId, listInvoicesPage), listCompanies(organizationId),
+    ]);
+    return { guestOutstanding: folios.plus(invoices), companyOutstanding: owing(companies) };
+}
+
 export async function getBillingStats(organizationId: string): Promise<BillingStats> {
     const monthStart = businessDayStart(`${todayBusinessDate().slice(0, 7)}-01`);
     const [folios, invoices, payments, companyPaid, companies, invoicesThisMonth] =
@@ -143,16 +167,11 @@ export async function getBillingStats(organizationId: string): Promise<BillingSt
                 where: { organizationId, voidedAt: null, issuedAt: { gte: monthStart } },
             }),
         ]);
-    // Only money still owed to the hotel; overpayments don't offset it.
-    const outstanding = [...folios, ...invoices, ...companies]
-        .map((x) => new Prisma.Decimal(x.balance))
-        .filter((b) => b.greaterThan(0))
-        .reduce((a, b) => a.plus(b), new Prisma.Decimal(0));
     const sumOf = (type: string) =>
         payments.find((p) => p.type === type)?._sum.amount ?? new Prisma.Decimal(0);
     return {
         openFolios: folios.length,
-        outstanding: outstanding.toFixed(2),
+        outstanding: owing([...folios, ...invoices, ...companies]).toFixed(2),
         collectedThisMonth: sumOf("PAYMENT")
             .minus(sumOf("REFUND"))
             .plus(companyPaid._sum.amount ?? 0)

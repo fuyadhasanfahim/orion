@@ -13,8 +13,9 @@ import { EmptyState } from "@orion/ui/empty-state";
 import { PageError } from "@orion/ui/alert";
 import { Button } from "@orion/ui/button";
 import { api } from "@orion/shared/api/client";
-import { cn } from "@orion/shared/utils";
 import { formatDateTime } from "@orion/shared/format-date";
+import { Tooltip } from "@orion/ui/tooltip";
+import { cn } from "@orion/shared/utils";
 import { useDebouncedValue } from "@orion/shared/hooks/use-debounced-value";
 import type { ActivityItem, ActivityPage } from "./report-types";
 
@@ -147,13 +148,12 @@ export function ActivityLog() {
                       <p className="text-sm text-foreground">{item.summary}</p>
                       <p className="text-xs text-muted-foreground">
                         <span className="font-medium">{item.actorName}</span> · {c.label} ·{" "}
-                        <time
-                          dateTime={item.createdAt}
-                          title={formatDateTime(item.createdAt)}
-                          className="cursor-default"
-                        >
-                          {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
-                        </time>
+                        <Tooltip label={formatDateTime(item.createdAt)}>
+                          <time dateTime={item.createdAt} className="cursor-default">
+                            {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
+                            <span className="sr-only">, {formatDateTime(item.createdAt)}</span>
+                          </time>
+                        </Tooltip>
                       </p>
                     </div>
                   </li>

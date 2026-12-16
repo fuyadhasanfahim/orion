@@ -1,11 +1,12 @@
 import {
   BarChart3,
   BedDouble,
+  Calculator,
   CreditCard,
   CalendarCheck,
   LayoutDashboard,
-  Mail,
   Settings,
+  ShieldCheck,
   Sparkles,
   Tags,
   UserCog,
@@ -13,12 +14,15 @@ import {
   Wallet,
   Wrench,
 } from "lucide-react";
-import type { NavGroup } from "@orion/ui/layout/nav-types";
+import type { NavGroup, NavLeaf } from "@orion/ui/layout/nav-types";
 import type { TenantContext } from "@/lib/tenant/context";
-import { can, isOwner } from "@/lib/tenant/access";
+import { can, isOwner, type Permission } from "@/lib/tenant/access";
+
+type MerchantNavLeaf = NavLeaf & { permission?: Permission; ownerOnly?: boolean; tenantOnly?: boolean };
+type MerchantNavGroup = Omit<NavGroup, "children"> & { children?: MerchantNavLeaf[]; permission?: Permission };
 
 // Daily desk work comes first, followed by room operations and administration.
-export const NAV_ITEMS: NavGroup[] = [
+export const NAV_ITEMS: MerchantNavGroup[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard, exact: true },
   {
     label: "Front desk",
@@ -38,13 +42,16 @@ export const NAV_ITEMS: NavGroup[] = [
     ],
   },
   {
-    label: "Team",
+    label: "HR & Payroll",
     icon: UserCog,
     children: [
-      { label: "Staff", href: "/staff", icon: UserCog },
-      { label: "Invitations", href: "/invitations", icon: Mail, permission: "staff.invite" },
+      { label: "Employees", href: "/staff", icon: UserCog },
+      { label: "Attendance", href: "/attendance", icon: CalendarCheck, permission: "staff.manage", tenantOnly: true },
+      { label: "Roles and permissions", href: "/roles-access", icon: ShieldCheck, ownerOnly: true },
+      { label: "Payroll", href: "/payroll", icon: Wallet, permission: "payroll.view" },
     ],
   },
+  { label: "Accounting", href: "/accounting", icon: Calculator, permission: "accounting.view" },
   {
     label: "Management",
     icon: Settings,
@@ -58,11 +65,13 @@ export const NAV_ITEMS: NavGroup[] = [
   },
 ];
 
-// Platform view (Super Admin, read-only) sees every page.
 export function navForAccess(access: TenantContext["access"]): NavGroup[] {
-  const allowed = (permission?: string) =>
-    !permission || access.mode === "PLATFORM_VIEW" || isOwner(access) || can(access, permission as never);
-  return NAV_ITEMS.map((group) =>
-    group.children ? { ...group, children: group.children.filter((child) => allowed(child.permission)) } : group,
+  const owner = isOwner(access);
+  const allowed = ({ permission, ownerOnly, tenantOnly }: MerchantNavLeaf) => {
+    if (tenantOnly && access.mode !== "TENANT") return false;
+    return ownerOnly ? owner : !permission || (access.mode === "PLATFORM_VIEW" && permission !== "payroll.view") || owner || can(access, permission);
+  };
+  return NAV_ITEMS.filter(({ permission }) => !permission || can(access, permission)).map((group) =>
+    group.children ? { ...group, children: group.children.filter(allowed) } : group,
   ).filter((group) => !group.children || group.children.length > 0);
 }

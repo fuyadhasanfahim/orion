@@ -24,8 +24,10 @@ import { TENANT_ROLE_LABEL } from "@/app/(merchant)/staff/_components/staff-role
 import { INVITATIONS_QUERY_KEY } from "./invitations-query";
 import { InvitationsSummary } from "./invitations-summary";
 import { InvitationDetailDialog } from "./invitation-detail-dialog";
+import { EditInvitationDialog } from "./edit-invitation-dialog";
 import { InvitationRowActions } from "./invitation-row-actions";
 import type { InvitationStatus, StaffInvitationListItem, StaffInvitationListResponse } from "./types";
+import { EMPLOYEES_QUERY_KEY } from "@/app/(merchant)/staff/_components/employee-query";
 import { STATS_QUERY_KEY } from "@/app/(merchant)/_components/page-stats";
 
 
@@ -47,7 +49,7 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
 
-export function InvitationsTable({ access }: { access: TenantContext["access"] }) {
+export function InvitationsTable({ organizationId, access }: { organizationId: string; access: TenantContext["access"] }) {
   const queryClient = useQueryClient();
   const canManage = can(access, "staff.invite");
 
@@ -57,6 +59,8 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
   const status = params.get("status");
   const filter = FILTER_TABS.find((tab) => tab.value === status)?.value ?? "ALL";
   const [viewing, setViewing] = React.useState<StaffInvitationListItem | null>(null);
+  const [editing, setEditing] = React.useState<StaffInvitationListItem | null>(null);
+  const [copyingId, setCopyingId] = React.useState<string | null>(null);
   const [resendingId, setResendingId] = React.useState<string | null>(null);
   const [revoking, setRevoking] = React.useState<StaffInvitationListItem | null>(null);
   const [revokeLoading, setRevokeLoading] = React.useState(false);
@@ -65,7 +69,7 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
   const debouncedSearch = useDebouncedValue(search, 400);
 
   const { data, isLoading, isError, refetch, isFetching, isPlaceholderData } = useQuery({
-    queryKey: [...INVITATIONS_QUERY_KEY, { search: debouncedSearch, filter, page, pageSize }],
+    queryKey: [...INVITATIONS_QUERY_KEY, organizationId, { search: debouncedSearch, filter, page, pageSize }],
     queryFn: () => {
       const params = new URLSearchParams({
         page: String(page),
@@ -81,6 +85,19 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
   const invitations = data?.data ?? [];
   const filtering = search.length > 0 || filter !== "ALL";
 
+  async function handleCopyLink(invitation: StaffInvitationListItem) {
+    setCopyingId(invitation.id);
+    try {
+      const { url } = await api.get<{ url: string }>(`/api/staff/invitations/${invitation.id}/link`);
+      await navigator.clipboard.writeText(url);
+      toast.success("Invitation link copied.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Couldn’t copy the invitation link."));
+    } finally {
+      setCopyingId(null);
+    }
+  }
+
   async function handleResend(invitation: StaffInvitationListItem) {
     setResendingId(invitation.id);
     try {
@@ -89,6 +106,7 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: EMPLOYEES_QUERY_KEY }),
       ]);
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't resend this invitation. Please try again."));
@@ -107,6 +125,7 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: EMPLOYEES_QUERY_KEY }),
       ]);
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't revoke this invitation. Please try again."));
@@ -125,6 +144,7 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: EMPLOYEES_QUERY_KEY }),
       ]);
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't delete this invitation. Please try again."));
@@ -141,7 +161,7 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
         <SearchInput
           value={search}
           maxLength={200}
-        onChange={(e) => setFilters({ search: e.target.value }, true)}
+          onChange={(e) => setFilters({ search: e.target.value }, true)}
           onClear={() => setFilters({ search: null })}
           placeholder="Search invitations..."
           className="max-w-sm"
@@ -193,7 +213,7 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
                 <TableHead>Sent</TableHead>
                 <TableHead>Expires</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="text-right">Action</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -211,8 +231,10 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
                     <InvitationRowActions
                       invitation={invitation}
                       canManage={canManage}
-                      busy={resendingId === invitation.id}
+                      busy={resendingId === invitation.id || copyingId === invitation.id}
                       onView={() => setViewing(invitation)}
+                      onEdit={() => setEditing(invitation)}
+                      onCopy={() => handleCopyLink(invitation)}
                       onResend={() => handleResend(invitation)}
                       onRevoke={() => setRevoking(invitation)}
                       onDelete={() => setDeleting(invitation)}
@@ -225,6 +247,9 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
         </>
       )}
       <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
+
+      {editing && <EditInvitationDialog invitation={editing} onClose={() => setEditing(null)}
+        onSaved={() => queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY })} />}
 
       <InvitationDetailDialog invitation={viewing} onOpenChange={(open) => !open && setViewing(null)} />
 

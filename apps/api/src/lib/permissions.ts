@@ -110,6 +110,52 @@ export const PERMISSIONS = [
         description: "Hotel profile, VAT and service charge, check-in/out times.",
         defaultRoles: ["ADMIN"],
     },
+    {
+        key: "payroll.view",
+        group: "Payroll",
+        label: "View payroll and payslips",
+        description: "View employee salary, allowances, deductions and monthly payslips.",
+        defaultRoles: [],
+    },
+    {
+        key: "payroll.manage",
+        group: "Payroll",
+        label: "Edit monthly payroll",
+        description: "Edit monthly payroll drafts, mark them reviewed or return them to draft.",
+        defaultRoles: [],
+        requires: ["payroll.view"],
+    },
+    {
+        key: "payroll.approve",
+        group: "Payroll",
+        label: "Approve reviewed payroll",
+        description: "Approve reviewed payslips and lock their amounts.",
+        defaultRoles: [],
+        requires: ["payroll.view"],
+    },
+    {
+        key: "payroll.pay",
+        group: "Payroll",
+        label: "Record payroll payments",
+        description: "Record a payment reference and mark an approved payslip paid.",
+        defaultRoles: [],
+        requires: ["payroll.view"],
+    },
+    {
+        key: "accounting.view",
+        group: "Accounting",
+        label: "View accounting",
+        description: "View billed revenue, collections, receivables, and expense totals.",
+        defaultRoles: ["ADMIN", "ACCOUNTANT"],
+    },
+    {
+        key: "accounting.manage",
+        group: "Accounting",
+        label: "Record operating expenses",
+        description: "Record an operating expense that the hotel already paid.",
+        defaultRoles: [],
+        requires: ["accounting.view"],
+    },
 ] as const satisfies readonly {
     key: string;
     group: string;

@@ -133,9 +133,10 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <RoomStatusControl room={room} canEdit={canEditStatus} />
                   {room.activeBlock && (
-                    <Badge variant="destructive" title={room.activeBlock.reason}>
-                      Maintenance until {formatCalendarDate(room.activeBlock.endDate)}
-                    </Badge>
+                    <div>
+                      <Badge variant="destructive">Maintenance until {formatCalendarDate(room.activeBlock.endDate)}</Badge>
+                      <p className="mt-1 max-w-48 whitespace-normal text-xs text-muted-foreground">{room.activeBlock.reason}</p>
+                    </div>
                   )}
                 </div>
               </TableCell>

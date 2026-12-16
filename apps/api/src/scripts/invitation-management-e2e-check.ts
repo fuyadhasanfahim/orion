@@ -13,6 +13,8 @@ import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
 import { prisma } from "../lib/prisma.js";
 import {
+    editStaffInvitation,
+    getStaffInvitationLink,
     resendStaffInvitation,
     revokeStaffInvitation,
     deleteStaffInvitation,
@@ -26,6 +28,9 @@ import {
 } from "../modules/invitations/invitation.service.js";
 import { requireStaffInvitationAccess } from "../middlewares/require-tenant-context.js";
 import type { TenantScopedRequest } from "../middlewares/require-tenant-context.js";
+import { checkInEmployee, getOwnCheckIn } from "../modules/employees/check-in.service.js";
+import { listAttendance, saveEmployeeAttendance } from "../modules/employees/employee.service.js";
+import { todayBusinessDate } from "../lib/business-date.js";
 import { AppError } from "../core/errors.js";
 import type { Request } from "express";
 
@@ -146,6 +151,16 @@ async function main() {
         const beforeExpiry = pendingForResend.expiresAt;
         const beforeHash = pendingForResend.tokenHash;
 
+        const copy = new URL((await getStaffInvitationLink(orgA.id, pendingForResend.id)).url).searchParams.get("token")!;
+        const copied = await validateInvitation(copy);
+        assert.ok(copied.valid && copied.role === "RECEPTIONIST");
+        assert.equal((await validateInvitation(oldToken)).valid, true);
+        await assert.rejects(() => getStaffInvitationLink(orgB.id, pendingForResend.id), { statusCode: 404 });
+        await assert.rejects(() => editStaffInvitation(orgB.id, pendingForResend.id, "HOUSEKEEPER"), { statusCode: 404 });
+        await editStaffInvitation(orgA.id, pendingForResend.id, "HOUSEKEEPER");
+        const edited = await validateInvitation(copy);
+        assert.ok(edited.valid && edited.role === "HOUSEKEEPER");
+
         await resendStaffInvitation(orgA.id, pendingForResend.id);
 
         const rowsForEmail = await prisma.invitation.count({
@@ -162,6 +177,7 @@ async function main() {
 
         const oldTokenCheck = await validateInvitation(oldToken);
         assert.equal(oldTokenCheck.valid, false, "the pre-resend token must no longer resolve");
+        assert.equal((await validateInvitation(copy)).valid, false, "resend also invalidates the copied link");
         console.log("✓ old token is invalid after resend");
 
         assert.ok(
@@ -398,6 +414,38 @@ async function main() {
         ).summary;
         assert.equal(afterDeleteSummary.revoked, beforeRevokeSummary.revoked);
         console.log("✓ summary counts update immediately after delete");
+
+        const { invitation: checkInInvite } = await fixture({
+            local: "mgmt.checkin",
+            organizationId: orgA.id,
+            status: "PENDING",
+            expiresInMs: 60 * 60 * 1000,
+        });
+        const employee = await prisma.employee.create({
+            data: { organizationId: orgA.id, name: "Check-in employee", email: checkInInvite.email, requireCheckIn: true },
+        });
+        const invitee = await createUser(employee.name, checkInInvite.email);
+        userIds.push(invitee.id);
+        const checkInLink = new URL((await getStaffInvitationLink(orgA.id, checkInInvite.id)).url).searchParams.get("token")!;
+        assert.deepEqual(await getOwnCheckIn(orgA.id, invitee.id), { required: false, status: null });
+        await acceptInvitation(checkInLink, checkInInvite.email, invitee.id);
+        assert.deepEqual(await getOwnCheckIn(orgA.id, invitee.id), { required: true, status: null });
+        await assert.rejects(() => checkInEmployee(orgB.id, invitee.id), { statusCode: 403 });
+        await checkInEmployee(orgA.id, invitee.id);
+        const day = todayBusinessDate();
+        const params = { page: 1, pageSize: 20, search: employee.name };
+        const [initial] = (await listAttendance(orgA.id, params, day)).data;
+        assert.equal(initial?.status, "PRESENT");
+        assert.ok(initial?.checkedInAt);
+        await checkInEmployee(orgA.id, invitee.id);
+        assert.deepEqual(await getOwnCheckIn(orgA.id, invitee.id), { required: true, status: "PRESENT" });
+        assert.equal(await prisma.employeeAttendance.count({ where: { employeeId: employee.id } }), 1);
+        await saveEmployeeAttendance(orgA.id, employee.id, day, { status: "LATE" });
+        const [editedAttendance] = (await listAttendance(orgA.id, params, day)).data;
+        assert.equal(editedAttendance?.status, "LATE");
+        assert.equal(editedAttendance?.checkedInAt, initial.checkedInAt);
+        assert.equal((await listAttendance(orgB.id, params, day)).data.length, 0);
+        console.log("✓ Attendance lists show the original check-in time, preserve it on status edits, and isolate hotels");
 
         console.log("\nAll invitation-management checks passed.");
     } finally {

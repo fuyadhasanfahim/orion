@@ -1,13 +1,16 @@
 import { Module } from "@nestjs/common";
 import { HealthController } from "./health.controller.js";
 import { BillingController } from "./modules/billing/billing.controller.js";
+import { AccountingController } from "./modules/accounting/accounting.controller.js";
 import { CompanyController } from "./modules/companies/company.controller.js";
+import { EmployeeController } from "./modules/employees/employee.controller.js";
 import { GuestController } from "./modules/guests/guest.controller.js";
 import { HousekeepingController } from "./modules/housekeeping/housekeeping.controller.js";
 import { InvitationController } from "./modules/invitations/invitation.controller.js";
 import { NotificationController } from "./modules/notifications/notification.controller.js";
 import { OnboardingController } from "./modules/onboarding/onboarding.controller.js";
 import { PasswordResetOtpController } from "./modules/password-reset-otp/password-reset-otp.controller.js";
+import { PayrollController } from "./modules/payroll/payroll.controller.js";
 import { PermissionsController } from "./modules/permissions/permissions.controller.js";
 import { PlatformController } from "./modules/platform/platform.controller.js";
 import { PublicController } from "./modules/public/public.controller.js";
@@ -28,13 +31,16 @@ import { TenantController } from "./modules/tenant/tenant.controller.js";
     controllers: [
         HealthController,
         BillingController,
+        AccountingController,
         CompanyController,
+        EmployeeController,
         GuestController,
         HousekeepingController,
         InvitationController,
         NotificationController,
         OnboardingController,
         PasswordResetOtpController,
+        PayrollController,
         PermissionsController,
         PlatformController,
         PublicController,

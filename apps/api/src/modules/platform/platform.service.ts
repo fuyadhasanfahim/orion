@@ -4,6 +4,7 @@ import { AppError } from "../../core/errors.js";
 import { getPlatformSettings } from "../../lib/platform-settings.js";
 import { normalizeBangladeshPhone } from "../../lib/phone.js";
 import { sendInvitation } from "../invitations/invitation.service.js";
+import { linkEmployeeAccount } from "../employees/employee.service.js";
 import type { CreateOrganizationInput } from "./platform.schema.js";
 import type {
     OrganizationDetail,
@@ -142,9 +143,11 @@ export async function createOrganizationForInvitedOwner(
             },
         });
 
-        await tx.organizationMembership.create({
+        const membership = await tx.organizationMembership.create({
             data: { organizationId: organization.id, userId, role: "OWNER" },
+            include: { user: { select: { name: true, email: true } } },
         });
+        await linkEmployeeAccount(tx, membership, membership.user);
 
         // Guard against a double-accept race: only flips PENDING -> ACCEPTED
         // once. If this loses the race, the whole transaction rolls back —

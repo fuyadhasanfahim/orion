@@ -49,12 +49,15 @@ export function DialogContent({
   children,
   size = "default",
   showClose = true,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   size?: keyof typeof SIZES;
   showClose?: boolean;
 }) {
   const open = React.useContext(DialogOpenContext);
+  const opener = React.useRef<HTMLElement | null>(null);
 
   return (
     <AnimatePresence>
@@ -72,10 +75,25 @@ export function DialogContent({
           {/* Centers the dialog and reserves a viewport-safe margin — the dialog itself
               never needs to know where the viewport edges are. */}
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none sm:p-6">
-            <DialogPrimitive.Content asChild forceMount {...props}>
+            <DialogPrimitive.Content
+              asChild
+              forceMount
+              {...props}
+              onOpenAutoFocus={(event) => {
+                opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                onOpenAutoFocus?.(event);
+              }}
+              onCloseAutoFocus={(event) => {
+                onCloseAutoFocus?.(event);
+                if (!event.defaultPrevented && opener.current?.isConnected && opener.current !== document.body) {
+                  event.preventDefault();
+                  opener.current.focus();
+                }
+              }}
+            >
               <motion.div
                 className={cn(
-                  "pointer-events-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-border bg-surface-elevated shadow-2xl outline-none glow-accent-sm sm:max-h-[calc(100dvh-3rem)]",
+                  "pointer-events-auto relative flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-border bg-surface-elevated shadow-2xl outline-none glow-accent-sm sm:max-h-[calc(100dvh-3rem)]",
                   // A <form> wrapping DialogBody + DialogFooter must pass the flex
                   // column through, or the body can't scroll and the footer is
                   // pushed off-screen.
@@ -91,10 +109,10 @@ export function DialogContent({
                 {children}
                 {showClose && (
                   <DialogPrimitive.Close
-                    className="absolute top-4 right-4 rounded-md p-1 text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    className="absolute top-2.5 right-3 z-10 inline-flex size-9 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label="Close"
                   >
-                    <X className="size-4" />
+                    <X className="size-4" aria-hidden="true" />
                   </DialogPrimitive.Close>
                 )}
               </motion.div>

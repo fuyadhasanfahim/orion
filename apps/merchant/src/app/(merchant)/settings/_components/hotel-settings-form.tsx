@@ -1,6 +1,5 @@
 "use client";
 
-import * as React from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -8,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@orion/ui/card";
 import { Button } from "@orion/ui/button";
 import { Input } from "@orion/ui/input";
+import { DistrictCombobox } from "@/components/district-combobox";
 import { TimePicker } from "@orion/ui/time-picker";
 import { Switch } from "@orion/ui/switch";
 import { FormField } from "@orion/ui/form-field";
@@ -37,8 +37,6 @@ interface HotelSettings {
   smsAvailable: boolean;
 }
 
-const HOTEL_SETTINGS_QUERY_KEY = ["settings", "hotel"] as const;
-
 const percent = z
   .string()
   .trim()
@@ -48,7 +46,7 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)"
 
 const schema = z.object({
   name: z.string().trim().min(1, "Enter the hotel name").max(200),
-  city: z.string().trim().min(1, "Enter the city").max(100),
+  city: z.string().trim().min(1, "Select a district").max(100),
   address: z.string().trim().min(1, "Enter the address").max(500),
   phone: z.string().trim().max(30),
   email: z.union([z.literal(""), z.string().trim().email("Enter a valid email")]),
@@ -76,36 +74,15 @@ function toFormValues(s: HotelSettings): FormValues {
   };
 }
 
-export function HotelSettingsForm({ access }: { access: TenantContext["access"] }) {
-  const queryClient = useQueryClient();
-  const canEdit = can(access, "settings.manage");
+export function HotelSettingsForm({ access, organizationId }: {
+  access: TenantContext["access"];
+  organizationId?: string;
+}) {
+  const queryKey = ["settings", "hotel", organizationId] as const;
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: HOTEL_SETTINGS_QUERY_KEY,
+    queryKey,
     queryFn: () => api.get<HotelSettings>("/api/settings/hotel"),
   });
-
-  const {
-    register,
-    control,
-    handleSubmit,
-    reset,
-    formState: { errors, isSubmitting, isDirty },
-  } = useForm<FormValues>({ resolver: zodResolver(schema) });
-
-  React.useEffect(() => {
-    if (data) reset(toFormValues(data));
-  }, [data, reset]);
-
-  async function onSubmit(values: FormValues) {
-    try {
-      const saved = await api.patch<HotelSettings>("/api/settings/hotel", values);
-      queryClient.setQueryData(HOTEL_SETTINGS_QUERY_KEY, saved);
-      reset(toFormValues(saved));
-      toast.success("Settings saved.");
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't save settings. Please try again.");
-    }
-  }
 
   if (isLoading) return <Skeleton className="h-96 w-full" />;
   if (isError || !data) {
@@ -121,6 +98,38 @@ export function HotelSettingsForm({ access }: { access: TenantContext["access"] 
         />
       </Card>
     );
+  }
+
+  return <HotelProfileEditor access={access} data={data} queryKey={queryKey} />;
+}
+
+function HotelProfileEditor({ access, data, queryKey }: {
+  access: TenantContext["access"];
+  data: HotelSettings;
+  queryKey: readonly unknown[];
+}) {
+  const queryClient = useQueryClient();
+  const canEdit = can(access, "settings.manage");
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting, isDirty },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: toFormValues(data),
+  });
+
+  async function onSubmit(values: FormValues) {
+    try {
+      const saved = await api.patch<HotelSettings>("/api/settings/hotel", values);
+      queryClient.setQueryData(queryKey, saved);
+      reset(toFormValues(saved));
+      toast.success("Settings saved.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't save settings. Please try again.");
+    }
   }
 
   return (
@@ -144,9 +153,15 @@ export function HotelSettingsForm({ access }: { access: TenantContext["access"] 
               <FormField label="Hotel name" error={errors.name?.message} required>
                 <Input {...register("name")} />
               </FormField>
-              <FormField label="City" error={errors.city?.message} required>
-                <Input {...register("city")} />
-              </FormField>
+              <Controller
+                control={control}
+                name="city"
+                render={({ field }) => (
+                  <FormField label="District" error={errors.city?.message} required>
+                    <DistrictCombobox {...field} onChange={(value) => field.onChange(value ?? "")} disabled={!canEdit} />
+                  </FormField>
+                )}
+              />
               <div className="sm:col-span-2">
                 <FormField label="Address" error={errors.address?.message} required>
                   <Input {...register("address")} />
@@ -266,7 +281,7 @@ export function HotelSettingsForm({ access }: { access: TenantContext["access"] 
           key={`${data.maxDiscountPercent}:${data.cashVarianceThreshold}`}
           maxDiscountPercent={data.maxDiscountPercent}
           cashVarianceThreshold={data.cashVarianceThreshold}
-          queryKey={HOTEL_SETTINGS_QUERY_KEY}
+          queryKey={queryKey}
         />
       )}
     </div>

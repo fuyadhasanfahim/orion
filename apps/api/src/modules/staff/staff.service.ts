@@ -4,10 +4,12 @@ import { AppError } from "../../core/errors.js";
 import {
     sendInvitation,
     deriveInvitationStatus,
+    staffInvitationUrl,
     resendInvitationToken,
     revokeInvitationById,
     deleteInvitationById,
 } from "../invitations/invitation.service.js";
+import { syncCheckInPeriod } from "../employees/check-in.service.js";
 import type {
     InvitationStatusFilter,
     InviteStaffInput,
@@ -129,7 +131,7 @@ export async function inviteStaffMember(
     // (distinct from the platform-owner flow's silent revoke-and-replace,
     // which stays exactly as-is for its own re-invite feature).
     const pending = await prisma.invitation.findFirst({
-        where: { organizationId, email: input.email, type: "TENANT_MEMBER", status: "PENDING" },
+        where: { organizationId, email: input.email, type: "TENANT_MEMBER", status: "PENDING", expiresAt: { gte: new Date() } },
         select: { id: true },
     });
     if (pending) {
@@ -317,6 +319,24 @@ export async function resendStaffInvitation(
     return { email: invitation.email };
 }
 
+export async function editStaffInvitation(organizationId: string, invitationId: string, role: InviteStaffInput["role"]) {
+    const invitation = await findOwnedTenantInvitation(organizationId, invitationId);
+    const result = await prisma.invitation.updateMany({
+        where: { id: invitation.id, status: "PENDING", expiresAt: { gte: new Date() } },
+        data: { role },
+    });
+    if (!result.count) throw new AppError(409, "Only pending invitations can be edited.");
+    return { email: invitation.email, role };
+}
+
+export async function getStaffInvitationLink(organizationId: string, invitationId: string) {
+    const invitation = await findOwnedTenantInvitation(organizationId, invitationId);
+    if (deriveInvitationStatus(invitation) !== "PENDING") {
+        throw new AppError(409, "Only pending invitations have an active link.");
+    }
+    return { url: staffInvitationUrl(invitation) };
+}
+
 export async function revokeStaffInvitation(
     organizationId: string,
     invitationId: string,
@@ -393,6 +413,13 @@ export async function removeStaff(
     userId: string,
 ): Promise<StaffDetail> {
     const membership = await findManageableMember(organizationId, actor, userId);
-    await prisma.organizationMembership.delete({ where: { id: membership.id } });
+    await prisma.$transaction(async (tx) => {
+        const employee = await tx.employee.findUnique({ where: { membershipId: membership.id }, select: { id: true } });
+        if (employee) {
+            const unlinked = await tx.employee.update({ where: { id: employee.id }, data: { membershipId: null } });
+            await syncCheckInPeriod(tx, unlinked);
+        }
+        await tx.organizationMembership.delete({ where: { id: membership.id } });
+    });
     return toListItem(membership);
 }

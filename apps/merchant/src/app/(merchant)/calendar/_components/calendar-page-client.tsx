@@ -187,7 +187,6 @@ export function CalendarPageClient({ access, onBook }: {
                     <div
                       key={date}
                       aria-current={date === today ? "date" : undefined}
-                      title={formatCalendarDate(date)}
                       className={cn(
                         "border-r border-border px-1 py-1.5 text-center text-xs last:border-r-0",
                         weekday(date) >= 5 && "bg-muted/50",
@@ -270,7 +269,7 @@ export function CalendarPageClient({ access, onBook }: {
                       .map((b) => (
                         <div
                           key={b.id}
-                          title={`Maintenance: ${b.reason} (${formatCalendarDate(b.startDate)} – ${formatCalendarDate(b.endDate)})`}
+                          aria-label={`Maintenance: ${b.reason} (${formatCalendarDate(b.startDate)} – ${formatCalendarDate(b.endDate)})`}
                           style={{ ...span(b.startDate, b.endDate), gridRow: 1 }}
                           className={cn(
                             "z-10 mx-px flex items-center gap-1 overflow-hidden rounded-md border border-destructive/40 bg-destructive/15 px-1.5 text-xs text-destructive",
@@ -298,7 +297,7 @@ export function CalendarPageClient({ access, onBook }: {
                             }}
                             onDragEnd={finishDrag}
                             onClick={() => setDetailId(s.id)}
-                            title={`${s.guestName} · ${RESERVATION_STATUS_LABEL[s.status]} · ${formatCalendarDate(s.checkInDate)} → ${formatCalendarDate(s.checkOutDate)}`}
+                            aria-label={`${s.guestName} · ${RESERVATION_STATUS_LABEL[s.status]} · ${formatCalendarDate(s.checkInDate)} → ${formatCalendarDate(s.checkOutDate)}`}
                             style={{ ...span(s.checkInDate, s.checkOutDate), gridRow: 1 }}
                             className={cn(
                               "z-10 mx-px flex min-w-0 items-center gap-1 rounded-md border px-1.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

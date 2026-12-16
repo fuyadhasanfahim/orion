@@ -121,12 +121,10 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
                     {reservation.roomNumber}
                     {/* Only upcoming arrivals care whether the room is ready yet. */}
                     {reservation.status === "CONFIRMED" && !isRoomReadyForCheckIn(reservation.roomStatus) && (
-                      <Badge
-                        variant={ROOM_STATUS_VARIANT[reservation.roomStatus]}
-                        title="Room must be Clean or Inspected before check-in"
-                      >
-                        {ROOM_STATUS_LABEL[reservation.roomStatus]}
-                      </Badge>
+                      <div>
+                        <Badge variant={ROOM_STATUS_VARIANT[reservation.roomStatus]}>{ROOM_STATUS_LABEL[reservation.roomStatus]}</Badge>
+                        <span className="sr-only">Room must be clean or inspected before check-in.</span>
+                      </div>
                     )}
                   </div>
                 </TableCell>

@@ -1,90 +1,33 @@
 "use client";
 
-import { Eye, MoreVertical, RotateCcw, Ban, Trash2 } from "lucide-react";
-import { Button } from "@orion/ui/button";
-import {
-  Dropdown,
-  DropdownTrigger,
-  DropdownContent,
-  DropdownItem,
-} from "@orion/ui/dropdown";
-import type { StaffInvitationListItem } from "./types";
+import { Ban, Eye, Link2, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { IconButton } from "@orion/ui/icon-button";
+import type { StaffInvitationListItem } from "./types";
 
-// Status -> available mutation actions. View is always available; Resend/
-// Revoke/Delete depend on the invitation's current status (and, for the
-// menu to render at all, on the viewer being allowed to manage invitations —
-// see staff.schema.ts / require-tenant-context.ts's requireStaffInvitationAccess
-// for the matching backend rule this only mirrors).
-function canResend(status: StaffInvitationListItem["status"]): boolean {
-  return status !== "ACCEPTED";
-}
-function canRevoke(status: StaffInvitationListItem["status"]): boolean {
-  return status === "PENDING";
-}
-function canDelete(status: StaffInvitationListItem["status"]): boolean {
-  return status === "REVOKED";
-}
-
-export function InvitationRowActions({
-  invitation,
-  canManage,
-  busy,
-  onView,
-  onResend,
-  onRevoke,
-  onDelete,
-}: {
+export function InvitationRowActions({ invitation, canManage, busy, onView, onEdit, onCopy, onResend, onRevoke, onDelete }: {
   invitation: StaffInvitationListItem;
   canManage: boolean;
   busy: boolean;
   onView: () => void;
+  onEdit: () => void;
+  onCopy: () => void;
   onResend: () => void;
   onRevoke: () => void;
   onDelete: () => void;
 }) {
-  const showMenu =
-    canManage &&
-    (canResend(invitation.status) || canRevoke(invitation.status) || canDelete(invitation.status));
-
+  const pending = invitation.status === "PENDING";
+  const email = invitation.email;
   return (
-    <div className="flex items-center justify-end gap-1">
-      <IconButton label="View details" icon={<Eye />} onClick={onView} />
-      {showMenu && (
-        <Dropdown>
-          <DropdownTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-muted-foreground hover:text-foreground"
-              aria-label={`More actions for ${invitation.email}`}
-              title="More actions"
-              disabled={busy}
-            >
-              <MoreVertical />
-            </Button>
-          </DropdownTrigger>
-          <DropdownContent align="end">
-            {canResend(invitation.status) && (
-              <DropdownItem onSelect={onResend}>
-                <RotateCcw />
-                Resend
-              </DropdownItem>
-            )}
-            {canRevoke(invitation.status) && (
-              <DropdownItem onSelect={onRevoke}>
-                <Ban />
-                Revoke
-              </DropdownItem>
-            )}
-            {canDelete(invitation.status) && (
-              <DropdownItem destructive onSelect={onDelete}>
-                <Trash2 />
-                Delete
-              </DropdownItem>
-            )}
-          </DropdownContent>
-        </Dropdown>
+    <div className="flex items-center justify-end gap-1" role="group" aria-label={`Actions for ${email}`}>
+      <IconButton label={`View invitation for ${email}`} tooltip="View" icon={<Eye />} onClick={onView} />
+      {canManage && (
+        <>
+          <IconButton label={`Edit invitation for ${email}`} tooltip="Edit" icon={<Pencil />} disabled={!pending || busy} onClick={onEdit} />
+          <IconButton label={`Copy link for ${email}`} tooltip="Copy link" icon={<Link2 />} disabled={!pending || busy} onClick={onCopy} />
+          <IconButton label={`Resend invitation to ${email}`} tooltip="Resend" icon={<RotateCcw />} disabled={invitation.status === "ACCEPTED" || busy} onClick={onResend} />
+          <IconButton label={`Revoke invitation for ${email}`} tooltip="Revoke" icon={<Ban />} disabled={!pending || busy} onClick={onRevoke} />
+          <IconButton label={`Delete invitation for ${email}`} tooltip="Delete" icon={<Trash2 />} disabled={invitation.status !== "REVOKED" || busy} onClick={onDelete} />
+        </>
       )}
     </div>
   );

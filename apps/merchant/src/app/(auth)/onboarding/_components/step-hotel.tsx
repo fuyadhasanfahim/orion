@@ -7,16 +7,14 @@ import { z } from "zod";
 import { Button } from "@orion/ui/button";
 import { Input } from "@orion/ui/input";
 import { FormField } from "@orion/ui/form-field";
-import { Combobox } from "@orion/ui/combobox";
+import { DistrictCombobox } from "@/components/district-combobox";
 import { Alert } from "@orion/ui/alert";
-import { BANGLADESH_CITIES, MARKET_COUNTRY } from "@/lib/onboarding-data";
+import { MARKET_COUNTRY } from "@/lib/onboarding-data";
 import { api, ApiError } from "@orion/shared/api/client";
-
-const CITY_OPTIONS = BANGLADESH_CITIES.map((city) => ({ value: city, label: city }));
 
 const hotelSchema = z.object({
   name: z.string().trim().min(2, "Enter your hotel's name").max(120),
-  city: z.string().min(1, "Select a city"),
+  city: z.string().min(1, "Select a district"),
   address: z.string().trim().min(4, "Enter the address").max(300),
   phone: z
     .string()
@@ -63,23 +61,15 @@ export function StepHotel({ token, onCreated }: { token?: string; onCreated: (na
         <FormField label="Country" description="Orion serves Bangladesh.">
           <Input value={MARKET_COUNTRY} disabled />
         </FormField>
-        <FormField label="City" error={errors.city?.message} required>
-          <Controller
-            control={control}
-            name="city"
-            render={({ field }) => (
-              <Combobox
-                options={CITY_OPTIONS}
-                value={field.value}
-                onChange={(value) => field.onChange(value ?? "")}
-                placeholder="Select a city…"
-                searchPlaceholder="Search cities…"
-                invalid={Boolean(errors.city)}
-                clearable={false}
-              />
-            )}
-          />
-        </FormField>
+        <Controller
+          control={control}
+          name="city"
+          render={({ field }) => (
+            <FormField label="District" error={errors.city?.message} required>
+              <DistrictCombobox {...field} onChange={(value) => field.onChange(value ?? "")} />
+            </FormField>
+          )}
+        />
       </div>
 
       <FormField label="Address" error={errors.address?.message} required>

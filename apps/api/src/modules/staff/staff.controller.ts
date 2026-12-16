@@ -1,5 +1,5 @@
-import { Controller, Get, Post, Patch, Delete, Req, HttpCode } from "@nestjs/common";
-import type { Request } from "express";
+import { Controller, Get, Post, Patch, Delete, Req, Res, HttpCode } from "@nestjs/common";
+import type { Request, Response } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
 import { ScopedController } from "../../core/scoped.controller.js";
 import { requireStaffCapacity } from "../../middlewares/require-plan.js";
@@ -14,6 +14,7 @@ import {
     staffListQuerySchema,
     staffIdParamSchema,
     inviteStaffSchema,
+    staffInvitableRoleSchema,
     staffInvitationListQuerySchema,
     invitationIdParamSchema,
     updateStaffRoleSchema,
@@ -23,6 +24,8 @@ import {
     getStaff,
     inviteStaffMember,
     listStaffInvitations,
+    editStaffInvitation,
+    getStaffInvitationLink,
     resendStaffInvitation,
     revokeStaffInvitation,
     deleteStaffInvitation,
@@ -62,6 +65,31 @@ export class StaffController extends ScopedController {
             summary: `Invited ${input.email} as ${input.role.toLowerCase()}`,
         });
         return { message: "Invitation sent" };
+    }
+
+    @Patch("invitations/:id")
+    @UseRequestGuards(requireStaffInvitationAccess)
+    async editStaffInvitation(@Req() req: Request) {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { id } = invitationIdParamSchema.parse(req.params);
+        const role = staffInvitableRoleSchema.parse(req.body?.role);
+        const edited = await editStaffInvitation(organizationId, id, role);
+        await logActivity(req, {
+            action: "team.invitation_updated",
+            category: "team",
+            entityId: id,
+            summary: `Changed the invitation for ${edited.email} to ${roleLabel(edited.role)}`,
+        });
+        return edited;
+    }
+
+    @Get("invitations/:id/link")
+    @UseRequestGuards(requireStaffInvitationAccess)
+    async staffInvitationLink(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+        const { organizationId } = (req as TenantScopedRequest).tenant;
+        const { id } = invitationIdParamSchema.parse(req.params);
+        res.setHeader("Cache-Control", "no-store");
+        return getStaffInvitationLink(organizationId, id);
     }
 
     @Post("invitations/:id/resend")

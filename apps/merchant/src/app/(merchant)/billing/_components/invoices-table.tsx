@@ -100,9 +100,10 @@ export function InvoicesTable() {
                 <TableCell className="text-right">{formatMoney(invoice.paid)}</TableCell>
                 <TableCell className="text-right">
                   {invoice.voided ? (
-                    <Badge variant="neutral" title={invoice.voided.reason}>
-                      Void
-                    </Badge>
+                    <div>
+                      <Badge variant="neutral">Void</Badge>
+                      <p className="mt-1 ml-auto max-w-48 whitespace-normal text-xs text-muted-foreground">{invoice.voided.reason}</p>
+                    </div>
                   ) : balance === 0 ? (
                     <Badge variant="success" dot>
                       Paid

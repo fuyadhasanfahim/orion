@@ -1,4 +1,4 @@
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { redis } from "../../lib/redis.js";
@@ -11,6 +11,7 @@ import { APIError } from "better-auth/api";
 import type { InvitationStatus, TenantRole } from "../../generated/prisma/enums.js";
 import type { InvitationType, InvitationValidation } from "./invitation.types.js";
 import type { SetupTenantInvitationInput } from "./invitation.schema.js";
+import { linkEmployeeAccount } from "../employees/employee.service.js";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -24,6 +25,31 @@ function hashToken(token: string): string {
 function generateInvitationToken(): { token: string; tokenHash: string } {
     const token = randomBytes(32).toString("base64url");
     return { token, tokenHash: hashToken(token) };
+}
+
+// The emailed token stays hashed. A signed copy link is bound to the same
+// invitation and current token hash, so resend rotates both links together.
+function copySignature(id: string, tokenHash: string): string {
+    return createHmac("sha256", env.BETTER_AUTH_SECRET)
+        .update(`orion.staff-invitation-copy:${id}:${tokenHash}`)
+        .digest("base64url");
+}
+
+export function staffInvitationUrl(invitation: { id: string; tokenHash: string }): string {
+    const token = `copy.${invitation.id}.${copySignature(invitation.id, invitation.tokenHash)}`;
+    return `${env.FRONTEND_URL}/invitation?token=${encodeURIComponent(token)}`;
+}
+
+async function findInvitationByToken(token: string) {
+    const copy = /^copy\.([a-z0-9]{1,40})\.([A-Za-z0-9_-]{43})$/.exec(token);
+    const invitation = await prisma.invitation.findUnique({
+        where: copy ? { id: copy[1] } : { tokenHash: hashToken(token) },
+        include: { organization: { select: { name: true } } },
+    });
+    if (!copy) return invitation;
+    if (!invitation || invitation.type !== "TENANT_MEMBER") return null;
+    const expected = Buffer.from(copySignature(invitation.id, invitation.tokenHash));
+    return timingSafeEqual(expected, Buffer.from(copy[2]!)) ? invitation : null;
 }
 
 function cooldownKey(email: string): string {
@@ -51,9 +77,16 @@ export async function sendInvitation(
     }
 
     const { token, tokenHash } = generateInvitationToken();
-    const expiresAt = new Date(Date.now() + env.INVITATION_TOKEN_TTL_HOURS * 60 * 60 * 1000);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + env.INVITATION_TOKEN_TTL_HOURS * 60 * 60 * 1000);
 
     await prisma.$transaction(async (tx) => {
+        if (tenant) {
+            await tx.invitation.updateMany({
+                where: { email, type, organizationId: tenant.organizationId, status: "PENDING", expiresAt: { lt: now } },
+                data: { status: "EXPIRED" },
+            });
+        }
         // Scoped by organizationId when present (TENANT_MEMBER) — without
         // this, inviting the same email into a *different* organization
         // would silently revoke another organization's still-pending
@@ -117,10 +150,7 @@ export function deriveInvitationStatus(invitation: {
 }
 
 export async function validateInvitation(token: string): Promise<InvitationValidation> {
-    const invitation = await prisma.invitation.findUnique({
-        where: { tokenHash: hashToken(token) },
-        include: { organization: { select: { name: true } } },
-    });
+    const invitation = await findInvitationByToken(token);
 
     if (!invitation) return { valid: false, reason: "invalid" };
     if (invitation.status === "REVOKED") return { valid: false, reason: "revoked" };
@@ -128,8 +158,8 @@ export async function validateInvitation(token: string): Promise<InvitationValid
 
     if (invitation.expiresAt < new Date()) {
         if (invitation.status === "PENDING") {
-            await prisma.invitation.update({
-                where: { id: invitation.id },
+            await prisma.invitation.updateMany({
+                where: { id: invitation.id, tokenHash: invitation.tokenHash, status: "PENDING", expiresAt: { lt: new Date() } },
                 data: { status: "EXPIRED" },
             });
         }
@@ -160,9 +190,7 @@ export async function acceptInvitation(
     acceptedByEmail: string,
     acceptedByUserId: string,
 ): Promise<{ organizationId: string | null }> {
-    const invitation = await prisma.invitation.findUnique({
-        where: { tokenHash: hashToken(token) },
-    });
+    const invitation = await findInvitationByToken(token);
 
     if (!invitation || invitation.status !== "PENDING" || invitation.expiresAt < new Date()) {
         throw new AppError(400, "This invitation is no longer valid");
@@ -192,7 +220,7 @@ export async function acceptInvitation(
             // platform.service.ts) — everything in this transaction rolls
             // back together if the flip loses the race.
             const result = await tx.invitation.updateMany({
-                where: { id: invitation.id, status: "PENDING" },
+                where: { id: invitation.id, tokenHash: invitation.tokenHash, role: invitation.role, status: "PENDING", expiresAt: { gte: new Date() } },
                 data: { status: "ACCEPTED", acceptedAt: new Date() },
             });
             if (result.count === 0) {
@@ -203,18 +231,20 @@ export async function acceptInvitation(
             // membership already exists is a no-op, not an error — the
             // status flip above is what actually gates this from running
             // twice in a genuine race.
-            await tx.organizationMembership.upsert({
+            const membership = await tx.organizationMembership.upsert({
                 where: { userId_organizationId: { userId: acceptedByUserId, organizationId } },
                 update: {},
                 create: { userId: acceptedByUserId, organizationId, role },
+                include: { user: { select: { name: true, email: true } } },
             });
+            await linkEmployeeAccount(tx, membership, membership.user);
         });
         return { organizationId };
     }
 
     // LEGACY / any other type: existing behavior unchanged.
     const result = await prisma.invitation.updateMany({
-        where: { id: invitation.id, status: "PENDING" },
+        where: { id: invitation.id, tokenHash: invitation.tokenHash, role: invitation.role, status: "PENDING", expiresAt: { gte: new Date() } },
         data: { status: "ACCEPTED", acceptedAt: new Date() },
     });
     if (result.count === 0) {
@@ -238,6 +268,7 @@ export async function resendInvitationToken(invitation: {
     type: InvitationType;
     organizationId: string | null;
     role: TenantRole | null;
+    tokenHash: string;
 }): Promise<void> {
     const onCooldown = await redis.get(cooldownKey(invitation.email));
     if (onCooldown) {
@@ -255,10 +286,11 @@ export async function resendInvitationToken(invitation: {
     // ACCEPTED is rejected before this is ever called) — this is what makes
     // "revoke -> resend" produce a valid invitation again without a second
     // row, per the invitation directory's resend contract.
-    await prisma.invitation.update({
-        where: { id: invitation.id },
+    const updated = await prisma.invitation.updateMany({
+        where: { id: invitation.id, tokenHash: invitation.tokenHash, role: invitation.role, status: { not: "ACCEPTED" } },
         data: { tokenHash, expiresAt, status: "PENDING" },
     });
+    if (!updated.count) throw new AppError(409, "This invitation changed. Refresh and try again.");
 
     await redis.set(cooldownKey(invitation.email), "1", "EX", RESEND_COOLDOWN_SECONDS);
 
@@ -362,9 +394,7 @@ export async function setupTenantInvitation(
     token: string,
     input: SetupTenantInvitationInput,
 ): Promise<{ setCookies: string[] }> {
-    const invitation = await prisma.invitation.findUnique({
-        where: { tokenHash: hashToken(token) },
-    });
+    const invitation = await findInvitationByToken(token);
 
     if (!invitation || invitation.status !== "PENDING" || invitation.expiresAt < new Date()) {
         throw new AppError(400, "This invitation is no longer valid");

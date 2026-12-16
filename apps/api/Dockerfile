@@ -1,11 +1,15 @@
 # syntax=docker/dockerfile:1
 # Build the Orion API from the workspace root.
-FROM node:24-slim AS node-openssl
+FROM node:24-slim AS api-base
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl \
+    && apt-get install -y --no-install-recommends \
+        openssl ca-certificates python3-venv libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-noto-core \
+    && python3 -m venv /opt/weasyprint \
+    && /opt/weasyprint/bin/pip install --no-cache-dir --only-binary=:all: weasyprint==70.0 \
     && rm -rf /var/lib/apt/lists/*
+ENV PATH=/opt/weasyprint/bin:$PATH
 
-FROM node-openssl AS base
+FROM api-base AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
 WORKDIR /repo
@@ -34,7 +38,7 @@ CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
 FROM base AS prod-deps
 RUN pnpm --filter @orion/api install --frozen-lockfile --prod
 
-FROM node-openssl AS runtime
+FROM api-base AS runtime
 ENV NODE_ENV=production PORT=5050
 WORKDIR /app/apps/api
 COPY --from=prod-deps --chown=node:node /repo/node_modules /app/node_modules

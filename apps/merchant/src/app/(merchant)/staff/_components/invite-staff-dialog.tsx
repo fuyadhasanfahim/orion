@@ -1,135 +1,72 @@
 "use client";
 
-import { Controller, useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Mail } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@orion/ui/button";
-import { EmailInput } from "@orion/ui/input";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@orion/ui/dialog";
 import { FormField } from "@orion/ui/form-field";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@orion/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogBody,
-  DialogFooter,
-  DialogClose,
-} from "@orion/ui/dialog";
-import { toast } from "@orion/ui/toast";
-import { api, ApiError } from "@orion/shared/api/client";
-import { STAFF_QUERY_KEY } from "./staff-query";
-import { TENANT_ROLE_LABEL } from "./staff-role";
-import type { StaffInvitableRole } from "./types";
-// Also reused on /invitations (invitations-page-client.tsx) — invalidating
-// both query keys keeps whichever page is open in sync, without a second
-// invite dialog/component.
-import { INVITATIONS_QUERY_KEY } from "@/app/(merchant)/invitations/_components/invitations-query";
-import { STATS_QUERY_KEY } from "@/app/(merchant)/_components/page-stats";
+import { SearchInput } from "@orion/ui/search-input";
+import { api } from "@orion/shared/api/client";
+import { useDebouncedValue } from "@orion/shared/hooks/use-debounced-value";
+import { EMPLOYEES_QUERY_KEY, type EmployeeListResponse, type EmployeeProfile } from "./employee-query";
 
-const INVITABLE_ROLES: StaffInvitableRole[] = [
-  "MANAGER",
-  "RECEPTIONIST",
-  "HOUSEKEEPER",
-  "ACCOUNTANT",
-  "MAINTENANCE",
-];
-
-const schema = z.object({
-  email: z.string().email("Enter a valid email address"),
-  role: z.enum(INVITABLE_ROLES, { message: "Select a role" }),
-});
-
-type FormValues = z.infer<typeof schema>;
-
-const EMPTY_VALUES: FormValues = { email: "", role: "RECEPTIONIST" };
-
-export function InviteStaffDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+export function InviteStaffDialog({ organizationId, canViewPayroll, onClose, onSelect, onCreate }: {
+  organizationId: string;
+  canViewPayroll: boolean;
+  onClose: () => void;
+  onSelect: (employee: EmployeeProfile) => void;
+  onCreate: (search: string) => void;
 }) {
-  const queryClient = useQueryClient();
-  const {
-    register,
-    control,
-    handleSubmit,
-    reset,
-    formState: { errors, isSubmitting },
-  } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: EMPTY_VALUES });
-
-  function handleOpenChange(next: boolean) {
-    if (!next) reset(EMPTY_VALUES);
-    onOpenChange(next);
-  }
-
-  async function onSubmit(values: FormValues) {
-    try {
-      await api.post("/api/staff/invitations", values);
-      toast.success("Invitation sent.");
-      handleOpenChange(false);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY }),
-      ]);
-    } catch (err) {
-      const message =
-        err instanceof ApiError ? err.message : "Couldn't send the invitation. Please try again.";
-      toast.error(message);
-    }
-  }
+  const [search, setSearch] = useState("");
+  const term = search.trim();
+  const debounced = useDebouncedValue(term, 300);
+  const { data, isError, isPending, refetch } = useQuery({
+    queryKey: [...EMPLOYEES_QUERY_KEY, organizationId, "invite", canViewPayroll, debounced],
+    queryFn: () => api.get<EmployeeListResponse>(`/api/employees?${new URLSearchParams({ search: debounced, pageSize: "10" })}`),
+    enabled: debounced.length > 0 && term === debounced,
+  });
+  const employees = data?.data ?? [];
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent size="sm">
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Invite staff</DialogTitle>
-          <DialogDescription>
-            Send an invitation to join your organization with a specific role.
-          </DialogDescription>
+          <DialogDescription>Find an existing employee or add someone new.</DialogDescription>
         </DialogHeader>
-
-        <form onSubmit={handleSubmit(onSubmit)} noValidate>
-          <DialogBody className="space-y-4">
-            <FormField label="Email" error={errors.email?.message} required>
-              <EmailInput placeholder="name@example.com" prefix={<Mail />} {...register("email")} />
-            </FormField>
-            <FormField label="Role" error={errors.role?.message} required>
-              <Controller
-                control={control}
-                name="role"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger>{TENANT_ROLE_LABEL[field.value]}</SelectTrigger>
-                    <SelectContent>
-                      {INVITABLE_ROLES.map((role) => (
-                        <SelectItem key={role} value={role}>
-                          {TENANT_ROLE_LABEL[role]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </FormField>
-          </DialogBody>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="ghost">
-                Cancel
-              </Button>
-            </DialogClose>
-            <Button type="submit" loading={isSubmitting} loadingText="Sending…">
-              Send invitation
-            </Button>
-          </DialogFooter>
-        </form>
+        <DialogBody className="space-y-3">
+          <FormField label="Search employees">
+            <SearchInput maxLength={200} value={search} placeholder="Work email or mobile number" onChange={(event) => setSearch(event.target.value)} onClear={() => setSearch("")} />
+          </FormField>
+          {term && (
+            <div aria-live="polite">
+              {term !== debounced || isPending ? (
+                <p className="text-sm text-muted-foreground">Searching…</p>
+              ) : isError ? (
+                <Button size="sm" variant="outline" onClick={() => refetch()}>Retry search</Button>
+              ) : employees.length ? (
+                <ul className="divide-y divide-border">
+                  {employees.map((employee) => (
+                    <li key={employee.id} className="flex items-center justify-between gap-3 py-2">
+                      <div className="min-w-0">
+                        <p className="break-words text-sm font-medium">{employee.name}</p>
+                        <p className="break-words text-xs text-muted-foreground">{employee.email ?? employee.mobile}</p>
+                      </div>
+                      {employee.accountStatus === "NONE" ? (
+                        <Button size="sm" variant="outline" onClick={() => onSelect(employee)}>Select</Button>
+                      ) : (
+                        <span className="shrink-0 text-xs text-muted-foreground">{employee.accountStatus === "INVITED" ? "Pending" : "Has sign-in access"}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-sm text-muted-foreground">No matching employees.</p>}
+            </div>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <Button onClick={() => onCreate(term)}>Add new employee</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

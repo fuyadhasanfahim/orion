@@ -113,7 +113,7 @@ export function StepStaff({ onNext, onBack }: { onNext: () => void; onBack: () =
       </Button>
 
       <p className="text-xs text-muted-foreground">
-        Each person gets an email with a link to set up their account. You can invite more later from Team → Staff.
+        Each person gets an email with a link to set up their account. You can invite more later from HR &amp; Payroll → Invitations.
       </p>
 
       <div className="flex gap-3">

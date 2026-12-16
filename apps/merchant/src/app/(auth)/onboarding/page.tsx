@@ -1,4 +1,3 @@
-import { adminUrl } from "@orion/shared/app-urls";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthHeader } from "@orion/ui/auth/auth-header";
@@ -17,7 +16,7 @@ export default async function OnboardingPage({
   const { token } = await searchParams;
   const session = await getServerSession();
   if (!session) redirect("/sign-in");
-  if (session.user.platformRole === "SUPER_ADMIN") redirect(adminUrl("/admin"));
+  if (session.user.platformRole === "SUPER_ADMIN") redirect("/sign-in?reason=merchant-required");
 
   // Already has a hotel: finished setup (or isn't its owner) → dashboard;
   // otherwise resume at the rooms step. An invitation link for another hotel

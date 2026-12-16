@@ -30,7 +30,7 @@ function errorMessageFromBody(body: unknown, fallback: string): string {
   return fallback;
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(path: string, options: RequestOptions = {}, read?: (response: Response) => Promise<T>): Promise<T> {
   if (!API_URL) {
     throw new Error("NEXT_PUBLIC_API_URL is not configured");
   }
@@ -47,6 +47,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
+  if (res.ok && read) return read(res);
+
   const contentType = res.headers.get("content-type");
   const data: unknown = contentType?.includes("application/json") ? await res.json() : await res.text();
 
@@ -59,6 +61,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 export const api = {
   get: <T>(path: string, options?: RequestOptions) => request<T>(path, { ...options, method: "GET" }),
+  getBlob: (path: string) => request(path, { method: "GET" }, (response) => response.blob()),
   post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
     request<T>(path, { ...options, method: "POST", body }),
   put: <T>(path: string, body?: unknown, options?: RequestOptions) =>

@@ -18,6 +18,7 @@ import {
 import { toast } from "@orion/ui/toast";
 import { api, ApiError } from "@orion/shared/api/client";
 import { STATS_QUERY_KEY } from "@/app/(merchant)/_components/page-stats";
+import { EMPLOYEES_QUERY_KEY } from "./employee-query";
 import { STAFF_QUERY_KEY } from "./staff-query";
 import { TENANT_ROLE_LABEL } from "./staff-role";
 import type { StaffListItem, TenantRole } from "./types";
@@ -56,6 +57,7 @@ export function StaffRoleDialog({
       toast.success(`${member.name} is now ${TENANT_ROLE_LABEL[selected as TenantRole].toLowerCase()}.`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: EMPLOYEES_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: ["permissions"] }),
       ]);

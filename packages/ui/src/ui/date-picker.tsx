@@ -46,6 +46,7 @@ export interface DatePickerProps {
   onChange: (value: string) => void;
   /** YYYY-MM-DD — dates before this are disabled (e.g. check-out >= check-in). */
   minDate?: string;
+  maxDate?: string;
   placeholder?: string;
   disabled?: boolean;
   // FormField clones its child with these when a label/error is present.
@@ -59,6 +60,7 @@ export function DatePicker({
   value,
   onChange,
   minDate,
+  maxDate,
   placeholder = "Select date",
   disabled,
   id,
@@ -143,7 +145,7 @@ export function DatePicker({
             const dayValue = toDateValue(day);
             const outsideMonth = !isSameMonth(day, viewMonth);
             const isSelected = selected ? isSameDay(day, selected) : false;
-            const dayDisabled = minDate ? dayValue < minDate : false;
+            const dayDisabled = (minDate !== undefined && dayValue < minDate) || (maxDate !== undefined && dayValue > maxDate);
             const todayFlag = isToday(day);
 
             return (

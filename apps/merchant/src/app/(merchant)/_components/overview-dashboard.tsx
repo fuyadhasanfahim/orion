@@ -192,7 +192,7 @@ function TodayList({ kind, today }: { kind: "arrivals" | "departures"; today: st
                       {stay.guestName}
                       {arrivals && stay.missingId && (
                         <span
-                          title="No ID on the guest profile — collect NID or passport at check-in"
+                          aria-label="No ID on the guest profile — collect NID or passport at check-in"
                           className="rounded bg-warning/15 px-1 text-[10px] font-semibold text-warning"
                         >
                           No ID
@@ -354,7 +354,7 @@ function RoomBoard() {
                       <Link
                         key={room.id}
                         href="/housekeeping"
-                        title={`Room ${room.roomNumber} · ${room.roomType.name} · ${ROOM_STATUS_LABEL[room.status]}${occupancy.occupied ? " · Occupied" : ""}`}
+                        aria-label={`Room ${room.roomNumber} · ${room.roomType.name} · ${ROOM_STATUS_LABEL[room.status]}${occupancy.occupied ? " · Occupied" : ""}`}
                         className={cn(
                           "relative flex h-11 w-16 items-center justify-center rounded-lg border text-sm font-semibold tabular-nums outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring",
                           TILE[room.status],

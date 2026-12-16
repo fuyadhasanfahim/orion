@@ -9,6 +9,7 @@ import { canReadBilling } from "@orion/shared/billing";
 import { MobileSidebar } from "@orion/ui/layout/mobile-sidebar";
 import { NotificationsButton } from "@orion/ui/layout/notifications-button";
 import { AccountMenu } from "@orion/ui/layout/account-menu";
+import { CheckInButton } from "./check-in-button";
 import { Breadcrumb } from "./breadcrumb";
 import { navForAccess } from "./nav-config";
 import { PlatformViewBanner } from "./platform-view-banner";
@@ -47,6 +48,7 @@ export function Header({
         <PlatformViewBanner organizationName={organization.name} />
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        {access.mode === "TENANT" && <CheckInButton organizationId={organization.id} userId={user.id} />}
         <NotificationsButton />
         <AccountMenu
           name={user.name}

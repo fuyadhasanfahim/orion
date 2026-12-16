@@ -28,7 +28,13 @@ export type Permission =
   | "reports.view"
   | "staff.invite"
   | "staff.manage"
-  | "settings.manage";
+  | "settings.manage"
+  | "payroll.view"
+  | "payroll.manage"
+  | "payroll.approve"
+  | "payroll.pay"
+  | "accounting.view"
+  | "accounting.manage";
 
 export function can(access: { permissions?: readonly string[] }, permission: Permission): boolean {
   return access.permissions?.includes(permission) ?? false;

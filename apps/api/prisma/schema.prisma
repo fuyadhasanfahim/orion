@@ -180,6 +180,8 @@ model Organization {
   updatedAt DateTime @updatedAt
 
   memberships          OrganizationMembership[]
+  employees            Employee[]
+  operatingExpenses    OperatingExpense[]
   roomTypes            RoomType[]
   rooms                Room[]
   guests               Guest[]
@@ -204,6 +206,32 @@ model Organization {
   @@map("organization")
 }
 
+enum ExpenseCategory {
+  SUPPLIES
+  UTILITIES
+  MAINTENANCE
+  RENT
+  OTHER
+}
+
+model OperatingExpense {
+  id             String          @id @default(cuid())
+  organizationId String
+  requestId      String          @db.Uuid
+  category       ExpenseCategory
+  paidOn         DateTime        @db.Date
+  amount         Decimal         @db.Decimal(12, 2)
+  description    String          @db.VarChar(160)
+  reference      String?         @db.VarChar(120)
+  recordedById   String
+  createdAt      DateTime        @default(now())
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, requestId])
+  @@index([organizationId, paidOn])
+  @@map("operating_expense")
+}
+
 model OrganizationMembership {
   id             String       @id @default(cuid())
   organizationId String
@@ -215,11 +243,115 @@ model OrganizationMembership {
   updatedAt      DateTime     @updatedAt
 
   permissionOverrides MemberPermission[]
+  employee            Employee?
 
   @@unique([userId, organizationId])
   @@index([organizationId])
   @@index([userId])
   @@map("organization_membership")
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  INACTIVE
+}
+
+model Employee {
+  id               String                  @id @default(cuid())
+  organizationId   String
+  membershipId     String?                 @unique
+  name             String
+  email            String?
+  mobile           String?
+  department       String?
+  designation      String?
+  employmentStatus EmploymentStatus        @default(ACTIVE)
+  requireCheckIn    Boolean                 @default(false)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  organization     Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership       OrganizationMembership? @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+  payrollMonths    EmployeePayrollMonth[]
+  salaries         EmployeeSalary[]
+  attendance       EmployeeAttendance[]
+  checkInPeriods   EmployeeCheckInPeriod[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId, name])
+  @@map("employee")
+}
+
+model EmployeeCheckInPeriod {
+  employeeId String
+  startDate  DateTime @db.Date
+  endDate    DateTime? @db.Date
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@id([employeeId, startDate])
+  @@map("employee_check_in_period")
+}
+
+model EmployeeSalary {
+  employeeId     String
+  effectiveDate  DateTime @db.Date
+  baseSalary     Decimal  @db.Decimal(12, 2)
+  employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@id([employeeId, effectiveDate])
+  @@map("employee_salary")
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  LEAVE
+}
+
+model EmployeeAttendance {
+  employeeId String
+  date       DateTime         @db.Date
+  status     AttendanceStatus
+  checkedInAt DateTime?
+  employee   Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@id([employeeId, date])
+  @@map("employee_attendance")
+}
+
+enum PayrollStatus {
+  DRAFT
+  REVIEWED
+  APPROVED
+  PAID
+}
+
+model EmployeePayrollMonth {
+  employeeId    String
+  month         String   @db.Char(7)
+  baseSalary    Decimal  @db.Decimal(12, 2)
+  allowances    Decimal  @db.Decimal(12, 2)
+  deductions    Decimal  @db.Decimal(12, 2)
+  employeeName  String
+  department    String?
+  designation   String?
+  hotelName     String
+  status        PayrollStatus @default(DRAFT)
+  revision      Int           @default(1)
+  reviewedAt    DateTime?
+  reviewedBy    String?
+  approvedAt    DateTime?
+  approvedBy    String?
+  paidAt        DateTime?
+  paidBy        String?
+  paymentReference String?    @db.VarChar(120)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@id([employeeId, month])
+  @@map("employee_payroll_month")
 }
 
 model Verification {

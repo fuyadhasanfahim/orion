@@ -108,10 +108,8 @@ export function OpenFoliosTable({ access }: { access: TenantContext["access"] })
                             <CheckCircle2 className="size-3" /> Ready to invoice
                           </span>
                         ) : (
-                          <span className="text-xs text-muted-foreground" title={folio.invoiceBlockedReason}>
-                            {status === "PENDING" || status === "CONFIRMED"
-                              ? "Invoice after check-in"
-                              : "Nothing to bill yet"}
+                          <span className="text-xs text-muted-foreground">
+                            {folio.invoiceBlockedReason}
                           </span>
                         )}
                       </div>

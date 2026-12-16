@@ -6,6 +6,7 @@ import { PLAN_LIMITS, exceedsLimit } from "../../lib/plans.js";
 import { normalizeBangladeshPhone } from "../../lib/phone.js";
 import { slugify } from "../platform/platform.service.js";
 import type { CreateHotelInput, QuickRoomsInput } from "./onboarding.schema.js";
+import { linkEmployeeAccount } from "../employees/employee.service.js";
 
 // Self-serve setup for someone who signed up on their own (no Super Admin
 // invitation): create the hotel on a free trial, add rooms in one go, finish.
@@ -22,24 +23,40 @@ export async function createSelfServeHotel(userId: string, platformRole: string,
     const owned = await prisma.organizationMembership.count({ where: { userId, role: "OWNER" } });
     if (owned > 0) throw new AppError(409, "You already own a hotel on Orion. Contact Orion support to add another one.");
 
-    const organization = await prisma.organization.create({
-        data: {
-            name: input.name,
-            slug: slugify(input.name),
-            city: input.city,
-            address: input.address,
-            phone: normalizeBangladeshPhone(input.phone),
-            plan: "TRIAL",
-            subscriptionStatus: "TRIALING",
-            currentPeriodEnd: new Date(Date.now() + settings.trialDays * 86_400_000),
-            memberships: { create: { userId, role: "OWNER" } },
-        },
+    const organization = await prisma.$transaction(async (tx) => {
+        const created = await tx.organization.create({
+            data: {
+                name: input.name,
+                slug: slugify(input.name),
+                city: input.city,
+                address: input.address,
+                phone: normalizeBangladeshPhone(input.phone),
+                plan: "TRIAL",
+                subscriptionStatus: "TRIALING",
+                currentPeriodEnd: new Date(Date.now() + settings.trialDays * 86_400_000),
+            },
+        });
+        const owner = await tx.organizationMembership.create({
+            data: { organizationId: created.id, userId, role: "OWNER" },
+            include: { user: { select: { name: true, email: true } } },
+        });
+        await linkEmployeeAccount(tx, owner, owner.user);
+        return created;
     });
     return { organizationId: organization.id, trialEndsAt: organization.currentPeriodEnd?.toISOString() ?? null };
 }
 
 export async function addQuickRooms(organizationId: string, plan: keyof typeof PLAN_LIMITS, input: QuickRoomsInput) {
-    const adding = input.roomTypes.reduce((sum, t) => sum + t.roomCount, 0);
+    const types = input.roomTypes.map((type) => {
+        if ("rooms" in type) return type;
+        const { roomCount, firstRoomNumber, ...metadata } = type;
+        const rooms = Array.from({ length: roomCount }, (_, index) => {
+            const number = firstRoomNumber + index;
+            return { roomNumber: String(number), floor: Math.floor(number / 100) };
+        });
+        return { ...metadata, rooms };
+    });
+    const adding = types.reduce((sum, type) => sum + type.rooms.length, 0);
     const existing = await prisma.room.count({ where: { organizationId } });
     const limit = exceedsLimit(PLAN_LIMITS[plan].maxRooms, existing, adding);
     if (limit !== null) {
@@ -51,29 +68,20 @@ export async function addQuickRooms(organizationId: string, plan: keyof typeof P
         );
     }
 
-    const numbers = input.roomTypes.flatMap((t) =>
-        Array.from({ length: t.roomCount }, (_, i) => String(t.firstRoomNumber + i)),
-    );
-    const clash = numbers.find((n, i) => numbers.indexOf(n) !== i);
-    if (clash) throw new AppError(422, `Room ${clash} appears twice — give each room type its own number range.`);
+    const labels = new Set<string>();
+    for (const { roomNumber } of types.flatMap((type) => type.rooms)) {
+        if (labels.has(roomNumber)) throw new AppError(422, `Room ${roomNumber} appears twice. Use a unique label for each room.`);
+        labels.add(roomNumber);
+    }
 
     try {
         await prisma.$transaction(async (tx) => {
-            for (const t of input.roomTypes) {
+            for (const t of types) {
                 const type = await tx.roomType.create({
                     data: { organizationId, name: t.name, capacity: t.capacity, basePrice: t.basePrice },
                 });
                 await tx.room.createMany({
-                    data: Array.from({ length: t.roomCount }, (_, i) => {
-                        const number = t.firstRoomNumber + i;
-                        return {
-                            organizationId,
-                            roomTypeId: type.id,
-                            roomNumber: String(number),
-                            // 101 → floor 1, 1205 → floor 12; small numbers are ground floor.
-                            floor: number >= 100 ? Math.floor(number / 100) : 0,
-                        };
-                    }),
+                    data: t.rooms.map((room) => ({ ...room, organizationId, roomTypeId: type.id })),
                 });
             }
         });

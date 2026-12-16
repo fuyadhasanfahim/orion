@@ -1,8 +1,7 @@
 "use client";
 
-import * as React from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, UserCog, UserMinus, UsersRound } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { UsersRound } from "lucide-react";
 import { Card } from "@orion/ui/card";
 import {
   Table,
@@ -19,65 +18,21 @@ import { PageError } from "@orion/ui/alert";
 import { Button } from "@orion/ui/button";
 import { SearchInput } from "@orion/ui/search-input";
 import { TablePagination, useTablePagination } from "@orion/ui/pagination";
-import { api, ApiError } from "@orion/shared/api/client";
+import { api } from "@orion/shared/api/client";
+import { StaffMemberActions, type StaffManageContext } from "./staff-member-actions";
 import { STAFF_QUERY_KEY } from "./staff-query";
-import { StaffDetailDialog } from "./staff-detail-dialog";
 import { TENANT_ROLE_LABEL } from "./staff-role";
-import type { StaffListItem, StaffListResponse } from "./types";
-import { IconButton } from "@orion/ui/icon-button";
+import type { StaffListResponse } from "./types";
 import { useDebouncedValue } from "@orion/shared/hooks/use-debounced-value";
-import { ConfirmModal } from "@orion/ui/modal";
-import { toast } from "@orion/ui/toast";
-import { STATS_QUERY_KEY } from "@/app/(merchant)/_components/page-stats";
-import { StaffRoleDialog } from "./staff-role-dialog";
 
-
-export interface StaffManageContext {
-  canManage: boolean;
-  isOwner: boolean;
-  currentUserId: string;
-}
-
-export function StaffTable({ manage }: { manage: StaffManageContext }) {
-  const queryClient = useQueryClient();
-  const [changingRole, setChangingRole] = React.useState<StaffListItem | null>(null);
-  const [removing, setRemoving] = React.useState<StaffListItem | null>(null);
-  const [removeBusy, setRemoveBusy] = React.useState(false);
-
-  // Mirrors staff.service guards: never the owner or yourself, and the
-  // admin tier only for the owner.
-  const manageable = (m: StaffListItem) =>
-    manage.canManage &&
-    m.role !== "OWNER" &&
-    m.id !== manage.currentUserId &&
-    (m.role !== "ADMIN" || manage.isOwner);
-
-  async function handleRemove() {
-    if (!removing) return;
-    setRemoveBusy(true);
-    try {
-      await api.delete(`/api/staff/${removing.id}`);
-      toast.success(`${removing.name} was removed from the hotel.`);
-      setRemoving(null);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
-      ]);
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't remove this staff member.");
-    } finally {
-      setRemoveBusy(false);
-    }
-  }
-
+export function StaffTable({ organizationId, manage }: { organizationId: string; manage: StaffManageContext }) {
   const table = useTablePagination();
   const { page, pageSize, params, setFilters } = table;
   const search = (params.get("search") ?? "").slice(0, 200);
-  const [viewingId, setViewingId] = React.useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(search, 400);
 
   const { data, isLoading, isError, refetch, isFetching, isPlaceholderData } = useQuery({
-    queryKey: [...STAFF_QUERY_KEY, { search: debouncedSearch, page, pageSize }],
+    queryKey: [...STAFF_QUERY_KEY, organizationId, { search: debouncedSearch, page, pageSize }],
     queryFn: () => {
       const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (debouncedSearch) params.set("search", debouncedSearch);
@@ -147,13 +102,7 @@ export function StaffTable({ manage }: { manage: StaffManageContext }) {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center justify-end gap-1">
-                      <IconButton label="View details" icon={<Eye />} onClick={() => setViewingId(member.id)} />
-                      {manageable(member) && (
-                        <>
-                          <IconButton label="Change role" icon={<UserCog />} onClick={() => setChangingRole(member)} />
-                          <IconButton label="Remove from hotel" icon={<UserMinus />} onClick={() => setRemoving(member)} />
-                        </>
-                      )}
+                      <StaffMemberActions member={member} manage={manage} />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -164,32 +113,6 @@ export function StaffTable({ manage }: { manage: StaffManageContext }) {
       )}
       <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
 
-      <StaffRoleDialog
-        member={changingRole}
-        canAssignAdmin={manage.isOwner}
-        onOpenChange={(open) => !open && setChangingRole(null)}
-      />
-
-      <ConfirmModal
-        open={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
-        title="Remove from hotel?"
-        description={
-          removing
-            ? `${removing.name} will lose access to this hotel right away. Their past activity stays in the log, and you can invite them again later.`
-            : undefined
-        }
-        confirmText="Remove"
-        destructive
-        loading={removeBusy}
-        onConfirm={handleRemove}
-      />
-
-      <StaffDetailDialog
-        open={viewingId !== null}
-        staffId={viewingId}
-        onOpenChange={(open) => !open && setViewingId(null)}
-      />
     </div>
   );
 }
