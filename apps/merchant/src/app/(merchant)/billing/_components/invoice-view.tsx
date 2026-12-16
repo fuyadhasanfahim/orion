@@ -23,6 +23,8 @@ import {
   DialogTitle,
 } from "@orion/ui/dialog";
 import { STATS_QUERY_KEY } from "@/app/(merchant)/_components/page-stats";
+import { ExportFooter } from "@/app/(merchant)/_components/export-footer";
+import type { ExportBranding } from "@/lib/export-branding";
 import { api, ApiError } from "@orion/shared/api/client";
 import { formatMoney, formatSignedMoney } from "@orion/shared/format-currency";
 import { formatCalendarDate, formatDateTime } from "@orion/shared/format-date";
@@ -40,7 +42,11 @@ import {
  * the app chrome (sidebar, header, this toolbar) is hidden in print via
  * `print:hidden`, so the page prints as a clean A4 bill.
  */
-export function InvoiceView({ invoiceId, canVoid }: { invoiceId: string; canVoid: boolean }) {
+export function InvoiceView({ invoiceId, canVoid, branding }: {
+  invoiceId: string;
+  canVoid: boolean;
+  branding: ExportBranding;
+}) {
   const queryClient = useQueryClient();
   const [voidOpen, setVoidOpen] = React.useState(false);
   const [reason, setReason] = React.useState("");
@@ -247,9 +253,10 @@ export function InvoiceView({ invoiceId, canVoid }: { invoiceId: string; canVoid
           </section>
         )}
 
-        <footer className="border-t border-border pt-4 text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Issued by {invoice.issuedBy}. Thank you for staying with {hotel.name}.
-        </footer>
+        </p>
+        <ExportFooter {...branding} />
       </Card>
       <Dialog open={voidOpen} onOpenChange={setVoidOpen}>
         <DialogContent size="sm">

@@ -260,7 +260,7 @@ export async function listActivity(organizationId: string, query: ActivityQuery)
         prisma.activityLog.count({ where }),
         prisma.activityLog.findMany({
             where,
-            orderBy: { createdAt: "desc" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             skip: (query.page - 1) * query.pageSize,
             take: query.pageSize,
         }),

@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
@@ -8,7 +9,6 @@ import {
 } from "../reservations/reservation.service.js";
 import type { GuestListQuery, UpdateGuestInput } from "./guest.schema.js";
 import type {
-    GuestDetail,
     GuestListItem,
     GuestListResult,
     GuestProfile,
@@ -80,7 +80,7 @@ export async function listGuests(
         prisma.guest.count({ where }),
         prisma.guest.findMany({
             where,
-            orderBy: { name: "asc" },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
             skip: (page - 1) * pageSize,
             take: pageSize,
         }),
@@ -137,7 +137,7 @@ export async function listGuests(
     };
 }
 
-export async function getGuest(organizationId: string, id: string): Promise<GuestDetail> {
+export async function getGuest(organizationId: string, id: string, page?: ListPage) {
     const guest = await prisma.guest.findFirst({ where: { id, organizationId } });
     if (!guest) throw new AppError(404, "Guest not found");
 
@@ -157,12 +157,14 @@ export async function getGuest(organizationId: string, id: string): Promise<Gues
         null,
     );
 
-    const recent = await prisma.reservation.findMany({
-        where: { guestId: guest.id, organizationId },
-        include: WITH_ROOM,
-        orderBy: { checkInDate: "desc" },
-        take: RECENT_RESERVATIONS_LIMIT,
-    });
+    const where = { guestId: guest.id, organizationId };
+    const { rows: recent, pagination } = await listWindow(page, RECENT_RESERVATIONS_LIMIT, (window) =>
+        prisma.reservation.findMany({
+            where,
+            include: WITH_ROOM,
+            orderBy: [{ checkInDate: "desc" }, { id: "desc" }],
+            ...window,
+        }), async () => allStays.length);
 
     return {
         guest: toProfile(guest),
@@ -172,6 +174,7 @@ export async function getGuest(organizationId: string, id: string): Promise<Gues
             lastReservationDate: lastCheckIn ? formatCalendarDate(lastCheckIn) : null,
         },
         reservations: recent.map(toHistoryItem),
+        pagination,
     };
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useDebouncedValue } from "@orion/shared/hooks/use-debounced-value";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Mail } from "lucide-react";
 import { Card } from "@orion/ui/card";
@@ -12,7 +13,7 @@ import { Skeleton } from "@orion/ui/skeleton";
 import { PageError } from "@orion/ui/alert";
 import { Button } from "@orion/ui/button";
 import { SearchInput } from "@orion/ui/search-input";
-import { Pagination } from "@orion/ui/pagination";
+import { TablePagination, useTablePagination } from "@orion/ui/pagination";
 import { ConfirmModal } from "@orion/ui/modal";
 import { toast } from "@orion/ui/toast";
 import { api, ApiError } from "@orion/shared/api/client";
@@ -27,7 +28,6 @@ import { InvitationRowActions } from "./invitation-row-actions";
 import type { InvitationStatus, StaffInvitationListItem, StaffInvitationListResponse } from "./types";
 import { STATS_QUERY_KEY } from "@/app/(merchant)/_components/page-stats";
 
-const PAGE_SIZE = 20;
 
 // Mirrors the server's requireStaffInvitationAccess (require-tenant-context.ts)
 // — same OWNER/ADMIN-only gate the Invite Staff button already uses. UI hint
@@ -43,17 +43,6 @@ const FILTER_TABS: { value: FilterTab; label: string }[] = [
   { value: "REVOKED", label: "Revoked" },
 ];
 
-// Same inline debounce idiom the Guests/Staff tables use (no shared
-// debounce hook exists in this codebase yet).
-function useDebouncedValue(value: string, delayMs: number): string {
-  const [debounced, setDebounced] = React.useState(value);
-  React.useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return debounced;
-}
-
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
@@ -62,9 +51,11 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
   const queryClient = useQueryClient();
   const canManage = can(access, "staff.invite");
 
-  const [search, setSearch] = React.useState("");
-  const [filter, setFilter] = React.useState<FilterTab>("ALL");
-  const [page, setPage] = React.useState(1);
+  const table = useTablePagination();
+  const { page, pageSize, params, setFilters } = table;
+  const search = (params.get("search") ?? "").slice(0, 200);
+  const status = params.get("status");
+  const filter = FILTER_TABS.find((tab) => tab.value === status)?.value ?? "ALL";
   const [viewing, setViewing] = React.useState<StaffInvitationListItem | null>(null);
   const [resendingId, setResendingId] = React.useState<string | null>(null);
   const [revoking, setRevoking] = React.useState<StaffInvitationListItem | null>(null);
@@ -73,21 +64,12 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
   const [deleteLoading, setDeleteLoading] = React.useState(false);
   const debouncedSearch = useDebouncedValue(search, 400);
 
-  // Reset back to page 1 whenever the (debounced) search term or filter
-  // changes — see the identical pattern in guests-table.tsx/staff-table.tsx.
-  const [prevKey, setPrevKey] = React.useState(`${debouncedSearch}:${filter}`);
-  const currentKey = `${debouncedSearch}:${filter}`;
-  if (currentKey !== prevKey) {
-    setPrevKey(currentKey);
-    setPage(1);
-  }
-
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: [...INVITATIONS_QUERY_KEY, { search: debouncedSearch, filter, page, pageSize: PAGE_SIZE }],
+  const { data, isLoading, isError, refetch, isFetching, isPlaceholderData } = useQuery({
+    queryKey: [...INVITATIONS_QUERY_KEY, { search: debouncedSearch, filter, page, pageSize }],
     queryFn: () => {
       const params = new URLSearchParams({
         page: String(page),
-        pageSize: String(PAGE_SIZE),
+        pageSize: String(pageSize),
         status: filter,
       });
       if (debouncedSearch) params.set("search", debouncedSearch);
@@ -97,7 +79,6 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
   });
 
   const invitations = data?.data ?? [];
-  const pagination = data?.pagination;
   const filtering = search.length > 0 || filter !== "ALL";
 
   async function handleResend(invitation: StaffInvitationListItem) {
@@ -141,16 +122,10 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
       await api.delete(`/api/staff/invitations/${deleting.id}`);
       toast.success("Invitation deleted.");
       setDeleting(null);
-      // Deleting the last row on a page beyond the first would otherwise
-      // strand the viewer on a now-empty page.
-      if (invitations.length === 1 && page > 1) {
-        setPage(page - 1);
-      } else {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY }),
-          queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
-        ]);
-      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: INVITATIONS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+      ]);
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't delete this invitation. Please try again."));
     } finally {
@@ -165,13 +140,14 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
       <div className="flex flex-wrap items-center gap-3">
         <SearchInput
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onClear={() => setSearch("")}
+          maxLength={200}
+        onChange={(e) => setFilters({ search: e.target.value }, true)}
+          onClear={() => setFilters({ search: null })}
           placeholder="Search invitations..."
           className="max-w-sm"
           loading={isFetching && !isLoading}
         />
-        <Tabs value={filter} onValueChange={(value) => setFilter(value as FilterTab)}>
+        <Tabs value={filter} onValueChange={(value) => setFilters({ status: value === "ALL" ? null : value })}>
           <TabsList>
             {FILTER_TABS.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value}>
@@ -246,17 +222,9 @@ export function InvitationsTable({ access }: { access: TenantContext["access"] }
               ))}
             </TableBody>
           </Table>
-
-          {pagination && (
-            <Pagination
-              page={pagination.page}
-              pageCount={pagination.totalPages}
-              onPageChange={setPage}
-              disabled={isFetching}
-            />
-          )}
         </>
       )}
+      <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
 
       <InvitationDetailDialog invitation={viewing} onOpenChange={(open) => !open && setViewing(null)} />
 

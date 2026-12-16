@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, paginationQuery, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CirclePlay, Pencil, Plus, RotateCcw, Wrench, X } from "lucide-react";
@@ -44,21 +45,26 @@ import {
   type Task,
 } from "./types";
 
-type Filter = "open" | "closed" | "all";
 type Step = "start" | "complete" | "cancel" | "reopen";
 
 export function TasksPageClient({ access, userId }: { access: TenantContext["access"]; userId: string }) {
   const queryClient = useQueryClient();
   const canManage = can(access, "tasks.manage");
   const readOnly = access.mode === "PLATFORM_VIEW";
-  const [filter, setFilter] = React.useState<Filter>("open");
-  const [mine, setMine] = React.useState(false);
+  const table = useTablePagination();
+  const { page, pageSize, params, setFilters } = table;
+  const status = params.get("status");
+  const filter = status === "closed" || status === "all" ? status : "open";
+  const mine = params.get("mine") === "true";
   const [form, setForm] = React.useState<{ open: boolean; task: Task | null }>({ open: false, task: null });
   const [closing, setClosing] = React.useState<{ task: Task; step: "complete" | "cancel" } | null>(null);
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: [...TASKS_QUERY_KEY, filter, mine],
-    queryFn: () => api.get<{ tasks: Task[] }>(`/api/tasks?status=${filter}&mine=${mine}`),
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useQuery({
+    queryKey: [...TASKS_QUERY_KEY, filter, mine, page, pageSize],
+    queryFn: () => api.get<{ tasks: Task[]; pagination: PageMeta }>(
+      `/api/tasks?${paginationQuery(page, pageSize)}&status=${filter}&mine=${mine}`,
+    ),
+    placeholderData: (previous) => previous,
   });
   const tasks = data?.tasks ?? [];
 
@@ -98,7 +104,7 @@ export function TasksPageClient({ access, userId }: { access: TenantContext["acc
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
+        <Tabs value={filter} onValueChange={(value) => setFilters({ status: value === "open" ? null : value })}>
           <TabsList>
             <TabsTrigger value="open">Open</TabsTrigger>
             <TabsTrigger value="closed">Closed</TabsTrigger>
@@ -106,7 +112,7 @@ export function TasksPageClient({ access, userId }: { access: TenantContext["acc
           </TabsList>
         </Tabs>
         <label className="flex items-center gap-2 text-sm text-foreground">
-          <Switch checked={mine} onCheckedChange={setMine} />
+          <Switch checked={mine} onCheckedChange={(checked) => setFilters({ mine: checked ? true : null })} />
           Assigned to me
         </label>
       </div>
@@ -226,6 +232,8 @@ export function TasksPageClient({ access, userId }: { access: TenantContext["acc
           </TableBody>
         </Table>
       )}
+
+      <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
 
       <TaskFormDialog
         open={form.open}

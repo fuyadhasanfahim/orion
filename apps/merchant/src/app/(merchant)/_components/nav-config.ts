@@ -3,8 +3,6 @@ import {
   BedDouble,
   CreditCard,
   CalendarCheck,
-  CalendarDays,
-  Layers,
   LayoutDashboard,
   Mail,
   Settings,
@@ -19,9 +17,7 @@ import type { NavGroup } from "@orion/ui/layout/nav-types";
 import type { TenantContext } from "@/lib/tenant/context";
 import { can, isOwner } from "@/lib/tenant/access";
 
-// Grouped by who works there, not by data type: the front desk lives in
-// Front desk, housekeeping in Rooms, owners/admins in Team. `permission` only
-// hides links a member can't use — the server still enforces every request.
+// Daily desk work comes first, followed by room operations and administration.
 export const NAV_ITEMS: NavGroup[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard, exact: true },
   {
@@ -29,18 +25,14 @@ export const NAV_ITEMS: NavGroup[] = [
     icon: CalendarCheck,
     children: [
       { label: "Reservations", href: "/reservations", icon: CalendarCheck },
-      { label: "Availability", href: "/calendar", icon: CalendarDays },
       { label: "Guests", href: "/guests", icon: Users },
-      { label: "Billing", href: "/billing", icon: Wallet, permission: "billing.view" },
     ],
   },
   {
-    label: "Rooms",
+    label: "Room operations",
     icon: BedDouble,
     children: [
       { label: "Rooms", href: "/rooms", icon: BedDouble },
-      { label: "Room types", href: "/room-types", icon: Layers },
-      { label: "Rate plans", href: "/rate-plans", icon: Tags },
       { label: "Housekeeping", href: "/housekeeping", icon: Sparkles },
       { label: "Maintenance", href: "/tasks", icon: Wrench },
     ],
@@ -54,9 +46,11 @@ export const NAV_ITEMS: NavGroup[] = [
     ],
   },
   {
-    label: "Hotel",
+    label: "Management",
     icon: Settings,
     children: [
+      { label: "Billing", href: "/billing", icon: Wallet, permission: "billing.view" },
+      { label: "Rate plans", href: "/rate-plans", icon: Tags },
       { label: "Reports", href: "/reports", icon: BarChart3, permission: "reports.view" },
       { label: "Settings", href: "/settings", icon: Settings },
       { label: "Subscription", href: "/subscription", icon: CreditCard, permission: "settings.manage" },

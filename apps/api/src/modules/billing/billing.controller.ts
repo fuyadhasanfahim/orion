@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Req, HttpCode } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -28,8 +29,8 @@ import {
     getFolio,
     getInvoice,
     issueInvoice,
-    listInvoices,
-    listOpenFolios,
+    listInvoicesPage,
+    listOpenFoliosPage,
     postCharge,
     recordPayment,
     voidCharge,
@@ -296,16 +297,18 @@ export class BillingController extends ScopedController {
 
     @Get("folios")
     async listOpenFolios(@Req() req: Request) {
-        return runBillingAction(req, async ({ organizationId }) => ({
-            folios: await listOpenFolios(organizationId),
-        }));
+        return runBillingAction(req, async ({ organizationId }) => {
+            const { rows: folios, pagination } = await listOpenFoliosPage(organizationId, optionalListPage(req.query));
+            return { folios, pagination };
+        });
     }
 
     @Get("invoices")
     async listInvoices(@Req() req: Request) {
-        return runBillingAction(req, async ({ organizationId }) => ({
-            invoices: await listInvoices(organizationId),
-        }));
+        return runBillingAction(req, async ({ organizationId }) => {
+            const { rows: invoices, pagination } = await listInvoicesPage(organizationId, optionalListPage(req.query));
+            return { invoices, pagination };
+        });
     }
 
     @Get("invoices/:id")

@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Patch, Req, HttpCode } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -21,7 +22,7 @@ import {
 import {
     createTask,
     listAssignees,
-    listTasks,
+    listTasksPage,
     stepTask,
     updateTask,
     type TaskActor,
@@ -51,9 +52,8 @@ export class TaskController extends ScopedController {
     @Get()
     async listTasks(@Req() req: Request) {
         const { organizationId: org } = (req as TenantScopedRequest).tenant;
-        return {
-            tasks: await listTasks(org, actorOf(req).userId, taskListQuerySchema.parse(req.query)),
-        };
+        const { rows: tasks, pagination } = await listTasksPage(org, actorOf(req).userId, taskListQuerySchema.parse(req.query), optionalListPage(req.query));
+        return { tasks, pagination };
     }
 
     @Get("assignees")

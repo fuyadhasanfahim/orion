@@ -1,21 +1,23 @@
 "use client";
 
+import { TablePagination, useClientPagination, useUrlFilters } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Columns3, ListChecks, Lock, Minus, RotateCcw, ShieldCheck, UserCog, Users, X } from "lucide-react";
+import { Check, Columns3, ListChecks, Lock, Minus, RotateCcw, ShieldCheck, UserCog, X } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@orion/ui/card";
 import { Button } from "@orion/ui/button";
 import { Switch } from "@orion/ui/switch";
 import { Skeleton } from "@orion/ui/skeleton";
 import { Alert, PageError } from "@orion/ui/alert";
 import { Badge } from "@orion/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@orion/ui/select";
+import { Combobox } from "@orion/ui/combobox";
+import { useDebouncedValue } from "@orion/shared/hooks/use-debounced-value";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@orion/ui/table";
 import { toast } from "@orion/ui/toast";
 import { api, ApiError } from "@orion/shared/api/client";
 import { cn } from "@orion/shared/utils";
 import { TENANT_ROLE_LABEL } from "@/app/(merchant)/staff/_components/staff-role";
-import type { StaffListResponse, TenantRole } from "@/app/(merchant)/staff/_components/types";
+import type { StaffDetailResponse, StaffListResponse, TenantRole } from "@/app/(merchant)/staff/_components/types";
 
 // Mirrors server/src/modules/permissions/permissions.service.ts.
 interface CatalogEntry {
@@ -98,8 +100,9 @@ function RoleMatrix() {
   });
   // Only the user's unsaved edits live in state; the draft is derived.
   const [edits, setEdits] = React.useState<Draft>({});
-  const [selectedRole, setSelectedRole] = React.useState<TenantRole>("RECEPTIONIST");
-  const [view, setView] = React.useState<"role" | "compare">("role");
+  const filters = useUrlFilters();
+  const selectedRole = data?.roles.find((item) => item.role === filters.params.get("role"))?.role ?? "RECEPTIONIST";
+  const view = filters.params.get("view") === "compare" ? "compare" : "role";
   const [saving, setSaving] = React.useState(false);
 
   const saved = React.useMemo<Draft>(() => {
@@ -194,7 +197,7 @@ function RoleMatrix() {
               type="button"
               role="radio"
               aria-checked={view === value}
-              onClick={() => setView(value)}
+              onClick={() => filters.setParams({ view: value === "compare" ? "compare" : null })}
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                 view === value ? "bg-tab-active text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
@@ -209,44 +212,24 @@ function RoleMatrix() {
       <CardContent className="space-y-4">
         {view === "role" ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_1fr]">
-            {/* Role list */}
-            <div role="listbox" aria-label="Roles" className="flex flex-col gap-1">
-              {data.roles.map((r) => {
-                const active = r.role === selectedRole;
-                const dirty = data.catalog.some((c) => isChanged(r.role, c.key));
-                return (
-                  <button
-                    key={r.role}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    onClick={() => setSelectedRole(r.role)}
-                    className={cn(
-                      "flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                      active ? "border-accent/50 bg-accent/10" : "border-transparent hover:bg-muted/50",
-                    )}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                        {!r.editable && <Lock className="size-3 text-muted-foreground" />}
-                        {TENANT_ROLE_LABEL[r.role]}
-                        {dirty && <span className="size-1.5 rounded-full bg-warning" aria-label="Unsaved changes" />}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">{ROLE_BLURB[r.role]}</p>
-                    </div>
-                    <div className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                      <p>
-                        {grantedCount(r.role)}/{data.catalog.length}
-                      </p>
-                      <p className="flex items-center justify-end gap-0.5">
-                        <Users className="size-3" />
-                        {r.memberCount}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            <Combobox
+              aria-label="Role"
+              value={selectedRole}
+              onChange={(value) => { if (value) filters.setParams({ role: value }); }}
+              options={data.roles.map((entry) => ({
+                value: entry.role,
+                label: TENANT_ROLE_LABEL[entry.role],
+                description: [
+                  ROLE_BLURB[entry.role],
+                  `${grantedCount(entry.role)}/${data.catalog.length} permissions`,
+                  `${entry.memberCount} staff`,
+                  !entry.editable && "Locked",
+                  data.catalog.some((permission) => isChanged(entry.role, permission.key)) && "Unsaved changes",
+                ].filter(Boolean).join(" · "),
+              }))}
+              searchPlaceholder="Search roles…"
+              clearable={false}
+            />
 
             {/* Selected role */}
             <div className="space-y-4 rounded-lg border border-border p-4">
@@ -353,58 +336,62 @@ function CompareTable({
   draft: Draft;
   isChanged: (role: string, key: string) => boolean;
 }) {
-  const groups = [...new Set(data.catalog.map((c) => c.group))];
+  const table = useClientPagination(data.catalog, "permission");
+  const groups = [...new Set(table.rows.map((c) => c.group))];
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="min-w-56">Permission</TableHead>
-          {data.roles.map((r) => (
-            <TableHead key={r.role} className="text-center">
-              {TENANT_ROLE_LABEL[r.role]}
-            </TableHead>
+    <>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="min-w-56">Permission</TableHead>
+            {data.roles.map((r) => (
+              <TableHead key={r.role} className="text-center">
+                {TENANT_ROLE_LABEL[r.role]}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {groups.map((group) => (
+            <React.Fragment key={group}>
+              <TableRow className="hover:bg-transparent">
+                <TableCell
+                  colSpan={data.roles.length + 1}
+                  className="bg-muted/40 py-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                >
+                  {group}
+                </TableCell>
+              </TableRow>
+              {table.rows
+                .filter((c) => c.group === group)
+                .map((entry) => (
+                  <TableRow key={entry.key}>
+                    <TableCell className="font-medium text-foreground">{entry.label}</TableCell>
+                    {data.roles.map((r) => {
+                      const on = draft[r.role]?.[entry.key];
+                      return (
+                        <TableCell key={r.role} className="text-center">
+                          <span
+                            className={cn(
+                              "inline-flex size-6 items-center justify-center rounded-full",
+                              on ? "bg-success/15 text-success" : "text-muted-foreground/40",
+                              isChanged(r.role, entry.key) && "ring-2 ring-warning/60",
+                            )}
+                            aria-label={on ? "Allowed" : "Not allowed"}
+                          >
+                            {on ? <Check className="size-3.5" /> : <Minus className="size-3.5" />}
+                          </span>
+                        </TableCell>
+                      );
+                    })}
+                  </TableRow>
+                ))}
+            </React.Fragment>
           ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {groups.map((group) => (
-          <React.Fragment key={group}>
-            <TableRow className="hover:bg-transparent">
-              <TableCell
-                colSpan={data.roles.length + 1}
-                className="bg-muted/40 py-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
-              >
-                {group}
-              </TableCell>
-            </TableRow>
-            {data.catalog
-              .filter((c) => c.group === group)
-              .map((entry) => (
-                <TableRow key={entry.key}>
-                  <TableCell className="font-medium text-foreground">{entry.label}</TableCell>
-                  {data.roles.map((r) => {
-                    const on = draft[r.role]?.[entry.key];
-                    return (
-                      <TableCell key={r.role} className="text-center">
-                        <span
-                          className={cn(
-                            "inline-flex size-6 items-center justify-center rounded-full",
-                            on ? "bg-success/15 text-success" : "text-muted-foreground/40",
-                            isChanged(r.role, entry.key) && "ring-2 ring-warning/60",
-                          )}
-                          aria-label={on ? "Allowed" : "Not allowed"}
-                        >
-                          {on ? <Check className="size-3.5" /> : <Minus className="size-3.5" />}
-                        </span>
-                      </TableCell>
-                    );
-                  })}
-                </TableRow>
-              ))}
-          </React.Fragment>
-        ))}
-      </TableBody>
-    </Table>
+        </TableBody>
+      </Table>
+      <TablePagination state={table} meta={table.meta} />
+    </>
   );
 }
 
@@ -413,12 +400,24 @@ function CompareTable({
 type Choice = "inherit" | "allow" | "deny";
 
 function MemberExceptions() {
-  const [userId, setUserId] = React.useState<string>("");
-  const { data: staff } = useQuery({
-    queryKey: ["staff", "all-for-permissions"],
-    queryFn: () => api.get<StaffListResponse>("/api/staff?page=1&pageSize=100"),
+  const filters = useUrlFilters();
+  const userId = filters.params.get("member") ?? "";
+  const [search, setSearch] = React.useState("");
+  const term = search.trim().slice(0, 200);
+  const debounced = useDebouncedValue(term, 300);
+  const staff = useQuery({
+    queryKey: ["staff", "permissions-options", debounced],
+    queryFn: () => api.get<StaffListResponse>(`/api/staff?${new URLSearchParams({ search: debounced, pageSize: "20" })}`),
+    enabled: term === debounced,
   });
-  const selected = staff?.data.find((s) => s.id === userId);
+  const visibleStaff = term === debounced ? staff.data?.data ?? [] : [];
+  const cachedSelection = staff.data?.data.find((member) => member.id === userId);
+  const { data: member } = useQuery({
+    queryKey: ["staff", "permissions-option", userId],
+    queryFn: () => api.get<StaffDetailResponse>(`/api/staff/${encodeURIComponent(userId)}`),
+    enabled: Boolean(userId) && !cachedSelection,
+  });
+  const selected = cachedSelection ?? member;
 
   return (
     <Card>
@@ -432,18 +431,22 @@ function MemberExceptions() {
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="max-w-sm">
-          <Select value={userId} onValueChange={setUserId}>
-            <SelectTrigger>
-              {selected ? `${selected.name} · ${TENANT_ROLE_LABEL[selected.role]}` : "Choose a staff member"}
-            </SelectTrigger>
-            <SelectContent>
-              {(staff?.data ?? []).map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  {s.name} · {TENANT_ROLE_LABEL[s.role]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Combobox
+            aria-label="Staff member"
+            value={userId}
+            selectedLabel={selected?.name}
+            onChange={(member) => filters.setParams({ member: member ?? null })}
+            onSearchChange={setSearch}
+            searching={term !== debounced || staff.isFetching}
+            options={visibleStaff.map((member) => ({
+              value: member.id,
+              label: member.name,
+              description: `${TENANT_ROLE_LABEL[member.role]} · ${member.email}`,
+            }))}
+            placeholder="Choose a staff member"
+            searchPlaceholder="Search by name or email…"
+            emptyText={staff.isError ? "Couldn't load staff. Try searching again." : "No matching staff members."}
+          />
         </div>
 
         {userId !== "" && <MemberEditor key={userId} userId={userId} />}

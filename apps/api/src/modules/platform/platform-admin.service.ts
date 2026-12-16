@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { SubscriptionPlan, SubscriptionStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
@@ -33,7 +34,7 @@ export async function listUsers(query: UserListQuery) {
         prisma.user.count({ where }),
         prisma.user.findMany({
             where,
-            orderBy: { createdAt: "desc" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             skip: (query.page - 1) * query.pageSize,
             take: query.pageSize,
             include: {
@@ -192,17 +193,17 @@ export async function recordSubscriptionPayment(
     return { periodEnd: periodEnd.toISOString(), warning };
 }
 
-export async function getPlatformBilling() {
+export async function getPlatformBilling(page?: ListPage) {
     const monthStart = businessDayStart(`${todayBusinessDate().slice(0, 7)}-01`);
-    const [payments, thisMonth, orgs] = await Promise.all([
-        prisma.subscriptionPayment.findMany({
-            orderBy: { paidAt: "desc" },
-            take: 200,
+    const [paymentList, thisMonth, orgs] = await Promise.all([
+        listWindow(page, 200, (window) => prisma.subscriptionPayment.findMany({
+            orderBy: [{ paidAt: "desc" }, { id: "desc" }],
+            ...window,
             include: {
                 organization: { select: { id: true, name: true } },
                 recordedBy: { select: { name: true } },
             },
-        }),
+        }), () => prisma.subscriptionPayment.count()),
         prisma.subscriptionPayment.aggregate({
             where: { paidAt: { gte: monthStart } },
             _sum: { amount: true },
@@ -226,7 +227,8 @@ export async function getPlatformBilling() {
             trialing: status.filter((o) => o.status === "TRIALING").length,
             pastDue: status.filter((o) => o.status === "PAST_DUE").length,
         },
-        payments: payments.map((p) => ({
+        pagination: paymentList.pagination,
+        payments: paymentList.rows.map((p) => ({
             id: p.id,
             organization: p.organization,
             amount: money(p.amount),
@@ -260,7 +262,7 @@ export async function listPlatformActivity(query: PlatformActivityQuery) {
         prisma.activityLog.count({ where }),
         prisma.activityLog.findMany({
             where,
-            orderBy: { createdAt: "desc" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             skip: (query.page - 1) * query.pageSize,
             take: query.pageSize,
             include: { organization: { select: { id: true, name: true } } },

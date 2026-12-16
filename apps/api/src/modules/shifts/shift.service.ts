@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { calendarDate, todayBusinessDate } from "../../lib/business-date.js";
@@ -154,17 +155,23 @@ export async function listShiftCloses(
     organizationId: string,
     id?: string,
 ): Promise<ShiftCloseItem[]> {
+    return (await listShiftClosesPage(organizationId, id)).rows;
+}
+
+export async function listShiftClosesPage(organizationId: string, id: string | undefined, page?: ListPage) {
     const { cashVarianceThreshold } = await prisma.organization.findUniqueOrThrow({
         where: { id: organizationId },
         select: { cashVarianceThreshold: true },
     });
-    const rows = await prisma.shiftClose.findMany({
-        where: { organizationId, ...(id ? { id } : {}) },
-        include: { closedBy: { select: { name: true } } },
-        orderBy: { closedAt: "desc" },
-        take: 60,
-    });
-    return rows.map((r) => ({
+    const where = { organizationId, ...(id ? { id } : {}) };
+    const { rows, pagination } = await listWindow(page, 60, (window) =>
+        prisma.shiftClose.findMany({
+            where,
+            include: { closedBy: { select: { name: true } } },
+            orderBy: [{ closedAt: "desc" }, { id: "desc" }],
+            ...window,
+        }), () => prisma.shiftClose.count({ where }));
+    const items = rows.map((r) => ({
         id: r.id,
         openedAt: r.openedAt.toISOString(),
         closedAt: r.closedAt.toISOString(),
@@ -178,4 +185,5 @@ export async function listShiftCloses(
         flagged: r.difference.abs().greaterThan(cashVarianceThreshold),
         note: r.note,
     }));
+    return { rows: items, pagination };
 }

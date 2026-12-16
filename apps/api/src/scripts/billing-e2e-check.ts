@@ -176,6 +176,9 @@ async function main() {
         });
         assert.equal(folio.totals.paid, "10000.00");
         assert.equal(folio.totals.balance, "8975.00");
+        const firstPayment = latest(folio.payments);
+        const firstMonth = todayBusinessDate(new Date(firstPayment.receivedAt)).slice(2, 7).replace("-", "");
+        assert.equal(firstPayment.receiptNumber, `RCT-${firstMonth}-1`);
         await assert.rejects(
             () =>
                 recordPayment(org.id, r.id, user.id, {
@@ -495,6 +498,12 @@ async function main() {
             value: "500",
             reason: "Fixed",
         });
+        folio = await postCharge(org.id, disc.id, user.id, {
+            category: "LAUNDRY",
+            description: "Express laundry",
+            quantity: 2,
+            unitPrice: "150",
+        });
         folio = await issueInvoice(org.id, disc.id, user.id);
         assert.notEqual(folio.invoice!.number, firstNumber, "re-issued under the next number");
         const oldDetail = (await listInvoices(org.id)).find((i) => i.number === firstNumber)!;
@@ -525,18 +534,79 @@ async function main() {
             amount: "1000",
         });
         const p2 = latest(folio.payments);
-        assert.match(p1.receiptNumber ?? "", /^RCT-\d{4}-\d{5}$/);
+        const businessDate = todayBusinessDate(new Date(p2.receivedAt));
+        const period = businessDate.slice(2, 7).replace("-", "");
+        const prefix = `RCT-${period}-`;
+        assert.match(p1.receiptNumber ?? "", /^RCT-\d{4}-[1-9]\d*$/);
+        const p2Sequence = Number(p2.receiptNumber!.split("-").at(-1));
         assert.equal(
-            Number(p2.receiptNumber!.slice(-5)),
-            Number(p1.receiptNumber!.slice(-5)) + 1,
-            "receipt numbers are sequential",
+            p2.receiptNumber,
+            `${prefix}${p1.receiptNumber!.startsWith(prefix) ? Number(p1.receiptNumber!.split("-").at(-1)) + 1 : 1}`,
+            "receipt numbers are sequential within the business month",
         );
         const receipt = await getReceipt(org.id, p1.id);
         assert.equal(receipt.receiptNumber, p1.receiptNumber);
         assert.equal(receipt.amount, "1000.00");
+        assert.equal(receipt.method, "BKASH");
+        assert.equal(receipt.reference, "TRX1");
         assert.equal(receipt.folioBalance, folio.totals.balance);
+        assert.deepEqual(receipt.breakdown.totals, folio.totals);
+        assert.equal(receipt.breakdown.invoiceNumber, folio.invoice!.number);
+        assert.deepEqual(receipt.breakdown.roomCharges, folio.roomCharges);
+        assert.deepEqual(
+            receipt.breakdown.extraCharges.map(({ description, quantity, amount }) => ({
+                description, quantity, amount,
+            })),
+            [{ description: "Express laundry", quantity: 2, amount: "300.00" }],
+        );
+        assert.deepEqual(
+            receipt.breakdown.discounts.map(({ amount }) => amount),
+            ["-500.00", "-500.00"],
+        );
+        assert.deepEqual(
+            new Set(receipt.breakdown.payments.map(({ id }) => id)),
+            new Set([p1.id, p2.id]),
+        );
+        const updatedFolio = await voidPayment(org.id, disc.id, p2.id, user.id, "Duplicate");
+        const voidReceipt = await getReceipt(org.id, p2.id);
+        assert.equal(voidReceipt.voided?.reason, "Duplicate");
+        assert.deepEqual(voidReceipt.breakdown.totals, updatedFolio.totals);
+        assert.deepEqual(voidReceipt.breakdown.payments.map(({ id }) => id), [p1.id]);
         await assert.rejects(() => getReceipt(otherOrg.id, p1.id), is(404));
-        console.log("✓ receipts: sequential numbers per hotel, printable detail, tenant isolated");
+        console.log("✓ receipts: sequential numbers, itemized balance, void history, tenant isolation");
+
+        const previousMonth = new Date(`${businessDate.slice(0, 7)}-01T00:00:00+06:00`);
+        previousMonth.setTime(previousMonth.getTime() - 1);
+        const previousPeriod = todayBusinessDate(previousMonth).slice(2, 7).replace("-", "");
+        const legacyNumber = `RCT-${businessDate.slice(0, 4)}-00099`;
+        for (const receiptNumber of [legacyNumber, `RCT-${previousPeriod}-9999`]) {
+            const historical = await prisma.payment.create({
+                data: {
+                    organizationId: org.id,
+                    reservationId: c1.id,
+                    type: "PAYMENT",
+                    method: "CASH",
+                    amount: "1",
+                    receivedById: user.id,
+                    receiptNumber,
+                    receivedAt: previousMonth,
+                },
+            });
+            assert.equal((await getReceipt(org.id, historical.id)).receiptNumber, receiptNumber);
+        }
+        const receiptPayment = { type: "PAYMENT", method: "CASH", amount: "1" } as const;
+        await assert.rejects(
+            () => recordPayment(org.id, c1.id, "missing-user", receiptPayment),
+            { code: "P2003" },
+        );
+        const concurrentReceipts = await Promise.all([c1, c2].map(async (stay) =>
+            latest((await recordPayment(org.id, stay.id, user.id, receiptPayment)).payments).receiptNumber!,
+        ));
+        assert.deepEqual(
+            new Set(concurrentReceipts),
+            new Set([`${prefix}${p2Sequence + 1}`, `${prefix}${p2Sequence + 2}`]),
+        );
+        console.log("✓ monthly receipt sequence: historical numbers, rollback, concurrent payments");
 
         console.log("\nAll billing checks passed.");
     } finally {

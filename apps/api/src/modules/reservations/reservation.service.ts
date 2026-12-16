@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { ReservationStatus, RoomStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
@@ -112,13 +113,20 @@ function toDetail(reservation: ReservationWithRoom): ReservationDetail {
 }
 
 export async function listReservations(organizationId: string): Promise<ReservationDetail[]> {
-    const reservations = await prisma.reservation.findMany({
-        where: { organizationId },
-        include: WITH_ROOM,
-        orderBy: { checkInDate: "asc" },
-        take: 500,
-    });
-    return reservations.map(toDetail);
+    return (await listReservationsPage(organizationId)).rows;
+}
+
+export async function listReservationsPage(organizationId: string, page?: ListPage) {
+    const where = { organizationId };
+    const { rows: reservations, pagination } = await listWindow(page, 500, (window) =>
+        prisma.reservation.findMany({
+            where,
+            include: WITH_ROOM,
+            orderBy: [{ checkInDate: "asc" }, { id: "asc" }],
+            ...window,
+        }), () => prisma.reservation.count({ where }));
+    const rows = reservations.map(toDetail);
+    return { rows, pagination };
 }
 
 export async function getReservation(

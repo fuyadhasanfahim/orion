@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, useClientPagination } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CreditCard, Pencil, Receipt } from "lucide-react";
@@ -77,6 +78,7 @@ export function SubscriptionsPage() {
     queryFn: () => api.get<{ subscriptions: Subscription[] }>("/api/platform/subscriptions"),
   });
   const subs = data?.subscriptions ?? [];
+  const table = useClientPagination(subs, "subscription");
 
   return (
     <div className="space-y-6">
@@ -105,44 +107,47 @@ export function SubscriptionsPage() {
           <EmptyState icon={<CreditCard />} title="No hotels yet" description="Subscriptions appear once hotels exist." />
         </Card>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Hotel</TableHead>
-              <TableHead>Plan</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Monthly fee</TableHead>
-              <TableHead>Paid through</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {subs.map((s) => (
-              <TableRow key={s.organizationId}>
-                <TableCell>
-                  <p className="font-medium text-foreground">{s.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {s.city} · {s.rooms} rooms{s.owner ? ` · ${s.owner.name}` : ""}
-                  </p>
-                </TableCell>
-                <TableCell>{PLAN_LABEL[s.plan]}</TableCell>
-                <TableCell>
-                  <Badge variant={STATUS_VARIANT[s.status]} dot>
-                    {STATUS_LABEL[s.status]}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoney(s.monthlyFee)}</TableCell>
-                <TableCell>{s.currentPeriodEnd ? new Date(s.currentPeriodEnd).toLocaleDateString() : "—"}</TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-1">
-                    <IconButton label="Record payment" icon={<Receipt />} onClick={() => setPaying(s)} />
-                    <IconButton label="Edit plan" icon={<Pencil />} onClick={() => setEditing(s)} />
-                  </div>
-                </TableCell>
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Hotel</TableHead>
+                <TableHead>Plan</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Monthly fee</TableHead>
+                <TableHead>Paid through</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {table.rows.map((s) => (
+                <TableRow key={s.organizationId}>
+                  <TableCell>
+                    <p className="font-medium text-foreground">{s.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {s.city} · {s.rooms} rooms{s.owner ? ` · ${s.owner.name}` : ""}
+                    </p>
+                  </TableCell>
+                  <TableCell>{PLAN_LABEL[s.plan]}</TableCell>
+                  <TableCell>
+                    <Badge variant={STATUS_VARIANT[s.status]} dot>
+                      {STATUS_LABEL[s.status]}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{formatMoney(s.monthlyFee)}</TableCell>
+                  <TableCell>{s.currentPeriodEnd ? new Date(s.currentPeriodEnd).toLocaleDateString() : "—"}</TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-1">
+                      <IconButton label="Record payment" icon={<Receipt />} onClick={() => setPaying(s)} />
+                      <IconButton label="Edit plan" icon={<Pencil />} onClick={() => setEditing(s)} />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <TablePagination state={table} meta={table.meta} />
+        </>
       )}
       <EditDialog sub={editing} onClose={() => setEditing(null)} />
       <PaymentDialog sub={paying} onClose={() => setPaying(null)} />

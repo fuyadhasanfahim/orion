@@ -137,8 +137,9 @@ export interface InvoiceDetail extends InvoiceSummary {
 export interface PaymentReceipt {
     id: string;
     receiptNumber: string;
-    type: "PAYMENT" | "REFUND";
-    method: string;
+    type: PaymentType;
+    method: PaymentMethod;
+    companyName: string | null;
     amount: string;
     reference: string | null;
     note: string | null;
@@ -148,7 +149,18 @@ export interface PaymentReceipt {
     hotel: InvoiceDetail["hotel"];
     guest: { name: string; phone: string };
     stay: { reservationId: string; roomNumber: string; checkInDate: string; checkOutDate: string };
-    // Folio position after this receipt's stay is settled so far.
+    // Today's folio position, including transactions recorded after this receipt.
     folioTotal: string;
     folioBalance: string;
+    breakdown: {
+        asOf: string;
+        roomCharges: FolioLine[];
+        extraCharges: ReceiptCharge[];
+        discounts: ReceiptCharge[];
+        payments: Pick<FolioPayment, "id" | "receiptNumber" | "type" | "method" | "amount" | "reference" | "receivedAt">[];
+        totals: FolioTotals;
+        invoiceNumber: string | null;
+    };
 }
+
+type ReceiptCharge = FolioLine & Pick<FolioCharge, "id" | "category" | "serviceDate">;

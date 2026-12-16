@@ -1,6 +1,6 @@
 "use client";
 
-import * as React from "react";
+import { TablePagination, paginationQuery, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import { useQuery } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import { Card } from "@orion/ui/card";
@@ -34,11 +34,21 @@ const FILTER_TABS: { value: FilterTab; label: string }[] = [
 
 export function HousekeepingTable({ access }: { access: TenantContext["access"] }) {
   const canEditStatus = can(access, "rooms.status");
-  const [filter, setFilter] = React.useState<FilterTab>("ALL");
+  const table = useTablePagination();
+  const { page, pageSize, params, setFilters } = table;
+  const status = params.get("status");
+  const filter = FILTER_TABS.find((tab) => tab.value === status)?.value ?? "ALL";
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const summary = useQuery({
     queryKey: HOUSEKEEPING_QUERY_KEY,
     queryFn: () => api.get<{ rooms: HousekeepingRoomItem[] }>("/api/housekeeping/rooms?status=ALL"),
+  });
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useQuery({
+    queryKey: [...HOUSEKEEPING_QUERY_KEY, filter, page, pageSize],
+    queryFn: () => api.get<{ rooms: HousekeepingRoomItem[]; pagination: PageMeta }>(
+      `/api/housekeeping/rooms?${paginationQuery(page, pageSize)}&status=${filter}`,
+    ),
+    placeholderData: (previous) => previous,
   });
 
   if (isLoading) {
@@ -66,15 +76,13 @@ export function HousekeepingTable({ access }: { access: TenantContext["access"] 
     );
   }
 
-  const allRooms = data?.rooms ?? [];
-  const visibleRooms =
-    filter === "ALL" ? allRooms : allRooms.filter((item) => item.room.status === filter);
+  const visibleRooms = data?.rooms ?? [];
 
   return (
     <div className="space-y-4">
-      <HousekeepingSummary rooms={allRooms} />
+      {summary.data && <HousekeepingSummary rooms={summary.data.rooms} />}
 
-      <Tabs value={filter} onValueChange={(value) => setFilter(value as FilterTab)}>
+      <Tabs value={filter} onValueChange={(value) => setFilters({ status: value === "ALL" ? null : value })}>
         <TabsList>
           {FILTER_TABS.map((tab) => (
             <TabsTrigger key={tab.value} value={tab.value}>
@@ -127,6 +135,7 @@ export function HousekeepingTable({ access }: { access: TenantContext["access"] 
           </TableBody>
         </Table>
       )}
+      <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
     </div>
   );
 }

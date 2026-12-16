@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { PaymentMethod } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
@@ -157,22 +158,30 @@ function requestItem(r: Prisma.SubscriptionPaymentRequestGetPayload<{ include: {
     };
 }
 
-export async function getHotelSubscription(organizationId: string) {
+export async function getHotelSubscription(
+    organizationId: string,
+    requestPage?: ListPage,
+    paymentPage?: ListPage,
+) {
     const settings = await getPlatformSettings();
     const org = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
-    const [current, requests, payments] = await Promise.all([
+    const [current, requests, payments, pending] = await Promise.all([
         usage(organizationId),
-        prisma.subscriptionPaymentRequest.findMany({
+        listWindow(requestPage, 20, (window) => prisma.subscriptionPaymentRequest.findMany({
             where: { organizationId },
-            orderBy: { submittedAt: "desc" },
-            take: 20,
+            orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
             include: { submittedBy: { select: { name: true } } },
-        }),
-        prisma.subscriptionPayment.findMany({
+            ...window,
+        }), () => prisma.subscriptionPaymentRequest.count({ where: { organizationId } })),
+        listWindow(paymentPage, 20, (window) => prisma.subscriptionPayment.findMany({
             where: { organizationId },
-            orderBy: { paidAt: "desc" },
-            take: 20,
-        }),
+            orderBy: [{ paidAt: "desc" }, { id: "desc" }],
+            ...window,
+        }), () => prisma.subscriptionPayment.count({ where: { organizationId } })),
+        requestPage ? prisma.subscriptionPaymentRequest.findFirst({
+            where: { organizationId, status: "PENDING" },
+            include: { submittedBy: { select: { name: true } } },
+        }) : undefined,
     ]);
     return {
         state: subscriptionState(org, settings),
@@ -194,8 +203,11 @@ export async function getHotelSubscription(organizationId: string) {
             supportPhone: settings.supportPhone,
             supportEmail: settings.supportEmail,
         },
-        requests: requests.map(requestItem),
-        payments: payments.map((p) => ({
+        requestPagination: requests.pagination,
+        paymentPagination: payments.pagination,
+        pendingRequest: requestPage ? (pending ? requestItem(pending) : null) : undefined,
+        requests: requests.rows.map(requestItem),
+        payments: payments.rows.map((p) => ({
             id: p.id,
             amount: money(p.amount),
             method: p.method,
@@ -271,19 +283,26 @@ export async function withdrawPaymentRequest(organizationId: string, requestId: 
 
 // ─── Super Admin side ───────────────────────────────────────────────────────
 
-export async function listPaymentRequests(status?: "PENDING" | "APPROVED" | "REJECTED") {
+type RequestStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export async function listPaymentRequests(status?: RequestStatus) {
+    return (await listPaymentRequestsPage(status)).requests;
+}
+
+export async function listPaymentRequestsPage(status: RequestStatus | undefined, page?: ListPage) {
     const settings = await getPlatformSettings();
-    const rows = await prisma.subscriptionPaymentRequest.findMany({
-        where: status ? { status } : {},
-        orderBy: { submittedAt: "desc" },
-        take: 200,
+    const where = status ? { status } : {};
+    const { rows, pagination } = await listWindow(page, 200, (window) => prisma.subscriptionPaymentRequest.findMany({
+        where,
+        orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+        ...window,
         include: {
             submittedBy: { select: { name: true } },
             reviewedBy: { select: { name: true } },
             organization: { select: { id: true, name: true, plan: true, currentPeriodEnd: true } },
         },
-    });
-    return rows.map((r) => {
+    }), () => prisma.subscriptionPaymentRequest.count({ where }));
+    const requests = rows.map((r) => {
         const expected = amountDue(planPrice(r.plan as PaidPlan, settings), r.months);
         return {
             ...requestItem(r),
@@ -298,6 +317,12 @@ export async function listPaymentRequests(status?: "PENDING" | "APPROVED" | "REJ
             reviewedBy: r.reviewedBy?.name ?? null,
         };
     });
+    const pendingCount = page
+        ? status === "PENDING"
+            ? pagination?.total
+            : await prisma.subscriptionPaymentRequest.count({ where: { status: "PENDING" } })
+        : undefined;
+    return { requests, pagination, pendingCount };
 }
 
 export async function approvePaymentRequest(

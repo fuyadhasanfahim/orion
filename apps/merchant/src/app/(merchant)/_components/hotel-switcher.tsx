@@ -2,14 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, ChevronsUpDown } from "lucide-react";
-import {
-  Dropdown,
-  DropdownContent,
-  DropdownItem,
-  DropdownLabel,
-  DropdownTrigger,
-} from "@orion/ui/dropdown";
+import { Combobox } from "@orion/ui/combobox";
 import { toast } from "@orion/ui/toast";
 import { api, ApiError } from "@orion/shared/api/client";
 import type { TenantContext } from "@/lib/tenant/context";
@@ -42,32 +35,20 @@ export function HotelSwitcher({
   }
 
   return (
-    <Dropdown>
-      <DropdownTrigger asChild>
-        <button
-          type="button"
-          className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-            <Building2 className="size-3.5" />
-          </span>
-          <span className="truncate text-sm font-medium text-foreground">{current.name}</span>
-          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
-        </button>
-      </DropdownTrigger>
-      <DropdownContent align="start" className="w-64">
-        <DropdownLabel>Your hotels</DropdownLabel>
-        {hotels.map((hotel) => (
-          <DropdownItem key={hotel.id} onSelect={() => switchTo(hotel.id)}>
-            <Building2 />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{hotel.name}</span>
-              <span className="block text-xs text-muted-foreground">{roleLabel(hotel.role)}</span>
-            </span>
-            {hotel.id === current.id && <Check className="text-accent" />}
-          </DropdownItem>
-        ))}
-      </DropdownContent>
-    </Dropdown>
+    <Combobox
+      aria-label="Switch hotel"
+      value={current.id}
+      selectedLabel={current.name}
+      onChange={(value) => { if (value) void switchTo(value); }}
+      options={hotels.map((hotel) => ({
+        value: hotel.id,
+        label: hotel.name,
+        description: roleLabel(hotel.role),
+      }))}
+      searchPlaceholder="Search your hotels…"
+      clearable={false}
+      className="h-8 max-w-52 border-transparent bg-transparent px-2 shadow-none hover:bg-muted"
+      contentClassName="min-w-52"
+    />
   );
 }

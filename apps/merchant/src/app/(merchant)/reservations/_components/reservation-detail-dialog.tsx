@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Send } from "lucide-react";
+import { Move, Receipt, Send } from "lucide-react";
 import { Badge } from "@orion/ui/badge";
 import { Skeleton } from "@orion/ui/skeleton";
 import {
@@ -127,12 +127,16 @@ export function ReservationDetailDialog({
   onOpenChange,
   reservationId,
   canManage = false,
+  onMove,
+  onOpenFolio,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   reservationId: string | null;
   /** Offer the group's bulk confirm / cancel. */
   canManage?: boolean;
+  onMove?: () => void;
+  onOpenFolio?: () => void;
 }) {
   const { data, isLoading } = useQuery({
     queryKey: ["reservations", reservationId],
@@ -189,7 +193,17 @@ export function ReservationDetailDialog({
             </dl>
           )}
         </DialogBody>
-        <DialogFooter>
+        <DialogFooter className="flex-wrap">
+          {onOpenFolio && (
+            <Button type="button" icon={<Receipt />} className="mr-auto" onClick={onOpenFolio}>
+              Open folio
+            </Button>
+          )}
+          {onMove && (
+            <Button type="button" variant="outline" icon={<Move />} onClick={onMove}>
+              {data?.status === "CHECKED_IN" ? "Move guest" : "Move reservation"}
+            </Button>
+          )}
           {canManage && data && ["PENDING", "CONFIRMED", "CHECKED_IN"].includes(data.status) && (
             <SendConfirmationButton reservationId={data.id} />
           )}

@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -8,7 +9,7 @@ import {
     type TenantScopedRequest,
 } from "../../middlewares/require-tenant-context.js";
 import { listHousekeepingRoomsQuerySchema } from "./housekeeping.schema.js";
-import { listHousekeepingRooms } from "./housekeeping.service.js";
+import { listHousekeepingRoomsPage } from "./housekeeping.service.js";
 
 @Controller("api/housekeeping")
 @UseRequestGuards(requireSession, requireTenantContext)
@@ -20,7 +21,7 @@ export class HousekeepingController extends ScopedController {
     async listHousekeepingRooms(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { status } = listHousekeepingRoomsQuerySchema.parse(req.query);
-        const rooms = await listHousekeepingRooms(organizationId, status);
-        return { rooms };
+        const { rows: rooms, pagination } = await listHousekeepingRoomsPage(organizationId, status, optionalListPage(req.query));
+        return { rooms, pagination };
     }
 }

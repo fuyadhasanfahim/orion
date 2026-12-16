@@ -6,14 +6,13 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Mail, Phone, User, UsersRound } from "lucide-react";
+import { Mail, Phone, User, UsersRound, X } from "lucide-react";
 import { Button } from "@orion/ui/button";
+import { Combobox } from "@orion/ui/combobox";
 import { Input } from "@orion/ui/input";
 import { Textarea } from "@orion/ui/textarea";
 import { FormField } from "@orion/ui/form-field";
-import { Skeleton } from "@orion/ui/skeleton";
 import { DatePicker, parseDateValue, toDateValue } from "@orion/ui/date-picker";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@orion/ui/select";
 import {
   Dialog,
   DialogBody,
@@ -26,7 +25,6 @@ import {
 } from "@orion/ui/dialog";
 import { toast } from "@orion/ui/toast";
 import { api, ApiError } from "@orion/shared/api/client";
-import { cn } from "@orion/shared/utils";
 import { formatBDT } from "@orion/shared/format-currency";
 import { STATS_QUERY_KEY } from "@/app/(merchant)/_components/page-stats";
 import { RATE_PLANS_QUERY_KEY, type RatePlan } from "@/app/(merchant)/rate-plans/_components/types";
@@ -203,73 +201,89 @@ export function GroupBookingDialog({ open, onOpenChange }: { open: boolean; onOp
                   )}
                 />
               </FormField>
-              <FormField label="Rate plan" optional>
-                <Controller
-                  control={control}
-                  name="ratePlanId"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>{plans.find((p) => p.id === field.value)?.name ?? "Standard rates"}</SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NO_PLAN}>Standard rates</SelectItem>
-                        {plans.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
+              <Controller
+                control={control}
+                name="ratePlanId"
+                render={({ field, fieldState }) => (
+                  <FormField label="Rate plan" optional error={fieldState.error?.message}>
+                    <Combobox
+                      ref={field.ref}
+                      onBlur={field.onBlur}
+                      value={field.value}
+                      onChange={(value) => field.onChange(value ?? NO_PLAN)}
+                      options={[
+                        { value: NO_PLAN, label: "Standard rates" },
+                        ...plans.map((plan) => ({ value: plan.id, label: plan.name })),
+                      ]}
+                      placeholder="Choose a rate plan"
+                      searchPlaceholder="Search rate plans…"
+                      clearable={false}
+                      modal
+                    />
+                  </FormField>
+                )}
+              />
             </div>
 
-            <FormField label="Rooms" error={errors.roomIds?.message} required>
+            {nights === 0 ? (
+              <p className="text-sm text-muted-foreground">Pick the dates to see which rooms are free.</p>
+            ) : nights > 62 ? (
+              <p className="text-sm text-destructive">A group stay can be at most 62 nights.</p>
+            ) : (
               <Controller
                 control={control}
                 name="roomIds"
-                render={({ field }) =>
-                  nights === 0 ? (
-                    <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">
-                      Pick the dates to see which rooms are free.
-                    </p>
-                  ) : nights > 62 ? (
-                    <p className="text-sm text-destructive">A group stay can be at most 62 nights.</p>
-                  ) : isFetching && !calendar ? (
-                    <Skeleton className="h-24 w-full" />
-                  ) : (
-                    <div role="group" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                      {rooms.map((room) => {
-                        const on = field.value.includes(room.id);
-                        return (
-                          <button
-                            key={room.id}
-                            type="button"
-                            aria-pressed={on}
-                            aria-label={`Room ${room.roomNumber}, ${room.roomType.name}${room.free ? "" : " — not free"}`}
-                            disabled={!room.free}
-                            title={room.free ? undefined : "Not free for these dates"}
-                            onClick={() =>
-                              field.onChange(on ? field.value.filter((id) => id !== room.id) : [...field.value, room.id])
-                            }
-                            className={cn(
-                              "rounded-lg border px-2 py-1.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                              on
-                                ? "border-accent bg-accent/15 text-foreground"
-                                : "border-border bg-surface hover:border-border-strong",
-                              !room.free && "cursor-not-allowed opacity-40",
-                            )}
-                          >
-                            <span className="block font-medium">{room.roomNumber}</span>
-                            <span className="block truncate text-xs text-muted-foreground">{room.roomType.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )
-                }
+                render={({ field, fieldState }) => (
+                  <div className="space-y-2">
+                    <FormField label="Rooms" error={fieldState.error?.message} required>
+                      <Combobox
+                        ref={field.ref}
+                        onBlur={field.onBlur}
+                        onChange={(value) => {
+                          if (value && !field.value.includes(value)) field.onChange([...field.value, value]);
+                        }}
+                        options={rooms.filter((room) => !field.value.includes(room.id)).map((room) => ({
+                          value: room.id,
+                          label: `Room ${room.roomNumber} · ${room.roomType.name}`,
+                          description: room.free ? undefined : "Unavailable for these dates",
+                          disabled: !room.free,
+                        }))}
+                        placeholder="Add a room"
+                        searchPlaceholder="Search by room number or type…"
+                        emptyText="No matching rooms to add."
+                        loading={isFetching && !calendar}
+                        clearable={false}
+                        modal
+                      />
+                    </FormField>
+                    {field.value.length > 0 && (
+                      <ul aria-label="Selected rooms" className="flex flex-wrap gap-2">
+                        {field.value.map((id) => {
+                          const room = rooms.find((candidate) => candidate.id === id);
+                          if (!room) return null;
+                          const label = `Room ${room.roomNumber} · ${room.roomType.name}`;
+                          return (
+                            <li key={id} className="min-w-0 max-w-full">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-auto max-w-full whitespace-normal py-1.5"
+                                aria-label={`Remove ${label}`}
+                                onClick={() => field.onChange(field.value.filter((selectedId) => selectedId !== id))}
+                              >
+                                {label}
+                                <X aria-hidden="true" />
+                              </Button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                )}
               />
-            </FormField>
+            )}
 
             {roomIds.length > 0 && nights > 0 && (
               <div className="flex items-center justify-between rounded-lg border border-border bg-surface-muted px-3 py-2 text-sm">

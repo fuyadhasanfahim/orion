@@ -1,13 +1,12 @@
 "use client";
 
-import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Users } from "lucide-react";
 import { Card } from "@orion/ui/card";
 import { Badge } from "@orion/ui/badge";
 import { Button } from "@orion/ui/button";
 import { SearchInput } from "@orion/ui/search-input";
-import { Pagination } from "@orion/ui/pagination";
+import { TablePagination, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import { Skeleton } from "@orion/ui/skeleton";
 import { PageError } from "@orion/ui/alert";
 import { EmptyState } from "@orion/ui/empty-state";
@@ -27,20 +26,21 @@ interface PlatformUser {
 
 interface Page<T> {
   data: T[];
-  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+  pagination: PageMeta;
 }
 
 const roleLabel = (role: string) => role.charAt(0) + role.slice(1).toLowerCase();
 
 export function UsersPage() {
-  const [search, setSearch] = React.useState("");
-  const [page, setPage] = React.useState(1);
+  const table = useTablePagination();
+  const { page, pageSize, params, setFilters } = table;
+  const search = (params.get("search") ?? "").slice(0, 200);
   const debounced = useDebouncedValue(search.trim(), 300);
-  const { data, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ["platform", "users", debounced, page],
+  const { data, isLoading, isError, isFetching, refetch, isPlaceholderData } = useQuery({
+    queryKey: ["platform", "users", debounced, page, pageSize],
     queryFn: () =>
       api.get<Page<PlatformUser>>(
-        `/api/platform/users?${new URLSearchParams({ page: String(page), ...(debounced ? { search: debounced } : {}) })}`,
+        `/api/platform/users?${new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...(debounced ? { search: debounced } : {}) })}`,
       ),
     placeholderData: (previous) => previous,
   });
@@ -57,11 +57,9 @@ export function UsersPage() {
         placeholder="Search name or email"
         value={search}
         loading={isFetching && !isLoading}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          setPage(1);
-        }}
-        onClear={() => setSearch("")}
+        maxLength={200}
+          onChange={(e) => setFilters({ search: e.target.value }, true)}
+        onClear={() => setFilters({ search: null })}
       />
 
       {isLoading ? (
@@ -124,12 +122,9 @@ export function UsersPage() {
               ))}
             </TableBody>
           </Table>
-          <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>{data.pagination.total} users</span>
-            <Pagination page={page} pageCount={data.pagination.totalPages} onPageChange={setPage} />
-          </div>
         </>
       )}
+      <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
     </div>
   );
 }

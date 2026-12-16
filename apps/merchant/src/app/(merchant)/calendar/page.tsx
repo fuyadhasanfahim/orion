@@ -1,11 +1,10 @@
-import type { Metadata } from "next";
-import { getTenantContext } from "@/lib/tenant/context";
-import { CalendarPageClient } from "./_components/calendar-page-client";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Availability — Orion" };
-
-export default async function CalendarPage() {
-  const tenant = await getTenantContext();
-  const access = tenant?.access ?? { mode: "TENANT" as const, role: "", permissions: [] };
-  return <CalendarPageClient access={access} />;
+export default async function CalendarPage({ searchParams }: {
+  searchParams: Promise<{ from?: string | string[] }>;
+}) {
+  const { from } = await searchParams;
+  const params = new URLSearchParams({ view: "calendar" });
+  if (typeof from === "string") params.set("from", from);
+  redirect(`/reservations?${params}`);
 }

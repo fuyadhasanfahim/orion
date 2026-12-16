@@ -1,6 +1,7 @@
 "use client";
 
-import * as React from "react";
+import { useUrlFilters } from "@orion/ui/pagination";
+import { readCalendarDate } from "@orion/shared/format-date";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, Lock, Printer } from "lucide-react";
 import { Button } from "@orion/ui/button";
@@ -9,6 +10,8 @@ import { api } from "@orion/shared/api/client";
 import { Card } from "@orion/ui/card";
 import { EmptyState } from "@orion/ui/empty-state";
 import type { TenantContext } from "@/lib/tenant/context";
+import type { ExportBranding } from "@/lib/export-branding";
+import { ExportFooter } from "../../_components/export-footer";
 import { can } from "@/lib/tenant/access";
 import { RangePicker, rangePresets } from "./range-picker";
 import { ReportSummaryView } from "./report-summary";
@@ -16,9 +19,12 @@ import { ActivityLog } from "./activity-log";
 import type { DateRange, ReportSummary } from "./report-types";
 import { reportToCsv } from "./report-csv";
 
-export function ReportsPageClient({ access }: { access: TenantContext["access"] }) {
-  // Default: last 30 days.
-  const [range, setRange] = React.useState<DateRange>(() => rangePresets()[1]!.range);
+export function ReportsPageClient({ access, branding }: { access: TenantContext["access"]; branding: ExportBranding }) {
+  const { params, setParams } = useUrlFilters();
+  const defaultRange = rangePresets()[1]!.range;
+  const from = readCalendarDate(params.get("from"));
+  const to = readCalendarDate(params.get("to"));
+  const range: DateRange = from && to && to >= from ? { from, to } : defaultRange;
   const queryClient = useQueryClient();
 
   async function downloadCsv() {
@@ -29,7 +35,7 @@ export function ReportsPageClient({ access }: { access: TenantContext["access"] 
         queryFn: () => api.get<ReportSummary>(`/api/reports/summary?from=${range.from}&to=${range.to}`),
       });
       // BOM so Excel reads the file as UTF-8.
-      const blob = new Blob(["\uFEFF", reportToCsv(summary)], { type: "text/csv;charset=utf-8" });
+      const blob = new Blob(["\uFEFF", reportToCsv(summary, branding)], { type: "text/csv;charset=utf-8" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
       link.download = `orion-report-${range.from}-to-${range.to}.csv`;
@@ -56,7 +62,7 @@ export function ReportsPageClient({ access }: { access: TenantContext["access"] 
           <p className="text-sm text-muted-foreground">Occupancy, revenue and payments for any period, plus your team&rsquo;s activity.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <RangePicker value={range} onChange={setRange} />
+          <RangePicker value={range} onChange={({ from, to }) => setParams({ from, to })} />
           <Button variant="outline" icon={<Download />} onClick={downloadCsv}>
             CSV
           </Button>
@@ -69,6 +75,7 @@ export function ReportsPageClient({ access }: { access: TenantContext["access"] 
 
       <ReportSummaryView range={range} />
       <ActivityLog />
+      <ExportFooter {...branding} />
     </div>
   );
 }

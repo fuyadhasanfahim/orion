@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, paginationQuery, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Lock } from "lucide-react";
@@ -60,9 +61,12 @@ export function ShiftPanel({ canClose }: { canClose: boolean }) {
     queryKey: [...SHIFT_QUERY_KEY, "current"],
     queryFn: () => api.get<ShiftSummary>("/api/shifts/current"),
   });
+  const pagination = useTablePagination("shift");
+  const { page, pageSize } = pagination;
   const history = useQuery({
-    queryKey: [...SHIFT_QUERY_KEY, "history"],
-    queryFn: () => api.get<{ closes: ShiftClose[] }>("/api/shifts"),
+    queryKey: [...SHIFT_QUERY_KEY, "history", { page, pageSize }],
+    queryFn: () => api.get<{ closes: ShiftClose[]; pagination: PageMeta }>(`/api/shifts?${paginationQuery(page, pageSize)}`),
+    placeholderData: (previous) => previous,
   });
   const [counted, setCounted] = React.useState("");
   const [note, setNote] = React.useState("");
@@ -212,46 +216,49 @@ export function ShiftPanel({ canClose }: { canClose: boolean }) {
         ) : (history.data?.closes ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">No shift has been closed yet.</p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Closed</TableHead>
-                <TableHead>By</TableHead>
-                <TableHead>Taken</TableHead>
-                <TableHead className="text-right">Expected cash</TableHead>
-                <TableHead className="text-right">Counted</TableHead>
-                <TableHead className="text-right">Difference</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {history.data!.closes.map((c) => {
-                const diff = Number(c.difference);
-                return (
-                  <TableRow key={c.id} className={cn(c.flagged && "bg-destructive/5")}>
-                    <TableCell className="whitespace-nowrap text-xs">{formatDateTime(c.closedAt)}</TableCell>
-                    <TableCell>{c.closedBy}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {methodTotals(c.totals)}
-                      {c.note && <p className="text-foreground">{c.note}</p>}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{formatMoney(c.expectedCash)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatMoney(c.countedCash)}</TableCell>
-                    <TableCell
-                      className={cn(
-                        "text-right font-medium tabular-nums",
-                        diff === 0 ? "text-success" : diff < 0 ? "text-destructive" : "text-warning",
-                      )}
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        {c.flagged && <AlertTriangle className="size-3.5" aria-label="Above the alert threshold" />}
-                        {diff === 0 ? "Balanced" : `${diff < 0 ? "−" : "+"}${formatMoney(Math.abs(diff).toFixed(2))}`}
-                      </span>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Closed</TableHead>
+                  <TableHead>By</TableHead>
+                  <TableHead>Taken</TableHead>
+                  <TableHead className="text-right">Expected cash</TableHead>
+                  <TableHead className="text-right">Counted</TableHead>
+                  <TableHead className="text-right">Difference</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {history.data!.closes.map((c) => {
+                  const diff = Number(c.difference);
+                  return (
+                    <TableRow key={c.id} className={cn(c.flagged && "bg-destructive/5")}>
+                      <TableCell className="whitespace-nowrap text-xs">{formatDateTime(c.closedAt)}</TableCell>
+                      <TableCell>{c.closedBy}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {methodTotals(c.totals)}
+                        {c.note && <p className="text-foreground">{c.note}</p>}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{formatMoney(c.expectedCash)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatMoney(c.countedCash)}</TableCell>
+                      <TableCell
+                        className={cn(
+                          "text-right font-medium tabular-nums",
+                          diff === 0 ? "text-success" : diff < 0 ? "text-destructive" : "text-warning",
+                        )}
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          {c.flagged && <AlertTriangle className="size-3.5" aria-label="Above the alert threshold" />}
+                          {diff === 0 ? "Balanced" : `${diff < 0 ? "−" : "+"}${formatMoney(Math.abs(diff).toFixed(2))}`}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            <TablePagination state={pagination} meta={history.data?.pagination} busy={history.isPlaceholderData} />
+          </>
         )}
       </div>
     </div>

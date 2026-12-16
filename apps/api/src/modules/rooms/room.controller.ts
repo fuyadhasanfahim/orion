@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Patch, Delete, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -19,7 +20,7 @@ import {
     roomBlockParamSchema,
 } from "./room.schema.js";
 import {
-    listRooms,
+    listRoomsPage,
     getRoom,
     createRoom,
     updateRoom,
@@ -37,8 +38,8 @@ export class RoomController extends ScopedController {
     @Get()
     async listRooms(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
-        const rooms = await listRooms(organizationId);
-        return { rooms };
+        const { rows: rooms, pagination } = await listRoomsPage(organizationId, optionalListPage(req.query));
+        return { rooms, pagination };
     }
 
     @Get(":id")

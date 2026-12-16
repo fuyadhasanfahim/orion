@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, paginationQuery, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Merge, Pencil } from "lucide-react";
@@ -48,9 +49,13 @@ export function GuestDetailDialog({
 }) {
   const [editing, setEditing] = React.useState(false);
   const [merging, setMerging] = React.useState(false);
+  const table = useTablePagination("guestHistory");
+  const { page, pageSize } = table;
   const { data, isLoading } = useQuery({
-    queryKey: ["guests", guestId],
-    queryFn: () => api.get<GuestDetailResponse>(`/api/guests/${guestId}`),
+    queryKey: ["guests", guestId, page, pageSize],
+    queryFn: () => api.get<GuestDetailResponse & { pagination: PageMeta }>(
+      `/api/guests/${guestId}?${paginationQuery(page, pageSize)}`,
+    ),
     enabled: open && guestId !== null,
   });
 
@@ -129,34 +134,37 @@ export function GuestDetailDialog({
                 {data.reservations.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No reservations yet.</p>
                 ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Room</TableHead>
-                        <TableHead>Check-in</TableHead>
-                        <TableHead>Check-out</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Total</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {data.reservations.map((reservation) => (
-                        <TableRow key={reservation.id}>
-                          <TableCell>
-                            {reservation.roomNumber} · {reservation.roomType.name}
-                          </TableCell>
-                          <TableCell>{formatCalendarDate(reservation.checkInDate)}</TableCell>
-                          <TableCell>{formatCalendarDate(reservation.checkOutDate)}</TableCell>
-                          <TableCell>
-                            <Badge variant={RESERVATION_STATUS_VARIANT[reservation.status]} dot>
-                              {RESERVATION_STATUS_LABEL[reservation.status]}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>{formatBDT(reservation.totalAmount)}</TableCell>
+                  <>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Room</TableHead>
+                          <TableHead>Check-in</TableHead>
+                          <TableHead>Check-out</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Total</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      </TableHeader>
+                      <TableBody>
+                        {data.reservations.map((reservation) => (
+                          <TableRow key={reservation.id}>
+                            <TableCell>
+                              {reservation.roomNumber} · {reservation.roomType.name}
+                            </TableCell>
+                            <TableCell>{formatCalendarDate(reservation.checkInDate)}</TableCell>
+                            <TableCell>{formatCalendarDate(reservation.checkOutDate)}</TableCell>
+                            <TableCell>
+                              <Badge variant={RESERVATION_STATUS_VARIANT[reservation.status]} dot>
+                                {RESERVATION_STATUS_LABEL[reservation.status]}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>{formatBDT(reservation.totalAmount)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                    <TablePagination state={table} meta={data.pagination} />
+                  </>
                 )}
               </div>
             </>

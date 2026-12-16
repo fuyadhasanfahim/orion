@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
@@ -88,12 +89,20 @@ function toData(input: UpdateRatePlanInput): Prisma.RatePlanUncheckedUpdateInput
 }
 
 export async function listRatePlans(organizationId: string): Promise<RatePlanItem[]> {
-    const rows = await prisma.ratePlan.findMany({
-        where: { organizationId },
-        include: INCLUDE,
-        orderBy: [{ kind: "asc" }, { name: "asc" }],
-    });
-    return rows.map(toItem);
+    return (await listRatePlansPage(organizationId)).rows;
+}
+
+export async function listRatePlansPage(organizationId: string, page?: ListPage) {
+    const where = { organizationId };
+    const { rows, pagination } = await listWindow(page, undefined, (window) =>
+        prisma.ratePlan.findMany({
+            where,
+            include: INCLUDE,
+            orderBy: [{ kind: "asc" }, { name: "asc" }],
+            ...window,
+        }), () => prisma.ratePlan.count({ where }));
+    const items = rows.map(toItem);
+    return { rows: items, pagination };
 }
 
 export async function createRatePlan(

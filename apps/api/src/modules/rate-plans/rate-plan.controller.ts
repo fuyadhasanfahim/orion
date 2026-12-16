@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Patch, Delete, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -19,7 +20,7 @@ import {
 import {
     createRatePlan,
     deleteRatePlan,
-    listRatePlans,
+    listRatePlansPage,
     quoteStay,
     updateRatePlan,
 } from "./rate-plan.service.js";
@@ -35,7 +36,8 @@ export class RatePlanController extends ScopedController {
     @Get()
     async listRatePlans(@Req() req: Request) {
         const { organizationId: org } = (req as TenantScopedRequest).tenant;
-        return { ratePlans: await listRatePlans(org) };
+        const { rows: ratePlans, pagination } = await listRatePlansPage(org, optionalListPage(req.query));
+        return { ratePlans, pagination };
     }
 
     @Get("quote")

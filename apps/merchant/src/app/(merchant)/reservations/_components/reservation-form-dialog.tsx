@@ -11,7 +11,7 @@ import { Button } from "@orion/ui/button";
 import { Input } from "@orion/ui/input";
 import { Textarea } from "@orion/ui/textarea";
 import { FormField } from "@orion/ui/form-field";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@orion/ui/select";
+import { Combobox } from "@orion/ui/combobox";
 import { Alert } from "@orion/ui/alert";
 import { DatePicker, parseDateValue, toDateValue } from "@orion/ui/date-picker";
 import {
@@ -120,6 +120,15 @@ export function ReservationFormDialog({
   });
   const rooms = roomsData?.rooms ?? [];
   const selectedRoom = rooms.find((r) => r.id === roomId);
+  const roomOptions = rooms.map((room) => {
+    const isOutOfService = room.status === "OUT_OF_SERVICE";
+    return {
+      value: room.id,
+      label: `${room.roomNumber} · ${room.roomType.name}${isOutOfService ? " — Out of service" : ""}`,
+      // Keep the current assignment available when editing a reservation.
+      disabled: isOutOfService && reservation?.roomId !== room.id,
+    };
+  });
 
   // Check-out must be strictly after check-in — the calendar simply can't
   // select an invalid date, rather than letting the user submit one and
@@ -285,43 +294,27 @@ export function ReservationFormDialog({
                 </FormField>
               </div>
 
-              <FormField label="Room" error={errors.roomId?.message} required>
-                <Controller
-                  control={control}
-                  name="roomId"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange} disabled={roomsLoading}>
-                      <SelectTrigger loading={roomsLoading}>
-                        {selectedRoom
-                          ? `${selectedRoom.roomNumber} · ${selectedRoom.roomType.name}`
-                          : "Select a room"}
-                      </SelectTrigger>
-                      <SelectContent>
-                        {rooms.map((room) => {
-                          // Out-of-service rooms can't take a new/changed
-                          // assignment, but the reservation's own current
-                          // room stays selectable so an already-out-of-service
-                          // room doesn't lock the whole reservation from edits
-                          // that don't touch the room itself. The server is
-                          // still the authoritative check either way.
-                          const isOutOfService = room.status === "OUT_OF_SERVICE";
-                          const isCurrentRoom = reservation?.roomId === room.id;
-                          return (
-                            <SelectItem
-                              key={room.id}
-                              value={room.id}
-                              disabled={isOutOfService && !isCurrentRoom}
-                            >
-                              {room.roomNumber} · {room.roomType.name}
-                              {isOutOfService ? " — Out of service" : ""}
-                            </SelectItem>
-                          );
-                        })}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
+              <Controller
+                control={control}
+                name="roomId"
+                render={({ field, fieldState }) => (
+                  <FormField label="Room" error={fieldState.error?.message} required>
+                    <Combobox
+                      ref={field.ref}
+                      onBlur={field.onBlur}
+                      options={roomOptions}
+                      value={field.value}
+                      onChange={(value) => field.onChange(value ?? "")}
+                      placeholder="Select a room"
+                      searchPlaceholder="Search by room number or type…"
+                      emptyText={roomOptions.length ? "No matching rooms." : "No rooms found."}
+                      loading={roomsLoading}
+                      clearable={false}
+                      modal
+                    />
+                  </FormField>
+                )}
+              />
               {selectedRoom && (
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <BedDouble className="size-3.5" />
@@ -331,27 +324,28 @@ export function ReservationFormDialog({
               )}
 
               {pickablePlans.length > 0 && (
-                <FormField label="Rate plan" optional>
-                  <Controller
-                    control={control}
-                    name="ratePlanId"
-                    render={({ field }) => (
-                      <Select value={field.value || NO_PLAN} onValueChange={field.onChange}>
-                        <SelectTrigger>
-                          {pickablePlans.find((p) => p.id === field.value)?.name ?? "Standard rates"}
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NO_PLAN}>Standard rates</SelectItem>
-                          {pickablePlans.map((p) => (
-                            <SelectItem key={p.id} value={p.id}>
-                              {p.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  />
-                </FormField>
+                <Controller
+                  control={control}
+                  name="ratePlanId"
+                  render={({ field, fieldState }) => (
+                    <FormField label="Rate plan" optional error={fieldState.error?.message}>
+                      <Combobox
+                        ref={field.ref}
+                        onBlur={field.onBlur}
+                        value={field.value}
+                        onChange={(value) => field.onChange(value ?? NO_PLAN)}
+                        options={[
+                          { value: NO_PLAN, label: "Standard rates" },
+                          ...pickablePlans.map((plan) => ({ value: plan.id, label: plan.name })),
+                        ]}
+                        placeholder="Choose a rate plan"
+                        searchPlaceholder="Search rate plans…"
+                        clearable={false}
+                        modal
+                      />
+                    </FormField>
+                  )}
+                />
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

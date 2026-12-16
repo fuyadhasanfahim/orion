@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, paginationQuery, useTablePagination, type PageMeta, useClientPagination } from "@orion/ui/pagination";
 import * as React from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -65,9 +66,12 @@ const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 export function CompaniesPanel({ canBill, canVoid }: { canBill: boolean; canVoid: boolean }) {
   const [form, setForm] = React.useState<{ open: boolean; company: Company | null }>({ open: false, company: null });
   const [statementId, setStatementId] = React.useState<string | null>(null);
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: COMPANIES_QUERY_KEY,
-    queryFn: () => api.get<{ companies: Company[] }>("/api/companies"),
+  const pagination = useTablePagination("company");
+  const { page, pageSize } = pagination;
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useQuery({
+    queryKey: [...COMPANIES_QUERY_KEY, { page, pageSize }],
+    queryFn: () => api.get<{ companies: Company[]; pagination: PageMeta }>(`/api/companies?${paginationQuery(page, pageSize)}`),
+    placeholderData: (previous) => previous,
   });
   const companies = data?.companies ?? [];
 
@@ -103,56 +107,59 @@ export function CompaniesPanel({ canBill, canVoid }: { canBill: boolean; canVoid
           <EmptyState icon={<Building2 />} title="No company accounts" description="Add a company you bill on account." />
         </Card>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Company</TableHead>
-              <TableHead>Contact</TableHead>
-              <TableHead className="text-right">Credit limit</TableHead>
-              <TableHead className="text-right">Owes</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {companies.map((c) => {
-              const over = c.creditLimit !== null && Number(c.balance) > Number(c.creditLimit) * 0.9;
-              return (
-                <TableRow key={c.id} className={cn(!c.active && "opacity-60")}>
-                  <TableCell className="font-medium">
-                    {c.name}
-                    {!c.active && (
-                      <Badge variant="neutral" className="ml-2">
-                        Closed
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {[c.contactName, c.phone].filter(Boolean).join(" · ") || "—"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {c.creditLimit ? formatMoney(c.creditLimit) : "No limit"}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      "text-right font-semibold tabular-nums",
-                      Number(c.balance) > 0 ? (over ? "text-destructive" : "text-foreground") : "text-success",
-                    )}
-                  >
-                    {formatMoney(c.balance)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center justify-end gap-1">
-                      <IconButton label="Statement" icon={<Eye />} onClick={() => setStatementId(c.id)} />
-                      {canBill && (
-                        <IconButton label="Edit" icon={<Pencil />} onClick={() => setForm({ open: true, company: c })} />
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Company</TableHead>
+                <TableHead>Contact</TableHead>
+                <TableHead className="text-right">Credit limit</TableHead>
+                <TableHead className="text-right">Owes</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {companies.map((c) => {
+                const over = c.creditLimit !== null && Number(c.balance) > Number(c.creditLimit) * 0.9;
+                return (
+                  <TableRow key={c.id} className={cn(!c.active && "opacity-60")}>
+                    <TableCell className="font-medium">
+                      {c.name}
+                      {!c.active && (
+                        <Badge variant="neutral" className="ml-2">
+                          Closed
+                        </Badge>
                       )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {[c.contactName, c.phone].filter(Boolean).join(" · ") || "—"}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {c.creditLimit ? formatMoney(c.creditLimit) : "No limit"}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "text-right font-semibold tabular-nums",
+                        Number(c.balance) > 0 ? (over ? "text-destructive" : "text-foreground") : "text-success",
+                      )}
+                    >
+                      {formatMoney(c.balance)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1">
+                        <IconButton label="Statement" icon={<Eye />} onClick={() => setStatementId(c.id)} />
+                        {canBill && (
+                          <IconButton label="Edit" icon={<Pencil />} onClick={() => setForm({ open: true, company: c })} />
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+          <TablePagination state={pagination} meta={data?.pagination} busy={isPlaceholderData} />
+        </>
       )}
 
       <CompanyFormDialog
@@ -320,7 +327,7 @@ function StatementDialog({
   async function after(next: { company: Company; entries: LedgerEntry[] }) {
     queryClient.setQueryData(key, next);
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY, exact: true }),
+      queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
     ]);
   }
@@ -360,6 +367,7 @@ function StatementDialog({
     }
   }
 
+  const table = useClientPagination(data?.entries ?? [], "ledger");
   const company = data?.company;
   return (
     <Dialog open={companyId !== null} onOpenChange={onOpenChange}>
@@ -407,53 +415,56 @@ function StatementDialog({
           ) : data.entries.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">Nothing charged to this account yet.</p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Details</TableHead>
-                  <TableHead className="text-right">Charged</TableHead>
-                  <TableHead className="text-right">Paid</TableHead>
-                  <TableHead className="text-right">Balance</TableHead>
-                  {canVoid && <TableHead className="w-0" />}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.entries.map((e) => (
-                  <TableRow key={e.id} className={cn(e.voided && "opacity-60")}>
-                    <TableCell className="whitespace-nowrap text-xs">{formatDateTime(e.at)}</TableCell>
-                    <TableCell>
-                      <span className={cn(e.voided && "line-through")}>{e.description}</span>
-                      <p className="text-xs text-muted-foreground">
-                        {e.kind === "PAYMENT" && e.method ? `${PAYMENT_METHOD_LABEL[e.method]} · ` : ""}
-                        {e.receiptNumber ? `${e.receiptNumber} · ` : ""}
-                        {e.reference ? `${e.reference} · ` : ""}
-                        by {e.by}
-                      </p>
-                      {e.voided && (
-                        <p className="text-xs text-destructive">
-                          Voided by {e.voided.by} · {e.voided.reason}
-                        </p>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {e.kind === "CHARGE" ? formatMoney(e.amount) : ""}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums text-success">
-                      {e.kind === "PAYMENT" ? formatMoney(e.amount) : ""}
-                    </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">{formatMoney(e.balance)}</TableCell>
-                    {canVoid && (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Details</TableHead>
+                    <TableHead className="text-right">Charged</TableHead>
+                    <TableHead className="text-right">Paid</TableHead>
+                    <TableHead className="text-right">Balance</TableHead>
+                    {canVoid && <TableHead className="w-0" />}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {table.rows.map((e) => (
+                    <TableRow key={e.id} className={cn(e.voided && "opacity-60")}>
+                      <TableCell className="whitespace-nowrap text-xs">{formatDateTime(e.at)}</TableCell>
                       <TableCell>
-                        {e.kind === "PAYMENT" && !e.voided && (
-                          <IconButton label="Void payment" icon={<Ban />} onClick={() => voidPayment(e)} />
+                        <span className={cn(e.voided && "line-through")}>{e.description}</span>
+                        <p className="text-xs text-muted-foreground">
+                          {e.kind === "PAYMENT" && e.method ? `${PAYMENT_METHOD_LABEL[e.method]} · ` : ""}
+                          {e.receiptNumber ? `${e.receiptNumber} · ` : ""}
+                          {e.reference ? `${e.reference} · ` : ""}
+                          by {e.by}
+                        </p>
+                        {e.voided && (
+                          <p className="text-xs text-destructive">
+                            Voided by {e.voided.by} · {e.voided.reason}
+                          </p>
                         )}
                       </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                      <TableCell className="text-right tabular-nums">
+                        {e.kind === "CHARGE" ? formatMoney(e.amount) : ""}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-success">
+                        {e.kind === "PAYMENT" ? formatMoney(e.amount) : ""}
+                      </TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">{formatMoney(e.balance)}</TableCell>
+                      {canVoid && (
+                        <TableCell>
+                          {e.kind === "PAYMENT" && !e.voided && (
+                            <IconButton label="Void payment" icon={<Ban />} onClick={() => voidPayment(e)} />
+                          )}
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <TablePagination state={table} meta={table.meta} />
+            </>
           )}
           <p className="text-xs text-muted-foreground">
             A charge is voided from the guest&rsquo;s folio (the company-account payment), which reopens that folio.

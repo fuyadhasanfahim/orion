@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
@@ -99,15 +100,23 @@ async function findCompany(db: Db, organizationId: string, id: string) {
 }
 
 export async function listCompanies(organizationId: string): Promise<CompanyItem[]> {
-    const companies = await prisma.company.findMany({
-        where: { organizationId },
-        orderBy: { name: "asc" },
-    });
+    return (await listCompaniesPage(organizationId)).rows;
+}
+
+export async function listCompaniesPage(organizationId: string, page?: ListPage) {
+    const where = { organizationId };
+    const { rows: companies, pagination } = await listWindow(page, undefined, (window) =>
+        prisma.company.findMany({
+            where,
+            orderBy: { name: "asc" },
+            ...window,
+        }), () => prisma.company.count({ where }));
     const totals = await accountTotals(
         prisma,
         companies.map((c) => c.id),
     );
-    return companies.map((c) => toItem(c, totals(c.id)));
+    const rows = companies.map((c) => toItem(c, totals(c.id)));
+    return { rows, pagination };
 }
 
 export async function createCompany(

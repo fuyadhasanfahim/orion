@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Patch, Req, HttpCode } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -20,7 +21,7 @@ import {
     groupActionParamSchema,
 } from "./reservation.schema.js";
 import {
-    listReservations,
+    listReservationsPage,
     getReservation,
     createReservation,
     updateReservation,
@@ -45,8 +46,8 @@ export class ReservationController extends ScopedController {
     @Get()
     async listReservations(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
-        const reservations = await listReservations(organizationId);
-        return { reservations };
+        const { rows: reservations, pagination } = await listReservationsPage(organizationId, optionalListPage(req.query));
+        return { reservations, pagination };
     }
 
     // Two path segments, so this never collides with the single-segment `/:id`

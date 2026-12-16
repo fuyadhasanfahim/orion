@@ -18,7 +18,7 @@ import { Skeleton } from "@orion/ui/skeleton";
 import { PageError } from "@orion/ui/alert";
 import { Button } from "@orion/ui/button";
 import { SearchInput } from "@orion/ui/search-input";
-import { Pagination } from "@orion/ui/pagination";
+import { TablePagination, useTablePagination } from "@orion/ui/pagination";
 import { api, ApiError } from "@orion/shared/api/client";
 import { STAFF_QUERY_KEY } from "./staff-query";
 import { StaffDetailDialog } from "./staff-detail-dialog";
@@ -31,7 +31,6 @@ import { toast } from "@orion/ui/toast";
 import { STATS_QUERY_KEY } from "@/app/(merchant)/_components/page-stats";
 import { StaffRoleDialog } from "./staff-role-dialog";
 
-const PAGE_SIZE = 20;
 
 export interface StaffManageContext {
   canManage: boolean;
@@ -71,24 +70,16 @@ export function StaffTable({ manage }: { manage: StaffManageContext }) {
     }
   }
 
-  const [search, setSearch] = React.useState("");
-  const [page, setPage] = React.useState(1);
+  const table = useTablePagination();
+  const { page, pageSize, params, setFilters } = table;
+  const search = (params.get("search") ?? "").slice(0, 200);
   const [viewingId, setViewingId] = React.useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(search, 400);
 
-  // Reset back to page 1 whenever the (debounced) search term changes — see
-  // the identical pattern in guests-table.tsx for why this runs during
-  // render rather than in an effect.
-  const [prevDebouncedSearch, setPrevDebouncedSearch] = React.useState(debouncedSearch);
-  if (debouncedSearch !== prevDebouncedSearch) {
-    setPrevDebouncedSearch(debouncedSearch);
-    setPage(1);
-  }
-
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: [...STAFF_QUERY_KEY, { search: debouncedSearch, page, pageSize: PAGE_SIZE }],
+  const { data, isLoading, isError, refetch, isFetching, isPlaceholderData } = useQuery({
+    queryKey: [...STAFF_QUERY_KEY, { search: debouncedSearch, page, pageSize }],
     queryFn: () => {
-      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+      const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (debouncedSearch) params.set("search", debouncedSearch);
       return api.get<StaffListResponse>(`/api/staff?${params.toString()}`);
     },
@@ -96,15 +87,15 @@ export function StaffTable({ manage }: { manage: StaffManageContext }) {
   });
 
   const staff = data?.data ?? [];
-  const pagination = data?.pagination;
   const searching = search.length > 0;
 
   return (
     <div className="space-y-4">
       <SearchInput
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        onClear={() => setSearch("")}
+        maxLength={200}
+        onChange={(e) => setFilters({ search: e.target.value }, true)}
+        onClear={() => setFilters({ search: null })}
         placeholder="Search staff..."
         className="max-w-sm"
         loading={isFetching && !isLoading}
@@ -169,17 +160,9 @@ export function StaffTable({ manage }: { manage: StaffManageContext }) {
               ))}
             </TableBody>
           </Table>
-
-          {pagination && (
-            <Pagination
-              page={pagination.page}
-              pageCount={pagination.totalPages}
-              onPageChange={setPage}
-              disabled={isFetching}
-            />
-          )}
         </>
       )}
+      <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
 
       <StaffRoleDialog
         member={changingRole}

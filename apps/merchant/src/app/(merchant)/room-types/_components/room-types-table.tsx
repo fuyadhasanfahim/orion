@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, paginationQuery, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layers, Pencil, Trash2 } from "lucide-react";
@@ -27,9 +28,12 @@ export function RoomTypesTable({ canManage }: { canManage: boolean }) {
   const [deleting, setDeleting] = React.useState<RoomTypeListItem | null>(null);
   const [deleteLoading, setDeleteLoading] = React.useState(false);
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ROOM_TYPES_QUERY_KEY,
-    queryFn: () => api.get<{ roomTypes: RoomTypeListItem[] }>("/api/room-types"),
+  const pagination = useTablePagination("type");
+  const { page, pageSize } = pagination;
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useQuery({
+    queryKey: [...ROOM_TYPES_QUERY_KEY, { page, pageSize }],
+    queryFn: () => api.get<{ roomTypes: RoomTypeListItem[]; pagination: PageMeta }>(`/api/room-types?${paginationQuery(page, pageSize)}`),
+    placeholderData: (previous) => previous,
   });
 
   async function handleDelete() {
@@ -121,6 +125,7 @@ export function RoomTypesTable({ canManage }: { canManage: boolean }) {
           ))}
         </TableBody>
       </Table>
+      <TablePagination state={pagination} meta={data?.pagination} busy={isPlaceholderData} />
 
       <RoomTypeFormDialog
         open={editing.open}

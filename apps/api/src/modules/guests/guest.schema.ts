@@ -3,7 +3,7 @@ import { normalizeBangladeshPhone } from "../../lib/phone.js";
 import { calendarDateSchema } from "../reservations/reservation.schema.js";
 
 const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 100;
+const MAX_PAGE_SIZE = 200;
 
 export const guestListQuerySchema = z.object({
     search: z.string().trim().max(200).optional(),

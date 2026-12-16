@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Patch, Delete, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -14,7 +15,7 @@ import {
     roomTypeIdParamSchema,
 } from "./room-type.schema.js";
 import {
-    listRoomTypes,
+    listRoomTypesPage,
     getRoomType,
     createRoomType,
     updateRoomType,
@@ -28,8 +29,8 @@ export class RoomTypeController extends ScopedController {
     @Get()
     async listRoomTypes(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
-        const roomTypes = await listRoomTypes(organizationId);
-        return { roomTypes };
+        const { rows: roomTypes, pagination } = await listRoomTypesPage(organizationId, optionalListPage(req.query));
+        return { roomTypes, pagination };
     }
 
     @Get(":id")

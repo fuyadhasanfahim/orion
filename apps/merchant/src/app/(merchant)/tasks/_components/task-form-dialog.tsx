@@ -12,6 +12,7 @@ import { FormField } from "@orion/ui/form-field";
 import { Checkbox } from "@orion/ui/checkbox";
 import { DatePicker } from "@orion/ui/date-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@orion/ui/select";
+import { Combobox } from "@orion/ui/combobox";
 import {
   Dialog,
   DialogBody,
@@ -144,7 +145,7 @@ export function TaskFormDialog({
     }
   }
 
-  const room = rooms.find((r) => r.id === roomId);
+  const room = rooms.find((candidate) => candidate.id === roomId);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -200,46 +201,61 @@ export function TaskFormDialog({
               <Textarea rows={2} {...register("description")} />
             </FormField>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <FormField label="Room" optional>
-                <Controller
-                  control={control}
-                  name="roomId"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>{room ? `Room ${room.roomNumber}` : "No room"}</SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>No room</SelectItem>
-                        {rooms.map((r) => (
-                          <SelectItem key={r.id} value={r.id}>
-                            Room {r.roomNumber} · {r.roomType.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
-              <FormField label="Assign to" optional>
-                <Controller
-                  control={control}
-                  name="assigneeId"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        {(assigneeData?.assignees ?? []).find((a) => a.id === field.value)?.name ?? "Unassigned"}
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Unassigned</SelectItem>
-                        {assignees.map((a) => (
-                          <SelectItem key={a.id} value={a.id}>
-                            {a.id === userId ? `${a.name} (me)` : a.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
+              <Controller
+                control={control}
+                name="roomId"
+                render={({ field, fieldState }) => (
+                  <FormField label="Room" optional error={fieldState.error?.message}>
+                    <Combobox
+                      ref={field.ref}
+                      onBlur={field.onBlur}
+                      value={field.value}
+                      onChange={(value) => field.onChange(value ?? NONE)}
+                      selectedLabel={task?.room && task.room.id === field.value && !room
+                        ? `Room ${task.room.roomNumber}`
+                        : undefined}
+                      options={[
+                        { value: NONE, label: "No room" },
+                        ...rooms.map((option) => ({
+                          value: option.id,
+                          label: `Room ${option.roomNumber} · ${option.roomType.name}`,
+                        })),
+                      ]}
+                      placeholder="Choose a room"
+                      searchPlaceholder="Search by room number or type…"
+                      clearable={false}
+                      modal
+                    />
+                  </FormField>
+                )}
+              />
+              <Controller
+                control={control}
+                name="assigneeId"
+                render={({ field, fieldState }) => (
+                  <FormField label="Assign to" optional error={fieldState.error?.message}>
+                    <Combobox
+                      ref={field.ref}
+                      onBlur={field.onBlur}
+                      value={field.value}
+                      onChange={(value) => field.onChange(value ?? NONE)}
+                      selectedLabel={task?.assignee?.id === field.value &&
+                        !assignees.some((person) => person.id === field.value) ? task?.assignee?.name : undefined}
+                      options={[
+                        { value: NONE, label: "Unassigned" },
+                        ...assignees.map((person) => ({
+                          value: person.id,
+                          label: person.id === userId ? `${person.name} (me)` : person.name,
+                        })),
+                      ]}
+                      placeholder="Choose a staff member"
+                      searchPlaceholder="Search staff…"
+                      clearable={false}
+                      modal
+                    />
+                  </FormField>
+                )}
+              />
               <FormField label="Due" optional>
                 <Controller
                   control={control}

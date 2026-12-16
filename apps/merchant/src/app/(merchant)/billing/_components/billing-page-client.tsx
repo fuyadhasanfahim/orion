@@ -1,7 +1,7 @@
 "use client";
 
+import { useUrlFilters } from "@orion/ui/pagination";
 import * as React from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarCheck, FileText, Lock, Wallet } from "lucide-react";
 import { Card } from "@orion/ui/card";
 import { EmptyState } from "@orion/ui/empty-state";
@@ -39,14 +39,12 @@ const TABS = ["open", "invoices", "companies", "shift"] as const;
 type Tab = (typeof TABS)[number];
 
 export function BillingPageClient({ access }: { access: TenantContext["access"] }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { params: searchParams, setParams } = useUrlFilters();
   const requested = searchParams.get("tab") as Tab | null;
   const tab: Tab = requested && TABS.includes(requested) ? requested : "open";
 
   function setTab(next: string) {
-    router.replace(next === "open" ? pathname : `${pathname}?tab=${next}`, { scroll: false });
+    setParams({ tab: next === "open" ? null : next });
   }
 
   return (

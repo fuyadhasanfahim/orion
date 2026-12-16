@@ -183,6 +183,7 @@ export interface PaymentReceipt {
   receiptNumber: string;
   type: PaymentType;
   method: PaymentMethod;
+  companyName?: string | null;
   amount: string;
   reference: string | null;
   note: string | null;
@@ -194,7 +195,19 @@ export interface PaymentReceipt {
   stay: { reservationId: string; roomNumber: string; checkInDate: string; checkOutDate: string };
   folioTotal: string;
   folioBalance: string;
+  // Optional while the web app and API are deployed independently.
+  breakdown?: {
+    asOf: string;
+    roomCharges: FolioLine[];
+    extraCharges: ReceiptCharge[];
+    discounts: ReceiptCharge[];
+    payments: Pick<FolioPayment, "id" | "receiptNumber" | "type" | "method" | "amount" | "reference" | "receivedAt">[];
+    totals: FolioTotals;
+    invoiceNumber: string | null;
+  };
 }
+
+type ReceiptCharge = FolioLine & Pick<FolioCharge, "id" | "category" | "serviceDate">;
 
 // Reading billing — see can() in lib/tenant/access for every other check.
 export function canReadBilling(access: { permissions?: readonly string[] }): boolean {

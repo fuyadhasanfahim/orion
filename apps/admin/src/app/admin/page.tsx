@@ -2,9 +2,7 @@ import { cookies } from "next/headers";
 import { serverApiUrl } from "@orion/shared/api/server-url";
 import { Building2, Mail, ShieldCheck, Users } from "lucide-react";
 import { Card, CardContent } from "@orion/ui/card";
-import { EmptyState } from "@orion/ui/empty-state";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@orion/ui/table";
-import type { OrganizationListItem } from "./organizations/_components/types";
+import { OrganizationsTable } from "./organizations/_components/organizations-table";
 
 interface PlatformSummary {
   totalOrganizations: number;
@@ -30,12 +28,7 @@ async function fetchFromApi<T>(path: string): Promise<T | null> {
 }
 
 export default async function AdminOverviewPage() {
-  const [summary, organizationsData] = await Promise.all([
-    fetchFromApi<PlatformSummary>("/api/platform/summary"),
-    fetchFromApi<{ organizations: OrganizationListItem[] }>("/api/platform/organizations"),
-  ]);
-
-  const recentOrganizations = organizationsData?.organizations.slice(0, 5) ?? [];
+  const summary = await fetchFromApi<PlatformSummary>("/api/platform/summary");
 
   const stats = [
     { label: "Total Organizations", value: summary?.totalOrganizations ?? "—", icon: Building2 },
@@ -69,39 +62,8 @@ export default async function AdminOverviewPage() {
       </div>
 
       <div className="space-y-3">
-        <h2 className="text-sm font-medium text-foreground">Recent Organizations</h2>
-        {recentOrganizations.length === 0 ? (
-          <Card className="p-6">
-            <EmptyState
-              icon={<Building2 />}
-              title="No organizations have been created yet"
-              description="Organizations will appear here once hotel owners are onboarded."
-            />
-          </Card>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Organization</TableHead>
-                <TableHead>City</TableHead>
-                <TableHead>Owner</TableHead>
-                <TableHead>Created</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recentOrganizations.map((organization) => (
-                <TableRow key={organization.id}>
-                  <TableCell>{organization.name}</TableCell>
-                  <TableCell>{organization.city}</TableCell>
-                  <TableCell>
-                    {organization.owner ? (organization.owner.name ?? organization.owner.email) : "—"}
-                  </TableCell>
-                  <TableCell>{new Date(organization.createdAt).toLocaleDateString()}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+        <h2 className="text-sm font-medium text-foreground">Organizations</h2>
+        <OrganizationsTable compact />
       </div>
     </div>
   );

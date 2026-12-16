@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Patch, Req, HttpCode } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -23,7 +24,7 @@ import {
 import {
     createCompany,
     getCompanyStatement,
-    listCompanies,
+    listCompaniesPage,
     recordCompanyPayment,
     updateCompany,
     voidCompanyPayment,
@@ -37,7 +38,8 @@ export class CompanyController extends ScopedController {
     @Get()
     async listCompanies(@Req() req: Request) {
         const { organizationId: org } = (req as TenantScopedRequest).tenant;
-        return { companies: await listCompanies(org) };
+        const { rows: companies, pagination } = await listCompaniesPage(org, optionalListPage(req.query));
+        return { companies, pagination };
     }
 
     @Get(":id")

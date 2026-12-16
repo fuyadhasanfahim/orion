@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, useClientPagination } from "@orion/ui/pagination";
 import { useQuery } from "@tanstack/react-query";
 import { Building2 } from "lucide-react";
 import { Card } from "@orion/ui/card";
@@ -13,12 +14,15 @@ import { PLATFORM_ORGANIZATIONS_QUERY_KEY } from "./organizations-query";
 import { ViewOrganizationButton } from "./view-organization-button";
 import type { OrganizationListItem } from "./types";
 
-export function OrganizationsTable() {
+export function OrganizationsTable({ compact = false }: { compact?: boolean }) {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: PLATFORM_ORGANIZATIONS_QUERY_KEY,
     queryFn: () => api.get<{ organizations: OrganizationListItem[] }>("/api/platform/organizations"),
   });
 
+  const organizations = data?.organizations ?? [];
+
+  const table = useClientPagination(organizations);
   if (isLoading) {
     return (
       <Card className="space-y-3 p-6">
@@ -44,8 +48,6 @@ export function OrganizationsTable() {
     );
   }
 
-  const organizations = data?.organizations ?? [];
-
   if (organizations.length === 0) {
     return (
       <Card className="p-6">
@@ -59,33 +61,36 @@ export function OrganizationsTable() {
   }
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Organization</TableHead>
-          <TableHead>City</TableHead>
-          <TableHead>Owner</TableHead>
-          <TableHead>Members</TableHead>
-          <TableHead>Created</TableHead>
-          <TableHead className="text-right">Actions</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {organizations.map((organization) => (
-          <TableRow key={organization.id}>
-            <TableCell>{organization.name}</TableCell>
-            <TableCell>{organization.city}</TableCell>
-            <TableCell>
-              {organization.owner ? (organization.owner.name ?? organization.owner.email) : "—"}
-            </TableCell>
-            <TableCell>{organization.memberCount}</TableCell>
-            <TableCell>{new Date(organization.createdAt).toLocaleDateString()}</TableCell>
-            <TableCell className="text-right">
-              <ViewOrganizationButton organizationId={organization.id} />
-            </TableCell>
+    <>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Organization</TableHead>
+            <TableHead>City</TableHead>
+            <TableHead>Owner</TableHead>
+            {!compact && <TableHead>Members</TableHead>}
+            <TableHead>Created</TableHead>
+            {!compact && <TableHead className="text-right">Actions</TableHead>}
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {table.rows.map((organization) => (
+            <TableRow key={organization.id}>
+              <TableCell>{organization.name}</TableCell>
+              <TableCell>{organization.city}</TableCell>
+              <TableCell>
+                {organization.owner ? (organization.owner.name ?? organization.owner.email) : "—"}
+              </TableCell>
+              {!compact && <TableCell>{organization.memberCount}</TableCell>}
+              <TableCell>{new Date(organization.createdAt).toLocaleDateString()}</TableCell>
+              {!compact && (<TableCell className="text-right">
+                <ViewOrganizationButton organizationId={organization.id} />
+              </TableCell>)}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <TablePagination state={table} meta={table.meta} />
+    </>
   );
 }

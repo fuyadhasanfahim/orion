@@ -3,13 +3,8 @@
 import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { Layers } from "lucide-react";
 import { Button } from "@orion/ui/button";
-import { Input } from "@orion/ui/input";
-import { Textarea } from "@orion/ui/textarea";
-import { FormField } from "@orion/ui/form-field";
 import {
   Dialog,
   DialogContent,
@@ -23,22 +18,9 @@ import {
 import { toast } from "@orion/ui/toast";
 import { api, ApiError } from "@orion/shared/api/client";
 import { ROOM_TYPES_QUERY_KEY } from "./room-types-query";
+import { ROOMS_QUERY_KEY } from "../../rooms/_components/rooms-query";
 import type { RoomTypeListItem } from "./types";
-
-const schema = z.object({
-  name: z.string().trim().min(1, "Enter a room type name").max(100),
-  description: z.string().trim().max(1000).optional(),
-  capacity: z.number().int("Capacity must be a whole number").positive("Capacity must be at least 1").max(50),
-  basePrice: z
-    .string()
-    .trim()
-    .min(1, "Enter a base price")
-    .regex(/^\d+(\.\d{1,2})?$/, "Enter a non-negative amount, e.g. 6500 or 6500.50"),
-});
-
-type FormValues = z.infer<typeof schema>;
-
-const EMPTY_VALUES: FormValues = { name: "", description: "", capacity: 2, basePrice: "" };
+import { EMPTY_ROOM_TYPE, RoomTypeFields, roomTypeSchema, type RoomTypeFormValues } from "./room-type-fields";
 
 export function RoomTypeFormDialog({
   open,
@@ -56,7 +38,7 @@ export function RoomTypeFormDialog({
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: EMPTY_VALUES });
+  } = useForm<RoomTypeFormValues>({ resolver: zodResolver(roomTypeSchema), defaultValues: EMPTY_ROOM_TYPE });
 
   React.useEffect(() => {
     if (!open) return;
@@ -68,11 +50,11 @@ export function RoomTypeFormDialog({
             capacity: roomType.capacity,
             basePrice: roomType.basePrice,
           }
-        : EMPTY_VALUES,
+        : EMPTY_ROOM_TYPE,
     );
   }, [open, roomType, reset]);
 
-  async function onSubmit(values: FormValues) {
+  async function onSubmit(values: RoomTypeFormValues) {
     try {
       if (roomType) {
         await api.patch(`/api/room-types/${roomType.id}`, values);
@@ -82,7 +64,10 @@ export function RoomTypeFormDialog({
         toast.success("Room type created.");
       }
       onOpenChange(false);
-      await queryClient.invalidateQueries({ queryKey: ROOM_TYPES_QUERY_KEY });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ROOM_TYPES_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
+      ]);
     } catch (err) {
       const message =
         err instanceof ApiError ? err.message : "Couldn't save the room type. Please try again.";
@@ -103,25 +88,7 @@ export function RoomTypeFormDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} noValidate>
           <DialogBody className="space-y-4">
-            <FormField label="Name" error={errors.name?.message} required>
-              <Input placeholder="Deluxe" prefix={<Layers />} {...register("name")} />
-            </FormField>
-            <FormField label="Description" optional error={errors.description?.message}>
-              <Textarea placeholder="King bed with city view" {...register("description")} />
-            </FormField>
-            <div className="grid grid-cols-2 gap-4">
-              <FormField label="Capacity" error={errors.capacity?.message} required>
-                <Input
-                  type="number"
-                  min={1}
-                  placeholder="2"
-                  {...register("capacity", { valueAsNumber: true })}
-                />
-              </FormField>
-              <FormField label="Base price (৳)" error={errors.basePrice?.message} required>
-                <Input inputMode="decimal" placeholder="6500" {...register("basePrice")} />
-              </FormField>
-            </div>
+            <RoomTypeFields register={register} errors={errors} />
           </DialogBody>
           <DialogFooter>
             <DialogClose asChild>

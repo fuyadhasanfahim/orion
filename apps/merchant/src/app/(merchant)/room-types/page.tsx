@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
-import { getTenantContext } from "@/lib/tenant/context";
-import { RoomTypesPageClient } from "./_components/room-types-page-client";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Room Types — Orion" };
-
-export default async function RoomTypesPage() {
-  const tenant = await getTenantContext();
-  const access = tenant?.access ?? { mode: "TENANT" as const, role: "", permissions: [] };
-  return <RoomTypesPageClient access={access} />;
+export default async function RoomTypesPage({ searchParams }: {
+  searchParams: Promise<{ page?: string | string[]; pageSize?: string | string[] }>;
+}) {
+  const { page, pageSize } = await searchParams;
+  const params = new URLSearchParams({ view: "types" });
+  if (typeof page === "string") params.set("typePage", page);
+  if (typeof pageSize === "string") params.set("typePageSize", pageSize);
+  redirect(`/rooms?${params}`);
 }

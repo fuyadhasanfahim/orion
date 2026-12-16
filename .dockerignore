@@ -3,6 +3,7 @@
 .aws
 .claude
 .codex
+graphify-out
 **/node_modules
 **/.next
 **/dist

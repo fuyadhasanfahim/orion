@@ -4,10 +4,9 @@ import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Merge } from "lucide-react";
 import { Button } from "@orion/ui/button";
-import { SearchInput } from "@orion/ui/search-input";
-import { Skeleton } from "@orion/ui/skeleton";
+import { Combobox } from "@orion/ui/combobox";
+import { FormField } from "@orion/ui/form-field";
 import { Alert } from "@orion/ui/alert";
-import { Badge } from "@orion/ui/badge";
 import {
   Dialog,
   DialogBody,
@@ -20,7 +19,6 @@ import {
 } from "@orion/ui/dialog";
 import { toast } from "@orion/ui/toast";
 import { api, ApiError } from "@orion/shared/api/client";
-import { cn } from "@orion/shared/utils";
 import { useDebouncedValue } from "@orion/shared/hooks/use-debounced-value";
 import type { GuestListResponse, GuestProfile } from "./types";
 
@@ -49,23 +47,26 @@ export function GuestMergeDialog({
   const [search, setSearch] = React.useState("");
   const [picked, setPicked] = React.useState<Candidate | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const debounced = useDebouncedValue(search, 300);
+  const term = search.trim().slice(0, 200);
+  const debounced = useDebouncedValue(term, 300);
 
-  const { data: suggestions, isLoading } = useQuery({
+  const suggestions = useQuery({
     queryKey: ["guests", guest?.id, "duplicates"],
     queryFn: () => api.get<{ guests: Candidate[] }>(`/api/guests/${guest!.id}/duplicates`),
     enabled: guest !== null,
   });
-  const { data: results } = useQuery({
+  const results = useQuery({
     queryKey: ["guests", "merge-search", debounced],
     queryFn: () => api.get<GuestListResponse>(`/api/guests?search=${encodeURIComponent(debounced)}&pageSize=8`),
-    enabled: guest !== null && debounced.length >= 2,
+    enabled: guest !== null && term === debounced && debounced.length >= 2,
   });
 
-  const candidates: Candidate[] =
-    debounced.length >= 2
-      ? (results?.data ?? []).filter((g) => g.id !== guest?.id)
-      : (suggestions?.guests ?? []);
+  const matches = term.length >= 2 ? results : suggestions;
+  const searching = (term.length >= 2 && term !== debounced) || matches.isFetching;
+  const candidates: Candidate[] = searching
+    ? []
+    : (term.length >= 2 ? results.data?.data ?? [] : suggestions.data?.guests ?? [])
+        .filter((candidate) => candidate.id !== guest?.id);
 
   function close(open: boolean) {
     if (!open) {
@@ -104,48 +105,31 @@ export function GuestMergeDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
-          <SearchInput
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onClear={() => setSearch("")}
-            placeholder="Search by name, phone or email…"
-          />
-          <p className="text-xs font-medium text-muted-foreground">
-            {debounced.length >= 2 ? "Search results" : "Suggested duplicates (same name, email or ID)"}
-          </p>
-          {isLoading ? (
-            <Skeleton className="h-24 w-full" />
-          ) : candidates.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {debounced.length >= 2 ? "No other guests match." : "No likely duplicates found — search above."}
-            </p>
-          ) : (
-            <ul role="listbox" aria-label="Duplicate guest" className="space-y-1.5">
-              {candidates.map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={picked?.id === c.id}
-                    onClick={() => setPicked(c)}
-                    className={cn(
-                      "flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                      picked?.id === c.id ? "border-accent bg-accent/10" : "border-border hover:bg-muted/50",
-                    )}
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-foreground">{c.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {c.phone}
-                        {c.email ? ` · ${c.email}` : ""}
-                      </span>
-                    </span>
-                    {picked?.id === c.id && <Badge variant="info">Duplicate</Badge>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <FormField
+            label="Duplicate guest"
+            description="Suggested duplicates appear first. Enter at least two characters to search all guests."
+            required
+          >
+            <Combobox
+              value={picked?.id}
+              selectedLabel={picked?.name}
+              onChange={(value) => setPicked(candidates.find((candidate) => candidate.id === value) ?? null)}
+              onSearchChange={setSearch}
+              searching={searching}
+              options={candidates.map((candidate) => ({
+                value: candidate.id,
+                label: candidate.name,
+                description: [candidate.phone, candidate.email].filter(Boolean).join(" · "),
+              }))}
+              placeholder="Choose a duplicate profile"
+              searchPlaceholder="Search by name, phone or email…"
+              emptyText={matches.isError
+                ? "Couldn't load guests. Try searching again."
+                : term.length >= 2 ? "No other guests match." : "No suggested duplicates."}
+              disabled={busy}
+              modal
+            />
+          </FormField>
           {picked && guest && (
             <Alert variant="warning" title="This can't be undone">
               <span className="flex flex-wrap items-center gap-1.5">

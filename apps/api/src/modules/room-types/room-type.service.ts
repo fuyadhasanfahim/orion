@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../core/errors.js";
@@ -32,13 +33,20 @@ function toFriendlyError(err: unknown, name: string): unknown {
 }
 
 export async function listRoomTypes(organizationId: string): Promise<RoomTypeListItem[]> {
-    const roomTypes = await prisma.roomType.findMany({
-        where: { organizationId },
-        include: WITH_ROOM_COUNT,
-        orderBy: { name: "asc" },
-        take: 500,
-    });
-    return roomTypes.map(toListItem);
+    return (await listRoomTypesPage(organizationId)).rows;
+}
+
+export async function listRoomTypesPage(organizationId: string, page?: ListPage) {
+    const where = { organizationId };
+    const { rows: roomTypes, pagination } = await listWindow(page, 500, (window) =>
+        prisma.roomType.findMany({
+            where,
+            include: WITH_ROOM_COUNT,
+            orderBy: { name: "asc" },
+            ...window,
+        }), () => prisma.roomType.count({ where }));
+    const rows = roomTypes.map(toListItem);
+    return { rows, pagination };
 }
 
 // Scoped to organizationId in the query itself — a RoomType id from another

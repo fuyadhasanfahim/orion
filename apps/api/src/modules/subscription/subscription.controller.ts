@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Delete, Req, HttpCode } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -26,7 +27,11 @@ const canPay = requirePermission(
 export class SubscriptionController extends ScopedController {
     @Get()
     async getHotelSubscription(@Req() req: Request) {
-        return await getHotelSubscription((req as TenantScopedRequest).tenant.organizationId);
+        return getHotelSubscription(
+            (req as TenantScopedRequest).tenant.organizationId,
+            optionalListPage({ page: req.query.requestPage, pageSize: req.query.requestPageSize }),
+            optionalListPage({ page: req.query.paymentPage, pageSize: req.query.paymentPageSize }),
+        );
     }
 
     @Post("requests")

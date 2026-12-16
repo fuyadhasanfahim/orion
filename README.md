@@ -37,9 +37,11 @@ Open [Merchant](http://localhost:3000/sign-in), [Admin](http://localhost:3001/si
 | `apps/api/.env.local` | Dev API, dev database settings, and SMTP for both stacks |
 | `apps/admin/.env.local` | Dev Admin |
 | `apps/merchant/.env.local` | Dev Merchant |
-| Root `.env` | Production Compose settings |
+| Root `.env` | Production Compose settings and document branding for both Compose stacks |
 
 Each app has a matching `.env.example`. The root example configures the whole production stack. Keep real secrets in the local env files or the deployment platform's Variables panel.
+
+Set `ORION_COMPANY_NAME` to the English software company name and `ORION_COMPANY_WEBSITE` to its public HTTP(S) website. Merchant uses them in the footer on receipts, invoices, and report exports. Recreate the Merchant container after editing these runtime variables.
 
 ### Required per app
 
@@ -114,6 +116,7 @@ The Makefile runs local Docker. On Railway, create a PostgreSQL and a Redis serv
 | API | `MAIL_FROM` | Optional display name and sender, such as `Orion <no-reply@example.com>` |
 | Merchant and Admin | `NEXT_PUBLIC_API_URL` | Public API URL, available when building both web apps |
 | Merchant and Admin | `NEXT_PUBLIC_MERCHANT_URL`, `NEXT_PUBLIC_ADMIN_URL` | Public Merchant and Admin URLs for cross-app links |
+| Merchant | `ORION_COMPANY_NAME`, `ORION_COMPANY_WEBSITE` | English company name and website for exported documents |
 
 Outbound SMTP requires [Railway Pro or above](https://docs.railway.com/networking/outbound-networking#email-delivery).
 

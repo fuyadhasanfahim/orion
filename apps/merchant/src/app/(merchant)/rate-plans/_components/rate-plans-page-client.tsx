@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, paginationQuery, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Tags, Trash2 } from "lucide-react";
@@ -38,9 +39,12 @@ export function RatePlansPageClient({ access }: { access: TenantContext["access"
   const [deleting, setDeleting] = React.useState<RatePlan | null>(null);
   const [deleteLoading, setDeleteLoading] = React.useState(false);
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: RATE_PLANS_QUERY_KEY,
-    queryFn: () => api.get<{ ratePlans: RatePlan[] }>("/api/rate-plans"),
+  const pagination = useTablePagination();
+  const { page, pageSize } = pagination;
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useQuery({
+    queryKey: [...RATE_PLANS_QUERY_KEY, { page, pageSize }],
+    queryFn: () => api.get<{ ratePlans: RatePlan[]; pagination: PageMeta }>(`/api/rate-plans?${paginationQuery(page, pageSize)}`),
+    placeholderData: (previous) => previous,
   });
   const plans = data?.ratePlans ?? [];
 
@@ -101,48 +105,51 @@ export function RatePlansPageClient({ access }: { access: TenantContext["access"
           />
         </Card>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Room type</TableHead>
-              <TableHead>When</TableHead>
-              <TableHead>Price</TableHead>
-              {canManage && <TableHead className="text-right">Actions</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {plans.map((plan) => (
-              <TableRow key={plan.id} className={plan.active ? undefined : "opacity-60"}>
-                <TableCell className="font-medium">
-                  {plan.name}
-                  {!plan.active && (
-                    <Badge variant="neutral" className="ml-2">
-                      Off
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Badge variant={plan.kind === "CORPORATE" ? "info" : plan.kind === "SEASONAL" ? "warning" : "neutral"}>
-                    {KIND_LABEL[plan.kind]}
-                  </Badge>
-                </TableCell>
-                <TableCell>{plan.roomTypeName ?? "All room types"}</TableCell>
-                <TableCell className="text-muted-foreground">{when(plan)}</TableCell>
-                <TableCell className="tabular-nums">{describeAdjustment(plan)}</TableCell>
-                {canManage && (
-                  <TableCell>
-                    <div className="flex items-center justify-end gap-1">
-                      <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, plan })} />
-                      <IconButton label="Delete" icon={<Trash2 />} onClick={() => setDeleting(plan)} />
-                    </div>
-                  </TableCell>
-                )}
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Room type</TableHead>
+                <TableHead>When</TableHead>
+                <TableHead>Price</TableHead>
+                {canManage && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {plans.map((plan) => (
+                <TableRow key={plan.id} className={plan.active ? undefined : "opacity-60"}>
+                  <TableCell className="font-medium">
+                    {plan.name}
+                    {!plan.active && (
+                      <Badge variant="neutral" className="ml-2">
+                        Off
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={plan.kind === "CORPORATE" ? "info" : plan.kind === "SEASONAL" ? "warning" : "neutral"}>
+                      {KIND_LABEL[plan.kind]}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>{plan.roomTypeName ?? "All room types"}</TableCell>
+                  <TableCell className="text-muted-foreground">{when(plan)}</TableCell>
+                  <TableCell className="tabular-nums">{describeAdjustment(plan)}</TableCell>
+                  {canManage && (
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1">
+                        <IconButton label="Edit" icon={<Pencil />} onClick={() => setEditing({ open: true, plan })} />
+                        <IconButton label="Delete" icon={<Trash2 />} onClick={() => setDeleting(plan)} />
+                      </div>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <TablePagination state={pagination} meta={data?.pagination} busy={isPlaceholderData} />
+        </>
       )}
 
       <RatePlanFormDialog

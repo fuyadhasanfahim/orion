@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useUrlFilters } from "@orion/ui/pagination";
 import { Building2, ShieldCheck } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@orion/ui/tabs";
 import type { TenantContext } from "@/lib/tenant/context";
@@ -11,15 +11,13 @@ import { PermissionsPanel } from "./permissions-panel";
 type Tab = "hotel" | "permissions";
 
 export function SettingsPageClient({ access }: { access: TenantContext["access"] }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { params: searchParams, setParams } = useUrlFilters();
   // Permissions are owner-only (server: requireOwner); others never see the tab.
   const showPermissions = isOwner(access);
   const tab: Tab = showPermissions && searchParams.get("tab") === "permissions" ? "permissions" : "hotel";
 
   function setTab(next: string) {
-    router.replace(next === "permissions" ? `${pathname}?tab=permissions` : pathname, { scroll: false });
+    setParams({ tab: next === "hotel" ? null : next });
   }
 
   return (

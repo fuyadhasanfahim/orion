@@ -3,7 +3,7 @@ import { z } from "zod";
 // Mirrors guest.schema.ts's pagination convention exactly — same defaults,
 // same cap.
 const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 100;
+const MAX_PAGE_SIZE = 200;
 
 export const staffListQuerySchema = z.object({
     search: z.string().trim().max(200).optional(),

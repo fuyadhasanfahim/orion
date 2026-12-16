@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -12,7 +13,7 @@ import {
 } from "../../middlewares/require-tenant-context.js";
 import { logActivity } from "../../lib/activity.js";
 import { moneySchema } from "../billing/billing.schema.js";
-import { closeShift, getCurrentShift, listShiftCloses } from "./shift.service.js";
+import { closeShift, getCurrentShift, listShiftClosesPage } from "./shift.service.js";
 const closeShiftSchema = z.object({
     countedCash: moneySchema,
     note: z.string().trim().max(1000).optional(),
@@ -33,7 +34,8 @@ export class ShiftController extends ScopedController {
     @Get()
     async listShiftCloses(@Req() req: Request) {
         const { organizationId: org } = (req as TenantScopedRequest).tenant;
-        return { closes: await listShiftCloses(org) };
+        const { rows: closes, pagination } = await listShiftClosesPage(org, undefined, optionalListPage(req.query));
+        return { closes, pagination };
     }
 
     @Post("close")

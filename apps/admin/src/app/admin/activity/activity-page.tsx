@@ -1,17 +1,16 @@
 "use client";
 
-import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Activity } from "lucide-react";
 import { Card } from "@orion/ui/card";
 import { Badge } from "@orion/ui/badge";
 import { Button } from "@orion/ui/button";
+import { Combobox } from "@orion/ui/combobox";
 import { SearchInput } from "@orion/ui/search-input";
-import { Pagination } from "@orion/ui/pagination";
+import { TablePagination, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import { Skeleton } from "@orion/ui/skeleton";
 import { PageError } from "@orion/ui/alert";
 import { EmptyState } from "@orion/ui/empty-state";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@orion/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@orion/ui/table";
 import { api } from "@orion/shared/api/client";
 import { formatDateTime } from "@orion/shared/format-date";
@@ -33,20 +32,21 @@ const ALL = "ALL";
 
 /** Every hotel's activity log in one feed, newest first. */
 export function ActivityPage() {
-  const [search, setSearch] = React.useState("");
-  const [hotel, setHotel] = React.useState(ALL);
-  const [page, setPage] = React.useState(1);
+  const table = useTablePagination();
+  const { page, pageSize, params, setFilters } = table;
+  const search = (params.get("search") ?? "").slice(0, 200);
+  const hotel = params.get("organizationId") || ALL;
   const debounced = useDebouncedValue(search.trim(), 300);
   const { data: orgs } = useQuery({
     queryKey: PLATFORM_ORGANIZATIONS_QUERY_KEY,
     queryFn: () => api.get<{ organizations: OrganizationListItem[] }>("/api/platform/organizations"),
   });
-  const { data, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ["platform", "activity", debounced, hotel, page],
+  const { data, isLoading, isError, isFetching, refetch, isPlaceholderData } = useQuery({
+    queryKey: ["platform", "activity", debounced, hotel, page, pageSize],
     queryFn: () =>
-      api.get<{ data: ActivityRow[]; pagination: { total: number; totalPages: number } }>(
+      api.get<{ data: ActivityRow[]; pagination: PageMeta }>(
         `/api/platform/activity?${new URLSearchParams({
-          page: String(page),
+          page: String(page), pageSize: String(pageSize),
           ...(debounced ? { search: debounced } : {}),
           ...(hotel !== ALL ? { organizationId: hotel } : {}),
         })}`,
@@ -66,31 +66,23 @@ export function ActivityPage() {
           placeholder="Search what happened or who"
           value={search}
           loading={isFetching && !isLoading}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          onClear={() => setSearch("")}
+          maxLength={200}
+          onChange={(e) => setFilters({ search: e.target.value }, true)}
+          onClear={() => setFilters({ search: null })}
         />
-        <Select
+        <Combobox
+          aria-label="Filter by hotel"
+          className="w-56"
           value={hotel}
-          onValueChange={(v) => {
-            setHotel(v);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger className="w-56">
-            {hotel === ALL ? "All hotels" : (orgs?.organizations.find((o) => o.id === hotel)?.name ?? "Hotel")}
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All hotels</SelectItem>
-            {(orgs?.organizations ?? []).map((o) => (
-              <SelectItem key={o.id} value={o.id}>
-                {o.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(value) => setFilters({ organizationId: !value || value === ALL ? null : value })}
+          options={[
+            { value: ALL, label: "All hotels" },
+            ...(orgs?.organizations ?? []).map((organization) => ({ value: organization.id, label: organization.name })),
+          ]}
+          placeholder="Hotel"
+          searchPlaceholder="Search hotels…"
+          clearable={false}
+        />
       </div>
       {isLoading ? (
         <Skeleton className="h-64 w-full" />
@@ -136,12 +128,9 @@ export function ActivityPage() {
               ))}
             </TableBody>
           </Table>
-          <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>{data.pagination.total} entries</span>
-            <Pagination page={page} pageCount={data.pagination.totalPages} onPageChange={setPage} />
-          </div>
         </>
       )}
+      <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
     </div>
   );
 }

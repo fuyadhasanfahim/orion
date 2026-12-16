@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -7,6 +8,7 @@ import { Check, Clock, Copy, CreditCard, Smartphone } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@orion/ui/card";
 import { Badge, type BadgeProps } from "@orion/ui/badge";
 import { Button } from "@orion/ui/button";
+import { Combobox } from "@orion/ui/combobox";
 import { Input } from "@orion/ui/input";
 import { Textarea } from "@orion/ui/textarea";
 import { FormField } from "@orion/ui/form-field";
@@ -27,6 +29,9 @@ type PayMethod = "BKASH" | "NAGAD" | "ROCKET" | "BANK_TRANSFER";
 type RequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 interface SubscriptionOverview {
+  requestPagination?: PageMeta;
+  paymentPagination?: PageMeta;
+  pendingRequest?: SubscriptionOverview["requests"][number] | null;
   state: SubscriptionState;
   monthlyFee: string;
   usage: { rooms: number; staff: number };
@@ -87,9 +92,18 @@ const billedMonths = (months: number) => (months >= 12 ? months - 2 * Math.floor
 const BKASH_ACTION: Record<string, string> = { Personal: "Send Money", Agent: "Cash Out", Merchant: "Payment" };
 
 export function SubscriptionPageClient({ canPay }: { canPay: boolean }) {
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: () => api.get<SubscriptionOverview>("/api/subscription"),
+  const requests = useTablePagination("request");
+  const payments = useTablePagination("payment");
+  const query = new URLSearchParams({
+    requestPage: String(requests.page),
+    requestPageSize: String(requests.pageSize),
+    paymentPage: String(payments.page),
+    paymentPageSize: String(payments.pageSize),
+  });
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useQuery({
+    queryKey: [...QUERY_KEY, query.toString()],
+    queryFn: () => api.get<SubscriptionOverview>(`/api/subscription?${query}`),
+    placeholderData: (previous) => previous,
   });
 
   if (isLoading) return <Skeleton className="h-[32rem] w-full" />;
@@ -108,7 +122,7 @@ export function SubscriptionPageClient({ canPay }: { canPay: boolean }) {
     );
   }
 
-  const pending = data.requests.find((r) => r.status === "PENDING");
+  const pending = data.pendingRequest ?? data.requests.find((r) => r.status === "PENDING");
   return (
     <div className="space-y-6">
       <div>
@@ -124,7 +138,7 @@ export function SubscriptionPageClient({ canPay }: { canPay: boolean }) {
           Ask them to renew from this page.
         </Alert>
       )}
-      <History data={data} />
+      <History data={data} requests={requests} payments={payments} busy={isPlaceholderData} />
     </div>
   );
 }
@@ -290,20 +304,13 @@ function PayCard({ data }: { data: SubscriptionOverview }) {
         <CardDescription>Pick a plan and how long to pay for, send the money, then enter the transaction ID.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="grid gap-3 md:grid-cols-3" role="radiogroup" aria-label="Plan">
+        <div className="grid gap-3 md:grid-cols-3">
           {data.plans.map((p) => {
             const active = p.plan === plan;
             return (
-              <button
+              <article
                 key={p.plan}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setPlan(p.plan)}
-                className={cn(
-                  "rounded-lg border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  active ? "border-accent bg-accent/5" : "border-border hover:bg-muted",
-                )}
+                className={cn("rounded-lg border p-4", active ? "border-accent bg-accent/5" : "border-border")}
               >
                 <div className="flex items-center justify-between">
                   <p className="font-semibold text-foreground">{p.label}</p>
@@ -321,10 +328,26 @@ function PayCard({ data }: { data: SubscriptionOverview }) {
                     </li>
                   ))}
                 </ul>
-              </button>
+              </article>
             );
           })}
         </div>
+        <FormField label="Subscription plan" className="max-w-xs" required>
+          <Combobox
+            value={plan}
+            onChange={(value) => {
+              const option = data.plans.find((entry) => entry.plan === value);
+              if (option) setPlan(option.plan);
+            }}
+            options={data.plans.map((entry) => ({
+              value: entry.plan,
+              label: entry.label,
+              description: `${formatMoney(entry.monthlyPrice)} / month`,
+            }))}
+            searchPlaceholder="Search subscription plans…"
+            clearable={false}
+          />
+        </FormField>
         {tooSmall && (
           <Alert variant="warning" title="This plan is smaller than what you use now">
             You have {data.usage.rooms} rooms and {data.usage.staff} staff. You can keep them all, but you won&rsquo;t be
@@ -446,7 +469,12 @@ function CopyNumber({ value }: { value: string }) {
   );
 }
 
-function History({ data }: { data: SubscriptionOverview }) {
+function History({ data, requests, payments, busy }: {
+  data: SubscriptionOverview;
+  requests: ReturnType<typeof useTablePagination>;
+  payments: ReturnType<typeof useTablePagination>;
+  busy: boolean;
+}) {
   if (data.requests.length === 0 && data.payments.length === 0) return null;
   return (
     <div className="grid gap-6 xl:grid-cols-2">
@@ -458,37 +486,40 @@ function History({ data }: { data: SubscriptionOverview }) {
           {data.requests.length === 0 ? (
             <p className="px-6 pb-6 text-sm text-muted-foreground">None yet.</p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Submitted</TableHead>
-                  <TableHead>TrxID</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.requests.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell>
-                      <p>{formatDay(r.submittedAt)}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {PLAN_LABEL[r.plan]} · {r.months} mo
-                      </p>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{r.reference}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatMoney(r.amount)}</TableCell>
-                    <TableCell>
-                      <Badge variant={REQUEST_VARIANT[r.status]} dot>
-                        {r.status === "PENDING" && <Clock className="size-3" aria-hidden="true" />}
-                        {REQUEST_LABEL[r.status]}
-                      </Badge>
-                      {r.reviewNote && <p className="mt-1 text-xs text-muted-foreground">{r.reviewNote}</p>}
-                    </TableCell>
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Submitted</TableHead>
+                    <TableHead>TrxID</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {data.requests.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell>
+                        <p>{formatDay(r.submittedAt)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {PLAN_LABEL[r.plan]} · {r.months} mo
+                        </p>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">{r.reference}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatMoney(r.amount)}</TableCell>
+                      <TableCell>
+                        <Badge variant={REQUEST_VARIANT[r.status]} dot>
+                          {r.status === "PENDING" && <Clock className="size-3" aria-hidden="true" />}
+                          {REQUEST_LABEL[r.status]}
+                        </Badge>
+                        {r.reviewNote && <p className="mt-1 text-xs text-muted-foreground">{r.reviewNote}</p>}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <TablePagination state={requests} meta={data.requestPagination} busy={busy} />
+            </>
           )}
         </CardContent>
       </Card>
@@ -500,32 +531,35 @@ function History({ data }: { data: SubscriptionOverview }) {
           {data.payments.length === 0 ? (
             <p className="px-6 pb-6 text-sm text-muted-foreground">None yet.</p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Paid</TableHead>
-                  <TableHead>Period</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.payments.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell>
-                      <p>{formatDay(p.paidAt)}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {PAYMENT_METHOD_LABEL[p.method as PayMethod] ?? p.method}
-                        {p.reference ? ` · ${p.reference}` : ""}
-                      </p>
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {formatDay(p.periodStart)} – {formatDay(p.periodEnd)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{formatMoney(p.amount)}</TableCell>
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Paid</TableHead>
+                    <TableHead>Period</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {data.payments.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell>
+                        <p>{formatDay(p.paidAt)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {PAYMENT_METHOD_LABEL[p.method as PayMethod] ?? p.method}
+                          {p.reference ? ` · ${p.reference}` : ""}
+                        </p>
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {formatDay(p.periodStart)} – {formatDay(p.periodEnd)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{formatMoney(p.amount)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <TablePagination state={payments} meta={data.paymentPagination} busy={busy} />
+            </>
           )}
         </CardContent>
       </Card>

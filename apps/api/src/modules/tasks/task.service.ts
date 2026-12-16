@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { TaskStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
@@ -66,19 +67,26 @@ export async function listTasks(
     userId: string,
     query: { status: "open" | "closed" | "all"; mine: boolean },
 ): Promise<TaskItem[]> {
-    const rows = await prisma.task.findMany({
-        where: {
+    return (await listTasksPage(organizationId, userId, query)).rows;
+}
+
+export async function listTasksPage(organizationId: string, userId: string, query: { status: "open" | "closed" | "all"; mine: boolean }, page?: ListPage) {
+    const where = {
             organizationId,
             ...(query.status === "open" ? { status: { in: OPEN } } : {}),
             ...(query.status === "closed" ? { status: { notIn: OPEN } } : {}),
             ...(query.mine ? { assigneeId: userId } : {}),
-        },
-        include: INCLUDE,
-        // Postgres orders enums by declaration: URGENT is the "largest".
-        orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
-        take: 500,
-    });
-    return rows.map(toItem);
+        };
+    const { rows, pagination } = await listWindow(page, 500, (window) =>
+        prisma.task.findMany({
+            where,
+            include: INCLUDE,
+            // Postgres orders enums by declaration: URGENT is the "largest".
+            orderBy: [{ priority: "desc" }, { createdAt: "asc" }, { id: "asc" }],
+            ...window,
+        }), () => prisma.task.count({ where }));
+    const items = rows.map(toItem);
+    return { rows: items, pagination };
 }
 
 /** Staff who can be given a task. */

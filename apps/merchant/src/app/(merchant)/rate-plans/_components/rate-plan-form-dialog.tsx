@@ -12,6 +12,7 @@ import { FormField } from "@orion/ui/form-field";
 import { Switch } from "@orion/ui/switch";
 import { DatePicker } from "@orion/ui/date-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@orion/ui/select";
+import { Combobox } from "@orion/ui/combobox";
 import {
   Dialog,
   DialogBody,
@@ -177,29 +178,28 @@ export function RatePlanFormDialog({
               </FormField>
             </div>
 
-            <FormField label="Room type" required>
-              <Controller
-                control={control}
-                name="roomTypeId"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger>
-                      {field.value === ALL
-                        ? "All room types"
-                        : (roomTypes.find((t) => t.id === field.value)?.name ?? "…")}
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL}>All room types</SelectItem>
-                      {roomTypes.map((t) => (
-                        <SelectItem key={t.id} value={t.id}>
-                          {t.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </FormField>
+            <Controller
+              control={control}
+              name="roomTypeId"
+              render={({ field, fieldState }) => (
+                <FormField label="Room type" required error={fieldState.error?.message}>
+                  <Combobox
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    value={field.value}
+                    onChange={(value) => field.onChange(value ?? ALL)}
+                    options={[
+                      { value: ALL, label: "All room types" },
+                      ...roomTypes.map((type) => ({ value: type.id, label: type.name })),
+                    ]}
+                    placeholder="Choose a room type"
+                    searchPlaceholder="Search room types…"
+                    clearable={false}
+                    modal
+                  />
+                </FormField>
+              )}
+            />
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField

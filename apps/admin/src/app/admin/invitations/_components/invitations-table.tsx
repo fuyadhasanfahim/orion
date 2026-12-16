@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, useClientPagination } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Mail, Pencil } from "lucide-react";
@@ -34,6 +35,9 @@ export function InvitationsTable() {
     queryFn: () => api.get<{ invitations: OwnerInvitation[] }>("/api/platform/invitations"),
   });
 
+  const invitations = data?.invitations ?? [];
+  const table = useClientPagination(invitations);
+
   if (isLoading) {
     return (
       <Card className="space-y-3 p-6">
@@ -59,7 +63,6 @@ export function InvitationsTable() {
     );
   }
 
-  const invitations = data?.invitations ?? [];
 
   if (invitations.length === 0) {
     return (
@@ -88,7 +91,7 @@ export function InvitationsTable() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {invitations.map((invitation) => (
+          {table.rows.map((invitation) => (
             <TableRow key={invitation.id}>
               <TableCell>{invitation.email}</TableCell>
               <TableCell>Hotel Owner</TableCell>
@@ -115,6 +118,7 @@ export function InvitationsTable() {
           ))}
         </TableBody>
       </Table>
+      <TablePagination state={table} meta={table.meta} />
 
       <EditInvitationDialog
         invitation={editingInvitation}

@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-DEV = docker compose --env-file apps/api/.env.local -f docker-compose.dev.yml
+DEV = docker compose $(if $(wildcard .env),--env-file .env) --env-file apps/api/.env.local -f docker-compose.dev.yml
 PROD = docker compose --parallel 1 -f docker-compose.prod.yml
 
 unexport SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASSWORD MAIL_FROM
@@ -19,11 +19,11 @@ apps/api/.env.local apps/admin/.env.local apps/merchant/.env.local:
 	cp $(@D)/.env.example $@
 
 ifeq ($(filter down,$(MAKECMDGOALS)),)
-dev: apps/api/.env.local apps/admin/.env.local apps/merchant/.env.local
+dev: .env apps/api/.env.local apps/admin/.env.local apps/merchant/.env.local
 	$(DEV) up --build --watch
 
 prod: .env apps/api/.env.local
-	$(PROD) --env-file apps/api/.env.local --env-file .env up -d --build --wait
+	$(PROD) --env-file apps/api/.env.local --env-file .env up -d --build --remove-orphans --wait
 else
 dev: dev-down
 prod: prod-down

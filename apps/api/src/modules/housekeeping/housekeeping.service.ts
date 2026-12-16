@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import type { RoomStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
 import type { HousekeepingStatusFilter } from "./housekeeping.schema.js";
@@ -12,6 +13,10 @@ export async function listHousekeepingRooms(
     organizationId: string,
     statusFilter: HousekeepingStatusFilter | undefined,
 ): Promise<HousekeepingRoomItem[]> {
+    return (await listHousekeepingRoomsPage(organizationId, statusFilter)).rows;
+}
+
+export async function listHousekeepingRoomsPage(organizationId: string, statusFilter: HousekeepingStatusFilter | undefined, page?: ListPage) {
     const statusWhere =
         statusFilter === undefined
             ? { status: { in: ATTENTION_STATUSES } }
@@ -19,13 +24,15 @@ export async function listHousekeepingRooms(
               ? {}
               : { status: statusFilter };
 
-    const rooms = await prisma.room.findMany({
-        where: { organizationId, ...statusWhere },
-        include: { roomType: { select: { id: true, name: true } } },
-        orderBy: [{ floor: "asc" }, { roomNumber: "asc" }],
-        take: 1000,
-    });
-    if (rooms.length === 0) return [];
+    const where = { organizationId, ...statusWhere };
+    const { rows: rooms, pagination } = await listWindow(page, 1000, (window) =>
+        prisma.room.findMany({
+            where,
+            include: { roomType: { select: { id: true, name: true } } },
+            orderBy: [{ floor: "asc" }, { roomNumber: "asc" }],
+            ...window,
+        }), () => prisma.room.count({ where }));
+    if (rooms.length === 0) return { rows: [], pagination };
 
     // A room is occupied when it has a reservation currently in the
     // CHECKED_IN state — that status alone represents "active stay right
@@ -41,7 +48,7 @@ export async function listHousekeepingRooms(
     });
     const occupiedRoomIds = new Set(checkedIn.map((r) => r.roomId));
 
-    return rooms.map((room) => ({
+    const rows = rooms.map((room) => ({
         room: {
             id: room.id,
             roomNumber: room.roomNumber,
@@ -51,4 +58,5 @@ export async function listHousekeepingRooms(
         },
         occupancy: { occupied: occupiedRoomIds.has(room.id) },
     }));
+    return { rows, pagination };
 }

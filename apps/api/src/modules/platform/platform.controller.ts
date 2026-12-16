@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Patch, Req, Res, HttpCode } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -15,7 +16,7 @@ import { getPlatformSettings } from "../../lib/platform-settings.js";
 import { prisma } from "../../lib/prisma.js";
 import {
     approvePaymentRequest,
-    listPaymentRequests,
+    listPaymentRequestsPage,
     rejectPaymentRequest,
 } from "../subscription/subscription.service.js";
 import {
@@ -188,8 +189,8 @@ export class PlatformController {
 
     @Get("billing")
     @UseRequestGuards(requireSession, requireSuperAdmin)
-    getPlatformBilling() {
-        return getPlatformBilling();
+    getPlatformBilling(@Req() req: Request) {
+        return getPlatformBilling(optionalListPage(req.query));
     }
 
     @Get("activity")
@@ -202,11 +203,8 @@ export class PlatformController {
     @Get("payment-requests")
     @UseRequestGuards(requireSession, requireSuperAdmin)
     async listPaymentRequests(@Req() req: Request) {
-        return {
-            requests: await listPaymentRequests(
-                paymentRequestListQuerySchema.parse(req.query).status,
-            ),
-        };
+        const status = paymentRequestListQuerySchema.parse(req.query).status;
+        return listPaymentRequestsPage(status, optionalListPage(req.query));
     }
 
     @Post("payment-requests/:id/approve")

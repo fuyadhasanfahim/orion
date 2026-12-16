@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, paginationQuery, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Inbox, TriangleAlert, X } from "lucide-react";
@@ -64,19 +65,25 @@ const MONEY = /^\d{1,8}(\.\d{1,2})?$/;
 // amount, sender), then approve — which extends the subscription — or reject
 // with a reason the hotel sees.
 export function PaymentRequests() {
-  const [tab, setTab] = React.useState<"PENDING" | "ALL">("PENDING");
+  const table = useTablePagination("request");
+  const { page, pageSize, params, setFilters } = table;
+  const tab = params.get("requestStatus") === "all" ? "ALL" : "PENDING";
   const [approving, setApproving] = React.useState<PaymentRequest | null>(null);
   const [rejecting, setRejecting] = React.useState<PaymentRequest | null>(null);
-  const { data, isLoading } = useQuery({
-    queryKey: ["platform", "payment-requests", tab],
-    queryFn: () =>
-      api.get<{ requests: PaymentRequest[] }>(
-        `/api/platform/payment-requests${tab === "PENDING" ? "?status=PENDING" : ""}`,
-      ),
+  const { data, isLoading, isPlaceholderData } = useQuery({
+    queryKey: ["platform", "payment-requests", tab, page, pageSize],
+    queryFn: () => {
+      const query = paginationQuery(page, pageSize);
+      if (tab === "PENDING") query.set("status", "PENDING");
+      return api.get<{ requests: PaymentRequest[]; pagination: PageMeta; pendingCount: number }>(
+        `/api/platform/payment-requests?${query}`,
+      );
+    },
+    placeholderData: (previous) => previous,
     refetchInterval: 60_000,
   });
   const requests = data?.requests ?? [];
-  const pendingCount = tab === "PENDING" ? requests.length : requests.filter((r) => r.status === "PENDING").length;
+  const pendingCount = data?.pendingCount ?? 0;
 
   return (
     <Card>
@@ -90,7 +97,7 @@ export function PaymentRequests() {
             Match the TrxID, amount and sender against your bKash statement before approving.
           </CardDescription>
         </div>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "PENDING" | "ALL")}>
+        <Tabs value={tab} onValueChange={(value) => setFilters({ requestStatus: value === "ALL" ? "all" : null })}>
           <TabsList>
             <TabsTrigger value="PENDING">Pending</TabsTrigger>
             <TabsTrigger value="ALL">All</TabsTrigger>
@@ -109,70 +116,73 @@ export function PaymentRequests() {
             />
           </div>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Hotel</TableHead>
-                <TableHead>Plan</TableHead>
-                <TableHead>TrxID</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {requests.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    <p className="font-medium text-foreground">{r.organization.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {r.submittedBy} · {new Date(r.submittedAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })}
-                    </p>
-                  </TableCell>
-                  <TableCell>
-                    {PLAN_LABEL[r.plan]}
-                    <p className="text-xs text-muted-foreground">
-                      {r.months} month{r.months === 1 ? "" : "s"}
-                    </p>
-                  </TableCell>
-                  <TableCell>
-                    <p className="font-mono text-sm">{r.reference}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {PAYMENT_METHOD_LABEL[r.method]}
-                      {r.senderNumber ? ` · from ${r.senderNumber}` : ""}
-                    </p>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMoney(r.amount)}
-                    {!r.amountMatches && (
-                      <p className="flex items-center justify-end gap-1 text-xs text-warning">
-                        <TriangleAlert className="size-3" aria-hidden="true" />
-                        expected {formatMoney(r.expectedAmount)}
-                      </p>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={STATUS_VARIANT[r.status]} dot>
-                      {STATUS_LABEL[r.status]}
-                    </Badge>
-                    {r.reviewNote && <p className="mt-1 max-w-48 text-xs text-muted-foreground">{r.reviewNote}</p>}
-                  </TableCell>
-                  <TableCell>
-                    {r.status === "PENDING" && (
-                      <div className="flex justify-end gap-1.5">
-                        <Button size="sm" variant="outline" onClick={() => setRejecting(r)}>
-                          <X /> Reject
-                        </Button>
-                        <Button size="sm" onClick={() => setApproving(r)}>
-                          <Check /> Approve
-                        </Button>
-                      </div>
-                    )}
-                  </TableCell>
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Hotel</TableHead>
+                  <TableHead>Plan</TableHead>
+                  <TableHead>TrxID</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {requests.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>
+                      <p className="font-medium text-foreground">{r.organization.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {r.submittedBy} · {new Date(r.submittedAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      {PLAN_LABEL[r.plan]}
+                      <p className="text-xs text-muted-foreground">
+                        {r.months} month{r.months === 1 ? "" : "s"}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-mono text-sm">{r.reference}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {PAYMENT_METHOD_LABEL[r.method]}
+                        {r.senderNumber ? ` · from ${r.senderNumber}` : ""}
+                      </p>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatMoney(r.amount)}
+                      {!r.amountMatches && (
+                        <p className="flex items-center justify-end gap-1 text-xs text-warning">
+                          <TriangleAlert className="size-3" aria-hidden="true" />
+                          expected {formatMoney(r.expectedAmount)}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={STATUS_VARIANT[r.status]} dot>
+                        {STATUS_LABEL[r.status]}
+                      </Badge>
+                      {r.reviewNote && <p className="mt-1 max-w-48 text-xs text-muted-foreground">{r.reviewNote}</p>}
+                    </TableCell>
+                    <TableCell>
+                      {r.status === "PENDING" && (
+                        <div className="flex justify-end gap-1.5">
+                          <Button size="sm" variant="outline" onClick={() => setRejecting(r)}>
+                            <X /> Reject
+                          </Button>
+                          <Button size="sm" onClick={() => setApproving(r)}>
+                            <Check /> Approve
+                          </Button>
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
+          </>
         )}
       </CardContent>
       <ApproveDialog request={approving} onClose={() => setApproving(null)} />

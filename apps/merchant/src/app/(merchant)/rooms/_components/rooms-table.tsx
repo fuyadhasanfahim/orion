@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, paginationQuery, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BedDouble, Pencil, Trash2, Wrench } from "lucide-react";
@@ -16,6 +17,7 @@ import { formatBDT } from "@orion/shared/format-currency";
 import type { TenantContext } from "@/lib/tenant/context";
 import { can } from "@/lib/tenant/access";
 import { ROOMS_QUERY_KEY } from "./rooms-query";
+import { ROOM_TYPES_QUERY_KEY } from "../../room-types/_components/room-types-query";
 import { RoomFormDialog } from "./room-form-dialog";
 import { RoomStatusControl } from "./room-status-control";
 import { RoomBlocksDialog } from "./room-blocks-dialog";
@@ -38,9 +40,12 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
   const [deleteLoading, setDeleteLoading] = React.useState(false);
   const [maintenanceRoom, setMaintenanceRoom] = React.useState<RoomListItem | null>(null);
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ROOMS_QUERY_KEY,
-    queryFn: () => api.get<{ rooms: RoomListItem[] }>("/api/rooms"),
+  const pagination = useTablePagination();
+  const { page, pageSize } = pagination;
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useQuery({
+    queryKey: [...ROOMS_QUERY_KEY, { page, pageSize }],
+    queryFn: () => api.get<{ rooms: RoomListItem[]; pagination: PageMeta }>(`/api/rooms?${paginationQuery(page, pageSize)}`),
+    placeholderData: (previous) => previous,
   });
 
   async function handleDelete() {
@@ -52,6 +57,7 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
       setDeleting(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ROOMS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ROOM_TYPES_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
       ]);
     } catch (err) {
@@ -148,6 +154,7 @@ export function RoomsTable({ access }: { access: TenantContext["access"] }) {
           ))}
         </TableBody>
       </Table>
+      <TablePagination state={pagination} meta={data?.pagination} busy={isPlaceholderData} />
 
       <RoomFormDialog
         open={editing.open}

@@ -1,3 +1,4 @@
+import { listWindow, type ListPage } from "../../core/pagination.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { RoomStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../lib/prisma.js";
@@ -84,14 +85,21 @@ function toFriendlyError(err: unknown, roomNumber: string): unknown {
 }
 
 export async function listRooms(organizationId: string): Promise<RoomListItem[]> {
-    const rooms = await prisma.room.findMany({
-        where: { organizationId },
-        include: WITH_ROOM_TYPE,
-        orderBy: [{ floor: "asc" }, { roomNumber: "asc" }],
-        take: 1000,
-    });
+    return (await listRoomsPage(organizationId)).rows;
+}
+
+export async function listRoomsPage(organizationId: string, page?: ListPage) {
+    const where = { organizationId };
+    const { rows: rooms, pagination } = await listWindow(page, 1000, (window) =>
+        prisma.room.findMany({
+            where,
+            include: WITH_ROOM_TYPE,
+            orderBy: [{ floor: "asc" }, { roomNumber: "asc" }],
+            ...window,
+        }), () => prisma.room.count({ where }));
     const blocks = await activeBlocksByRoom(rooms.map((room) => room.id));
-    return rooms.map((room) => toListItem(room, blocks.get(room.id) ?? null));
+    const rows = rooms.map((room) => toListItem(room, blocks.get(room.id) ?? null));
+    return { rows, pagination };
 }
 
 async function findOwnedRoom(organizationId: string, id: string): Promise<RoomWithType> {

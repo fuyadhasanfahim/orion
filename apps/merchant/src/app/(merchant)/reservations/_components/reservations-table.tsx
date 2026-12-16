@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePagination, paginationQuery, useTablePagination, type PageMeta } from "@orion/ui/pagination";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarCheck, Eye, Pencil, Wallet, UsersRound } from "lucide-react";
@@ -39,9 +40,12 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
   const [folioId, setFolioId] = React.useState<string | null>(null);
   const showFolio = canReadBilling(access);
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: RESERVATIONS_QUERY_KEY,
-    queryFn: () => api.get<{ reservations: ReservationListItem[] }>("/api/reservations"),
+  const pagination = useTablePagination();
+  const { page, pageSize } = pagination;
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useQuery({
+    queryKey: [...RESERVATIONS_QUERY_KEY, { page, pageSize }],
+    queryFn: () => api.get<{ reservations: ReservationListItem[]; pagination: PageMeta }>(`/api/reservations?${paginationQuery(page, pageSize)}`),
+    placeholderData: (previous) => previous,
   });
 
   if (isLoading) {
@@ -153,6 +157,7 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
           })}
         </TableBody>
       </Table>
+      <TablePagination state={pagination} meta={data?.pagination} busy={isPlaceholderData} />
 
       <ReservationFormDialog
         open={editing.open}
@@ -165,6 +170,10 @@ export function ReservationsTable({ access }: { access: TenantContext["access"] 
         reservationId={viewingId}
         onOpenChange={(open) => !open && setViewingId(null)}
         canManage={canEditStatus}
+        onOpenFolio={showFolio && viewingId ? () => {
+          setFolioId(viewingId);
+          setViewingId(null);
+        } : undefined}
       />
       <FolioDialog
         reservationId={folioId}

@@ -17,7 +17,7 @@ import { Skeleton } from "@orion/ui/skeleton";
 import { PageError } from "@orion/ui/alert";
 import { Button } from "@orion/ui/button";
 import { SearchInput } from "@orion/ui/search-input";
-import { Pagination } from "@orion/ui/pagination";
+import { TablePagination, useTablePagination } from "@orion/ui/pagination";
 import { api } from "@orion/shared/api/client";
 import { formatCalendarDate } from "@orion/shared/format-date";
 import { GUESTS_QUERY_KEY } from "./guests-query";
@@ -26,29 +26,18 @@ import type { GuestListResponse } from "./types";
 import { IconButton } from "@orion/ui/icon-button";
 import { useDebouncedValue } from "@orion/shared/hooks/use-debounced-value";
 
-const PAGE_SIZE = 20;
 
 export function GuestsTable({ canEdit }: { canEdit: boolean }) {
-  const [search, setSearch] = React.useState("");
-  const [page, setPage] = React.useState(1);
+  const table = useTablePagination();
+  const { page, pageSize, params, setFilters } = table;
+  const search = (params.get("search") ?? "").slice(0, 200);
   const [viewingId, setViewingId] = React.useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(search, 400);
 
-  // Reset back to page 1 whenever the (debounced) search term changes —
-  // never leaves the user stranded on a page that no longer exists. Adjusted
-  // during render (React's recommended pattern for "reset state when an
-  // input changes") rather than in an effect, so it takes effect in the same
-  // render instead of firing an extra one.
-  const [prevDebouncedSearch, setPrevDebouncedSearch] = React.useState(debouncedSearch);
-  if (debouncedSearch !== prevDebouncedSearch) {
-    setPrevDebouncedSearch(debouncedSearch);
-    setPage(1);
-  }
-
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: [...GUESTS_QUERY_KEY, { search: debouncedSearch, page, pageSize: PAGE_SIZE }],
+  const { data, isLoading, isError, refetch, isFetching, isPlaceholderData } = useQuery({
+    queryKey: [...GUESTS_QUERY_KEY, { search: debouncedSearch, page, pageSize }],
     queryFn: () => {
-      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+      const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (debouncedSearch) params.set("search", debouncedSearch);
       return api.get<GuestListResponse>(`/api/guests?${params.toString()}`);
     },
@@ -56,15 +45,15 @@ export function GuestsTable({ canEdit }: { canEdit: boolean }) {
   });
 
   const guests = data?.data ?? [];
-  const pagination = data?.pagination;
   const searching = search.length > 0;
 
   return (
     <div className="space-y-4">
       <SearchInput
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        onClear={() => setSearch("")}
+        maxLength={200}
+        onChange={(e) => setFilters({ search: e.target.value }, true)}
+        onClear={() => setFilters({ search: null })}
         placeholder="Search by name, phone, or email..."
         className="max-w-sm"
         loading={isFetching && !isLoading}
@@ -133,18 +122,10 @@ export function GuestsTable({ canEdit }: { canEdit: boolean }) {
               ))}
             </TableBody>
           </Table>
-
-          {pagination && (
-            <Pagination
-              page={pagination.page}
-              pageCount={pagination.totalPages}
-              onPageChange={setPage}
-              disabled={isFetching}
-            />
-          )}
         </>
       )}
 
+      <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
       <GuestDetailDialog
         canEdit={canEdit}
         open={viewingId !== null}

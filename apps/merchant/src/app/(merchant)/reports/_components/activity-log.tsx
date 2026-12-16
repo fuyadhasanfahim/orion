@@ -1,13 +1,13 @@
 "use client";
 
-import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { BedDouble, CalendarCheck, History, Settings, UserCog, Wallet, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@orion/ui/card";
 import { SearchInput } from "@orion/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@orion/ui/select";
-import { Pagination } from "@orion/ui/pagination";
+import { Combobox } from "@orion/ui/combobox";
+import { TablePagination, useTablePagination } from "@orion/ui/pagination";
 import { Skeleton } from "@orion/ui/skeleton";
 import { EmptyState } from "@orion/ui/empty-state";
 import { PageError } from "@orion/ui/alert";
@@ -18,7 +18,6 @@ import { formatDateTime } from "@orion/shared/format-date";
 import { useDebouncedValue } from "@orion/shared/hooks/use-debounced-value";
 import type { ActivityItem, ActivityPage } from "./report-types";
 
-const PAGE_SIZE = 20;
 const ALL = "all";
 
 const CATEGORIES: Record<ActivityItem["category"], { label: string; icon: LucideIcon; tone: string }> = {
@@ -30,29 +29,23 @@ const CATEGORIES: Record<ActivityItem["category"], { label: string; icon: Lucide
 };
 
 export function ActivityLog() {
-  const [category, setCategory] = React.useState<string>(ALL);
-  const [actorId, setActorId] = React.useState<string>(ALL);
-  const [search, setSearch] = React.useState("");
-  const [page, setPage] = React.useState(1);
+  const table = useTablePagination();
+  const { page, pageSize, params, setFilters } = table;
+  const search = (params.get("search") ?? "").slice(0, 200);
+  const wantedCategory = params.get("category") ?? ALL;
+  const category = Object.hasOwn(CATEGORIES, wantedCategory) ? wantedCategory : ALL;
+  const actorId = params.get("actorId") || ALL;
   const debouncedSearch = useDebouncedValue(search, 400);
-
-  // Any filter change goes back to page 1 (render-time reset, as in the staff table).
-  const filterKey = `${category}|${actorId}|${debouncedSearch}`;
-  const [prevFilterKey, setPrevFilterKey] = React.useState(filterKey);
-  if (filterKey !== prevFilterKey) {
-    setPrevFilterKey(filterKey);
-    setPage(1);
-  }
 
   const { data: actors } = useQuery({
     queryKey: ["reports", "activity", "actors"],
     queryFn: () => api.get<{ actors: { id: string; name: string }[] }>("/api/reports/activity/actors"),
   });
 
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["reports", "activity", { category, actorId, search: debouncedSearch, page }],
+  const { data, isLoading, isError, refetch, isFetching, isPlaceholderData } = useQuery({
+    queryKey: ["reports", "activity", { category, actorId, search: debouncedSearch, page, pageSize }],
     queryFn: () => {
-      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+      const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (category !== ALL) params.set("category", category);
       if (actorId !== ALL) params.set("actorId", actorId);
       if (debouncedSearch) params.set("search", debouncedSearch);
@@ -60,8 +53,6 @@ export function ActivityLog() {
     },
     placeholderData: (previous) => previous,
   });
-
-  const actorName = actors?.actors.find((a) => a.id === actorId)?.name;
 
   return (
     <Card>
@@ -75,14 +66,15 @@ export function ActivityLog() {
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onClear={() => setSearch("")}
+            maxLength={200}
+        onChange={(e) => setFilters({ search: e.target.value }, true)}
+            onClear={() => setFilters({ search: null })}
             placeholder="Search activity…"
             className="w-full max-w-xs"
             loading={isFetching && !isLoading}
           />
           <div className="w-44">
-            <Select value={category} onValueChange={setCategory}>
+            <Select value={category} onValueChange={(value) => setFilters({ category: value === ALL ? null : value })}>
               <SelectTrigger>
                 {category === ALL ? "All areas" : CATEGORIES[category as ActivityItem["category"]].label}
               </SelectTrigger>
@@ -97,17 +89,18 @@ export function ActivityLog() {
             </Select>
           </div>
           <div className="w-48">
-            <Select value={actorId} onValueChange={setActorId}>
-              <SelectTrigger>{actorId === ALL ? "Everyone" : (actorName ?? "Staff member")}</SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Everyone</SelectItem>
-                {(actors?.actors ?? []).map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Combobox
+              aria-label="Filter by staff member"
+              value={actorId}
+              onChange={(value) => setFilters({ actorId: !value || value === ALL ? null : value })}
+              options={[
+                { value: ALL, label: "Everyone" },
+                ...(actors?.actors ?? []).map((actor) => ({ value: actor.id, label: actor.name })),
+              ]}
+              placeholder="Staff member"
+              searchPlaceholder="Search staff…"
+              clearable={false}
+            />
           </div>
         </div>
 
@@ -167,21 +160,9 @@ export function ActivityLog() {
                 );
               })}
             </ol>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-muted-foreground">
-                {data.pagination.total} entr{data.pagination.total === 1 ? "y" : "ies"}
-              </p>
-              {data.pagination.totalPages > 1 && (
-                <Pagination
-                  page={data.pagination.page}
-                  pageCount={data.pagination.totalPages}
-                  onPageChange={setPage}
-                  disabled={isFetching}
-                />
-              )}
-            </div>
           </>
         )}
+      <TablePagination state={table} meta={data?.pagination} busy={isPlaceholderData} />
       </CardContent>
     </Card>
   );

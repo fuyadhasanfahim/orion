@@ -70,7 +70,7 @@ export async function listStaff(
         prisma.organizationMembership.findMany({
             where,
             include: WITH_USER,
-            orderBy: { user: { name: "asc" } },
+            orderBy: [{ user: { name: "asc" } }, { id: "asc" }],
             skip: (page - 1) * pageSize,
             take: pageSize,
         }),
@@ -258,7 +258,7 @@ export async function listStaffInvitations(
         prisma.invitation.findMany({
             where,
             select: INVITATION_SELECT,
-            orderBy: { createdAt: "desc" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             skip: (page - 1) * pageSize,
             take: pageSize,
         }),

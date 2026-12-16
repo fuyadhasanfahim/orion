@@ -148,7 +148,7 @@ model Organization {
   // Last issued invoice number for this hotel; bumped atomically (UPDATE ...
   // RETURNING) inside the issuing transaction so numbers are gap-free.
   invoiceSequence   Int     @default(0)
-  // Last payment receipt number for this hotel (same scheme as invoices).
+  // Legacy receipt counter. Monthly receipt numbers are derived from issued payments.
   receiptSequence   Int     @default(0)
   // Guest messages when a booking is confirmed: email (when the guest has
   // one) and SMS (needs the SMS gateway configured on the server).
@@ -580,7 +580,7 @@ model Payment {
   note           String?
   receivedById   String
   receivedAt     DateTime      @default(now())
-  // Printed on the receipt, e.g. RCT-2026-00001 — unique per hotel.
+  // Printed on the receipt, e.g. RCT-2612-1 — unique per hotel.
   receiptNumber  String?
   // Set exactly when method = CITY_LEDGER (CHECK constraint).
   companyId      String?

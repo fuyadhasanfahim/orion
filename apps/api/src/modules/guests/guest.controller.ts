@@ -1,3 +1,4 @@
+import { optionalListPage } from "../../core/pagination.js";
 import { Controller, Get, Post, Patch, Req, HttpCode } from "@nestjs/common";
 import type { Request } from "express";
 import { UseRequestGuards } from "../../core/request-guards.js";
@@ -38,7 +39,7 @@ export class GuestController extends ScopedController {
     async getGuest(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const { id } = guestIdParamSchema.parse(req.params);
-        const detail = await getGuest(organizationId, id);
+        const detail = await getGuest(organizationId, id, optionalListPage(req.query));
         return detail;
     }
 

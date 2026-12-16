@@ -19,7 +19,7 @@ export const reportRangeSchema = z
 
 export const activityQuerySchema = z.object({
     page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    pageSize: z.coerce.number().int().min(1).max(200).default(25),
     category: z.enum(["reservation", "room", "billing", "team", "settings"]).optional(),
     actorId: z.string().min(1).optional(),
     search: z.string().trim().max(200).optional(),

@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { BedDouble, CalendarPlus, LogOut } from "lucide-react";
 import { Button } from "@orion/ui/button";
+import { Combobox } from "@orion/ui/combobox";
 import { Alert } from "@orion/ui/alert";
 import { Skeleton } from "@orion/ui/skeleton";
 import { FormField } from "@orion/ui/form-field";
@@ -23,12 +24,10 @@ import { api, ApiError } from "@orion/shared/api/client";
 import { cn } from "@orion/shared/utils";
 import { formatMoney } from "@orion/shared/format-currency";
 import { formatCalendarDate, todayBusinessDate } from "@orion/shared/format-date";
-import { INVOICES_QUERY_KEY, OPEN_FOLIOS_QUERY_KEY, folioQueryKey, type Folio } from "@orion/shared/billing";
-import { ROOMS_QUERY_KEY } from "@/app/(merchant)/rooms/_components/rooms-query";
+import { folioQueryKey, type Folio } from "@orion/shared/billing";
 import { HOUSEKEEPING_QUERY_KEY } from "@/app/(merchant)/housekeeping/_components/housekeeping-query";
 import { ROOM_STATUS_LABEL } from "@/app/(merchant)/rooms/_components/room-status";
-import { STATS_QUERY_KEY } from "@/app/(merchant)/_components/page-stats";
-import { RESERVATIONS_QUERY_KEY } from "./reservations-query";
+import { useRefreshStay } from "./use-refresh-stay";
 import { isRoomReadyForCheckIn } from "./reservation-lifecycle";
 import type { ReservationListItem } from "./types";
 import type { HousekeepingRoomItem } from "@/app/(merchant)/housekeeping/_components/types";
@@ -42,23 +41,6 @@ function shift(date: string, days: number) {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
-}
-
-/** Everything a stay change can affect: the stay, its room(s), its folio, stats. */
-function useRefreshStay(reservationId: string) {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all(
-      [
-        RESERVATIONS_QUERY_KEY,
-        ROOMS_QUERY_KEY,
-        HOUSEKEEPING_QUERY_KEY,
-        STATS_QUERY_KEY,
-        INVOICES_QUERY_KEY,
-        OPEN_FOLIOS_QUERY_KEY,
-        folioQueryKey(reservationId),
-      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-    );
 }
 
 function errorText(err: unknown, fallback: string) {
@@ -315,38 +297,26 @@ export function MoveRoomDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          {isLoading ? (
-            <Skeleton className="h-32 w-full" />
-          ) : (
-            <div role="radiogroup" aria-label="Room" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {rooms.map(({ room, occupancy }) => {
+          <FormField label="Destination room" required>
+            <Combobox
+              value={roomId}
+              onChange={(value) => setRoomId(value ?? "")}
+              options={rooms.map(({ room, occupancy }) => {
                 const ready = isRoomReadyForCheckIn(room.status) && !occupancy.occupied;
-                const reason = occupancy.occupied ? "Occupied" : ROOM_STATUS_LABEL[room.status];
-                return (
-                  <button
-                    key={room.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={roomId === room.id}
-                    disabled={!ready}
-                    title={ready ? undefined : `Unavailable — ${reason.toLowerCase()}`}
-                    onClick={() => setRoomId(room.id)}
-                    className={cn(
-                      "flex flex-col rounded-lg border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45",
-                      roomId === room.id ? "border-accent bg-accent/10" : "border-border hover:bg-muted/50",
-                    )}
-                  >
-                    <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                      <BedDouble className="size-3.5 text-muted-foreground" /> {room.roomNumber}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {room.roomType.name} · {ready ? "Ready" : reason}
-                    </span>
-                  </button>
-                );
+                return {
+                  value: room.id,
+                  label: `Room ${room.roomNumber} · ${room.roomType.name}`,
+                  description: ready ? "Ready" : occupancy.occupied ? "Occupied" : ROOM_STATUS_LABEL[room.status],
+                  disabled: !ready,
+                };
               })}
-            </div>
-          )}
+              placeholder="Choose a room"
+              searchPlaceholder="Search by room number or type…"
+              emptyText="No matching rooms."
+              loading={isLoading}
+              modal
+            />
+          </FormField>
           <p className="mt-3 text-xs text-muted-foreground">
             Only empty, clean or inspected rooms can take the guest; the room must also be free until{" "}
             {formatCalendarDate(reservation.checkOutDate)}.
