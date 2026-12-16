@@ -29,6 +29,8 @@ export type Permission =
   | "reports.view"
   | "staff.invite"
   | "staff.manage"
+  | "leave.apply_for_others"
+  | "leave.approve"
   | "settings.manage"
   | "payroll.view"
   | "payroll.manage"

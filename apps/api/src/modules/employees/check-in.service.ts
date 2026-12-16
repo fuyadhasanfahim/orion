@@ -3,6 +3,7 @@ import type { AttendanceStatus } from "../../generated/prisma/enums.js";
 import { AppError } from "../../core/errors.js";
 import { addBusinessDays, calendarDate, todayBusinessDate } from "../../lib/business-date.js";
 import { prisma } from "../../lib/prisma.js";
+import { approvedLeaveOn } from "../leave/leave.service.js";
 
 type CheckInPeriod = { startDate: Date; endDate: Date | null };
 type CheckInProfile = { id: string; membershipId: string | null; requireCheckIn: boolean; employmentStatus: string };
@@ -57,10 +58,15 @@ export function summarizeAttendance(
 }
 
 export async function getOwnCheckIn(organizationId: string, userId: string) {
+    const date = calendarDate(todayBusinessDate());
     const employee = await prisma.employee.findFirst({
         where: { organizationId, membership: { userId }, requireCheckIn: true, employmentStatus: "ACTIVE" },
-        select: { attendance: { where: { date: calendarDate(todayBusinessDate()) }, select: { status: true } } },
+        select: {
+            attendance: { where: { date }, select: { status: true } },
+            leaveRequests: { where: approvedLeaveOn(date), take: 1, select: { id: true } },
+        },
     });
+    if (employee?.leaveRequests.length) return { required: true, status: "LEAVE" as const };
     return { required: employee !== null, status: employee?.attendance[0]?.status ?? null };
 }
 
@@ -78,6 +84,9 @@ export async function checkInEmployee(organizationId: string, userId: string) {
         const employeeId = employee.id;
         const checkedInAt = new Date();
         const date = calendarDate(todayBusinessDate(checkedInAt));
+        if (await tx.employeeLeaveRequest.findFirst({ where: { employeeId, ...approvedLeaveOn(date) }, select: { id: true } })) {
+            return { status: "LEAVE" as const };
+        }
         return tx.employeeAttendance.upsert({
             where: { employeeId_date: { employeeId, date } },
             create: { employeeId, date, status: "PRESENT", checkedInAt },

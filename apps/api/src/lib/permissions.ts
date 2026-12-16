@@ -124,6 +124,20 @@ export const PERMISSIONS = [
         defaultRoles: ["ADMIN"],
     },
     {
+        key: "leave.apply_for_others",
+        group: "Team",
+        label: "Apply for leave on behalf of employees",
+        description: "Submit leave requests for employees, including those without an Orion login.",
+        defaultRoles: ["ADMIN"],
+    },
+    {
+        key: "leave.approve",
+        group: "Team",
+        label: "Approve & reject leave requests",
+        description: "Review employee leave requests and receive alerts for pending requests.",
+        defaultRoles: ["ADMIN"],
+    },
+    {
         key: "settings.manage",
         group: "Hotel",
         label: "Change hotel settings",

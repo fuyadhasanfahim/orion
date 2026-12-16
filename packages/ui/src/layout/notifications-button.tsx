@@ -34,13 +34,22 @@ function readSeen(): Set<string> {
 const ICON = { info: Info, warning: AlertTriangle, critical: CircleAlert } as const;
 const TONE = { info: "text-info", warning: "text-warning", critical: "text-destructive" } as const;
 
-/** `endpoint`: the hotel's alerts by default; the Super Admin console passes its own. */
-export function NotificationsButton({ endpoint = "/api/notifications" }: { endpoint?: string }) {
-  const { data } = useQuery({
-    queryKey: ["notifications", endpoint],
-    queryFn: () => api.get<{ alerts: Alert[] }>(endpoint),
+export function useNotifications({ endpoint = "/api/notifications", scope, enabled = true }: {
+  endpoint?: string;
+  scope?: string;
+  enabled?: boolean;
+} = {}) {
+  return useQuery({
+    queryKey: ["notifications", endpoint, scope],
+    queryFn: () => api.get<{ alerts: Alert[]; leavePendingCount?: number }>(endpoint),
     refetchInterval: 60_000,
+    enabled,
   });
+}
+
+/** `endpoint`: the hotel's alerts by default; the Super Admin console passes its own. */
+export function NotificationsButton({ endpoint, scope }: { endpoint?: string; scope?: string }) {
+  const { data } = useNotifications({ endpoint, scope });
   const alerts = data?.alerts ?? [];
   // Alerts only arrive client-side, so the server render (no alerts) and the
   // first client render agree whatever localStorage holds.

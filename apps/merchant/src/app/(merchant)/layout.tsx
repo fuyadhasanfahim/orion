@@ -26,12 +26,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // hotels that already went through it go straight in.
   if (!tenant.onboarded && isOwner(tenant.access)) redirect("/onboarding");
   const canPay = tenant.access.mode === "TENANT" && can(tenant.access, "settings.manage");
+  const notificationScope = `${tenant.organization.id}:${session.user.id}`;
 
   return (
     <div className="flex min-h-screen">
       {/* App chrome is hidden when printing (e.g. an invoice). */}
       <div className="contents print:hidden">
-        <TenantSidebar access={tenant.access} />
+        <TenantSidebar access={tenant.access} notificationScope={notificationScope} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="contents print:hidden">
@@ -40,6 +41,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             organization={tenant.organization}
             access={tenant.access}
             hotels={tenant.hotels ?? []}
+            notificationScope={notificationScope}
           />
         </div>
         <SubscriptionBanner tenant={tenant} canPay={canPay} />

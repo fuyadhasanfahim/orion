@@ -5,6 +5,7 @@ import { prisma } from "../../lib/prisma.js";
 import { normalizeBangladeshPhone } from "../../lib/phone.js";
 import { calendarDate, todayBusinessDate } from "../../lib/business-date.js";
 import type { StaffListQuery } from "../staff/staff.schema.js";
+import { approvedLeaveOn } from "../leave/leave.service.js";
 import { requiresCheckIn, syncCheckInPeriod } from "./check-in.service.js";
 import type { AttendanceInput, EmployeeInput, EmployeeInviteInput } from "./employee.schema.js";
 
@@ -185,11 +186,12 @@ export async function prepareEmployeeInvitation(organizationId: string, id: stri
 
 const attendanceFields = { status: true, checkedInAt: true } satisfies Prisma.EmployeeAttendanceSelect;
 
-function attendanceOnDay(record: { status: AttendanceStatus; checkedInAt: Date | null } | undefined, automatic: boolean) {
+function attendanceOnDay(record: { status: AttendanceStatus; checkedInAt: Date | null } | undefined, automatic: boolean, approvedLeave = false) {
     return {
-        status: record?.status ?? (automatic ? "ABSENT" as const : null),
-        checkedInAt: record?.checkedInAt?.toISOString() ?? null,
-        automatic: !record && automatic,
+        status: approvedLeave ? "LEAVE" as const : record?.status ?? (automatic ? "ABSENT" as const : null),
+        checkedInAt: approvedLeave ? null : record?.checkedInAt?.toISOString() ?? null,
+        automatic: !approvedLeave && !record && automatic,
+        approvedLeave,
     };
 }
 
@@ -215,6 +217,7 @@ export async function listAttendance(organizationId: string, { search, page, pag
                 membershipId: true,
                 employmentStatus: true,
                 attendance: { where: { date }, select: attendanceFields },
+                leaveRequests: { where: approvedLeaveOn(date), take: 1, select: { id: true } },
                 checkInPeriods: { where: checkInRequiredOn(date), take: 1, select: { startDate: true } },
             },
             orderBy: [{ name: "asc" }, { id: "asc" }],
@@ -227,11 +230,12 @@ export async function listAttendance(organizationId: string, { search, page, pag
         date: day,
         data: employees.map((employee) => {
             const record = employee.attendance[0];
+            const approvedLeave = employee.leaveRequests.length > 0;
             return {
                 id: employee.id,
                 name: employee.name,
-                awaitingCheckIn: !record && day === today && requiresCheckIn(employee),
-                ...attendanceOnDay(record, day < today && employee.checkInPeriods.length > 0),
+                awaitingCheckIn: !approvedLeave && !record && day === today && requiresCheckIn(employee),
+                ...attendanceOnDay(record, day < today && employee.checkInPeriods.length > 0, approvedLeave),
             };
         }),
         pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
@@ -241,6 +245,9 @@ export async function listAttendance(organizationId: string, { search, page, pag
 export async function getEmployeeAttendance(organizationId: string, employeeId: string, day: string) {
     await getEmployee(organizationId, employeeId);
     const date = calendarDate(day);
+    if (await prisma.employeeLeaveRequest.findFirst({ where: { employeeId, ...approvedLeaveOn(date) }, select: { id: true } })) {
+        return attendanceOnDay(undefined, false, true);
+    }
     const record = await prisma.employeeAttendance.findUnique({
         where: { employeeId_date: { employeeId, date } },
         select: attendanceFields,
@@ -258,6 +265,9 @@ export async function saveEmployeeAttendance(organizationId: string, employeeId:
     const now = new Date();
     if (day > todayBusinessDate(now)) throw new AppError(422, "Attendance cannot be recorded for a future date.");
     const date = calendarDate(day);
+    if (await prisma.employeeLeaveRequest.findFirst({ where: { employeeId, ...approvedLeaveOn(date) }, select: { id: true } })) {
+        throw new AppError(409, "This date is covered by approved leave.");
+    }
     if (status === null) {
         await prisma.employeeAttendance.deleteMany({ where: { employeeId, date } });
     } else {

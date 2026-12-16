@@ -33,6 +33,7 @@ interface AttendanceRow {
   checkedInAt: string | null;
   automatic: boolean;
   awaitingCheckIn: boolean;
+  approvedLeave: boolean;
 }
 
 interface AttendanceResponse {
@@ -115,7 +116,8 @@ export function AttendanceDirectory({ organizationId }: { organizationId: string
                   )}
                 </TableCell>
                 <TableCell className="text-right">
-                  <AttendanceActions employee={employee} date={data.date} />
+                  {employee.approvedLeave ? <span className="text-sm text-muted-foreground">Approved leave</span>
+                    : <AttendanceActions employee={employee} date={data.date} />}
                 </TableCell>
               </TableRow>
             ))}

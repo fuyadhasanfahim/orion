@@ -6,12 +6,15 @@
 // client side; the server layout renders it with zero props.
 import { Sidebar } from "@orion/ui/layout/sidebar";
 import type { TenantContext } from "@/lib/tenant/context";
-import { navForAccess } from "./nav-config";
+import { useTenantNav } from "./nav-config";
 
 export function TenantSidebar({
   access,
+  notificationScope,
 }: {
   access: TenantContext["access"];
+  notificationScope: string;
 }) {
-  return <Sidebar items={navForAccess(access)} />;
+  const items = useTenantNav(access, notificationScope);
+  return <Sidebar items={items} />;
 }

@@ -4,6 +4,7 @@ import {
   Calculator,
   CreditCard,
   CalendarCheck,
+  CalendarDays,
   LayoutDashboard,
   Settings,
   ShieldCheck,
@@ -15,6 +16,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { NavGroup, NavLeaf } from "@orion/ui/layout/nav-types";
+import { useNotifications } from "@orion/ui/layout/notifications-button";
 import type { TenantContext } from "@/lib/tenant/context";
 import { can, isOwner, type Permission } from "@/lib/tenant/access";
 
@@ -47,6 +49,7 @@ export const NAV_ITEMS: MerchantNavGroup[] = [
     children: [
       { label: "Employees", href: "/staff", icon: UserCog },
       { label: "Attendance", href: "/attendance", icon: CalendarCheck, permission: "staff.manage", tenantOnly: true },
+      { label: "Leave", href: "/leave", icon: CalendarDays, tenantOnly: true },
       { label: "Roles and permissions", href: "/roles-access", icon: ShieldCheck, ownerOnly: true },
       { label: "Payroll", href: "/payroll", icon: Wallet, permission: "payroll.view" },
     ],
@@ -65,13 +68,23 @@ export const NAV_ITEMS: MerchantNavGroup[] = [
   },
 ];
 
-export function navForAccess(access: TenantContext["access"]): NavGroup[] {
+export function useTenantNav(access: TenantContext["access"], notificationScope: string): NavGroup[] {
   const owner = isOwner(access);
+  const canApprove = access.mode === "TENANT" && can(access, "leave.approve");
+  const { data } = useNotifications({ scope: notificationScope, enabled: canApprove });
+  const pending = canApprove ? data?.leavePendingCount ?? 0 : 0;
+  const leaveBadge = pending > 0 ? {
+    text: String(pending),
+    accessibleLabel: pending === 1 ? "1 pending request" : `${pending} pending requests`,
+  } : undefined;
   const allowed = ({ permission, ownerOnly, tenantOnly }: MerchantNavLeaf) => {
     if (tenantOnly && access.mode !== "TENANT") return false;
     return ownerOnly ? owner : !permission || (access.mode === "PLATFORM_VIEW" && permission !== "payroll.view") || owner || can(access, permission);
   };
   return NAV_ITEMS.filter(({ permission }) => !permission || can(access, permission)).map((group) =>
-    group.children ? { ...group, children: group.children.filter(allowed) } : group,
+    group.children ? {
+      ...group,
+      children: group.children.filter(allowed).map((item) => item.href === "/leave" ? { ...item, badge: leaveBadge } : item),
+    } : group,
   ).filter((group) => !group.children || group.children.length > 0);
 }

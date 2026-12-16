@@ -79,6 +79,8 @@ async function main() {
                 "reports.view",
                 "staff.invite",
                 "staff.manage",
+                "leave.apply_for_others",
+                "leave.approve",
                 "settings.manage",
                 "accounting.view",
             ],

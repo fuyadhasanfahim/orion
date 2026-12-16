@@ -275,6 +275,7 @@ model Employee {
   payrollMonths    EmployeePayrollMonth[]
   salaries         EmployeeSalary[]
   attendance       EmployeeAttendance[]
+  leaveRequests    EmployeeLeaveRequest[]
   checkInPeriods   EmployeeCheckInPeriod[]
 
   @@unique([organizationId, email])
@@ -318,6 +319,40 @@ model EmployeeAttendance {
 
   @@id([employeeId, date])
   @@map("employee_attendance")
+}
+
+enum LeaveType {
+  SICK
+  REGULAR
+  PAID
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model EmployeeLeaveRequest {
+  id              String      @id @default(cuid())
+  employeeId      String
+  type            LeaveType
+  status          LeaveStatus @default(PENDING)
+  startDate       DateTime    @db.Date
+  endDate         DateTime    @db.Date
+  subject         String      @db.VarChar(120)
+  description     String      @db.VarChar(2000)
+  submittedById   String
+  submittedByName String
+  submittedAt     DateTime    @default(now())
+  decidedById     String?
+  decidedByName   String?
+  decidedAt       DateTime?
+  employee        Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, status, startDate, endDate])
+  @@index([submittedById])
+  @@map("employee_leave_request")
 }
 
 enum PayrollStatus {

@@ -11,7 +11,7 @@ import { NotificationsButton } from "@orion/ui/layout/notifications-button";
 import { AccountMenu } from "@orion/ui/layout/account-menu";
 import { CheckInButton } from "./check-in-button";
 import { Breadcrumb } from "./breadcrumb";
-import { navForAccess } from "./nav-config";
+import { useTenantNav } from "./nav-config";
 import { PlatformViewBanner } from "./platform-view-banner";
 import { HotelSwitcher } from "./hotel-switcher";
 
@@ -20,15 +20,18 @@ export function Header({
   organization,
   access,
   hotels,
+  notificationScope,
 }: {
   user: SessionUser;
   organization: TenantContext["organization"];
   access: TenantContext["access"];
   hotels: TenantContext["hotels"];
+  notificationScope: string;
 }) {
+  const nav = useTenantNav(access, notificationScope);
   return (
     <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
-      <MobileSidebar items={navForAccess(access)} />
+      <MobileSidebar items={nav} />
       {/* The resolved tenant; a switcher when the user works at several hotels. */}
       {hotels.length > 1 ? (
         <HotelSwitcher current={organization} hotels={hotels} />
@@ -49,7 +52,7 @@ export function Header({
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         {access.mode === "TENANT" && <CheckInButton organizationId={organization.id} userId={user.id} />}
-        <NotificationsButton />
+        <NotificationsButton scope={notificationScope} />
         <AccountMenu
           name={user.name}
           email={user.email}

@@ -48,6 +48,12 @@ function NavLink({ item, pathname, onNavigate }: { item: NavLeaf; pathname: stri
       )}
       <item.icon className="size-4 shrink-0" />
       {item.label}
+      {item.badge && (
+        <span className="ml-auto rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-foreground">
+          <span aria-hidden="true">{item.badge.text}</span>
+          <span className="sr-only">{item.badge.accessibleLabel}</span>
+        </span>
+      )}
     </Link>
   );
 }

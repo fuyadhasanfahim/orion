@@ -7,6 +7,7 @@ import { EmployeeController } from "./modules/employees/employee.controller.js";
 import { GuestController } from "./modules/guests/guest.controller.js";
 import { HousekeepingController } from "./modules/housekeeping/housekeeping.controller.js";
 import { InvitationController } from "./modules/invitations/invitation.controller.js";
+import { LeaveController } from "./modules/leave/leave.controller.js";
 import { NotificationController } from "./modules/notifications/notification.controller.js";
 import { OnboardingController } from "./modules/onboarding/onboarding.controller.js";
 import { PasswordResetOtpController } from "./modules/password-reset-otp/password-reset-otp.controller.js";
@@ -37,6 +38,7 @@ import { TenantController } from "./modules/tenant/tenant.controller.js";
         GuestController,
         HousekeepingController,
         InvitationController,
+        LeaveController,
         NotificationController,
         OnboardingController,
         PasswordResetOtpController,

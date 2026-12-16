@@ -25,14 +25,14 @@ export function AttendanceDialog({ employee, onClose }: { employee: EmployeeProf
   const queryClient = useQueryClient();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: key,
-    queryFn: () => api.get<{ status: AttendanceStatus | null; automatic: boolean }>(path),
+    queryFn: () => api.get<{ status: AttendanceStatus | null; automatic: boolean; approvedLeave: boolean }>(path),
     refetchOnMount: "always",
   });
   const status = selection ?? data?.status ?? undefined;
   const future = date > todayBusinessDate();
 
   async function save(next: AttendanceStatus | null) {
-    if (submitting || future) return;
+    if (submitting || future || data?.approvedLeave) return;
     setSubmitting(true);
     try {
       const result = await api.put<{ status: AttendanceStatus | null }>(path, { status: next });
@@ -66,12 +66,13 @@ export function AttendanceDialog({ employee, onClose }: { employee: EmployeeProf
             {isLoading ? <Skeleton className="h-9 w-full" /> : error ? (
               <PageError description="Couldn't load attendance." action={<Button type="button" variant="outline" onClick={() => refetch()}>Retry</Button>} />
             ) : (
-              <FormField label="Status" description={data?.automatic ? "Automatically marked absent after the day ended." : undefined} required>
+              <FormField label="Status" description={data?.approvedLeave ? "This date is covered by approved leave."
+                : data?.automatic ? "Automatically marked absent after the day ended." : undefined} required>
                 <Combobox
                   value={status}
                   options={[...OPTIONS]}
                   placeholder="Select a status"
-                  disabled={submitting || future}
+                  disabled={submitting || future || data?.approvedLeave}
                   clearable={false}
                   onChange={(value) => setSelection(OPTIONS.find((option) => option.value === value)?.value)}
                 />
@@ -79,9 +80,9 @@ export function AttendanceDialog({ employee, onClose }: { employee: EmployeeProf
             )}
           </DialogBody>
           <DialogFooter>
-            {data?.status && !data.automatic && <Button type="button" variant="ghost" disabled={submitting || future} className="sm:mr-auto" onClick={() => save(null)}>Clear entry</Button>}
+            {data?.status && !data.automatic && !data.approvedLeave && <Button type="button" variant="ghost" disabled={submitting || future} className="sm:mr-auto" onClick={() => save(null)}>Clear entry</Button>}
             <DialogClose asChild><Button type="button" variant="outline" disabled={submitting}>Cancel</Button></DialogClose>
-            <Button type="submit" disabled={!data || Boolean(error) || future || !status} loading={submitting}>Save attendance</Button>
+            <Button type="submit" disabled={!data || Boolean(error) || future || !status || data.approvedLeave} loading={submitting}>Save attendance</Button>
           </DialogFooter>
         </form>
       </DialogContent>
