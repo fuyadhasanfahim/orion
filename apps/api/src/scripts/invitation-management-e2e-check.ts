@@ -30,7 +30,7 @@ import { requireStaffInvitationAccess } from "../middlewares/require-tenant-cont
 import type { TenantScopedRequest } from "../middlewares/require-tenant-context.js";
 import { checkInEmployee, getOwnCheckIn } from "../modules/employees/check-in.service.js";
 import { listAttendance, saveEmployeeAttendance } from "../modules/employees/employee.service.js";
-import { todayBusinessDate } from "../lib/business-date.js";
+import { calendarDate, todayBusinessDate } from "../lib/business-date.js";
 import { AppError } from "../core/errors.js";
 import type { Request } from "express";
 
@@ -446,6 +446,25 @@ async function main() {
         assert.equal(editedAttendance?.checkedInAt, initial.checkedInAt);
         assert.equal((await listAttendance(orgB.id, params, day)).data.length, 0);
         console.log("✓ Attendance lists show the original check-in time, preserve it on status edits, and isolate hotels");
+
+        const manualEmployee = await prisma.employee.create({
+            data: { organizationId: orgA.id, name: "Manual attendance employee" },
+        });
+        const manualDate = calendarDate(day);
+        const manualEntry = { employeeId: manualEmployee.id, date: manualDate };
+        const manualKey = { employeeId_date: manualEntry };
+        const startedAt = Date.now();
+        await saveEmployeeAttendance(orgA.id, manualEmployee.id, day, { status: "PRESENT" });
+        const manual = await prisma.employeeAttendance.findUniqueOrThrow({ where: manualKey });
+        assert.ok(manual.checkedInAt && manual.checkedInAt.getTime() >= startedAt);
+        await saveEmployeeAttendance(orgA.id, manualEmployee.id, day, { status: "PRESENT" });
+        const repeated = await prisma.employeeAttendance.findUniqueOrThrow({ where: manualKey });
+        assert.deepEqual(repeated.checkedInAt, manual.checkedInAt);
+        await prisma.employeeAttendance.update({ where: manualKey, data: { checkedInAt: null } });
+        await saveEmployeeAttendance(orgA.id, manualEmployee.id, day, { status: "PRESENT" });
+        const updated = await prisma.employeeAttendance.findUniqueOrThrow({ where: manualKey });
+        assert.ok(updated.checkedInAt && updated.checkedInAt.getTime() >= startedAt);
+        console.log("✓ Mark present records a check-in time for new and legacy entries, and preserves an existing time");
 
         console.log("\nAll invitation-management checks passed.");
     } finally {

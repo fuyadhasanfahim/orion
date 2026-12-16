@@ -255,15 +255,26 @@ export async function getEmployeeAttendance(organizationId: string, employeeId: 
 
 export async function saveEmployeeAttendance(organizationId: string, employeeId: string, day: string, { status }: AttendanceInput) {
     await getEmployee(organizationId, employeeId);
-    if (day > todayBusinessDate()) throw new AppError(422, "Attendance cannot be recorded for a future date.");
+    const now = new Date();
+    if (day > todayBusinessDate(now)) throw new AppError(422, "Attendance cannot be recorded for a future date.");
     const date = calendarDate(day);
     if (status === null) {
         await prisma.employeeAttendance.deleteMany({ where: { employeeId, date } });
     } else {
-        await prisma.employeeAttendance.upsert({
-            where: { employeeId_date: { employeeId, date } },
-            create: { employeeId, date, status },
-            update: { status },
+        const checkedInAt = status === "PRESENT" ? now : null;
+        await prisma.$transaction(async (tx) => {
+            const record = await tx.employeeAttendance.upsert({
+                where: { employeeId_date: { employeeId, date } },
+                create: { employeeId, date, status, checkedInAt },
+                update: { status },
+                select: { checkedInAt: true },
+            });
+            if (checkedInAt && !record.checkedInAt) {
+                await tx.employeeAttendance.updateMany({
+                    where: { employeeId, date, checkedInAt: null },
+                    data: { checkedInAt },
+                });
+            }
         });
     }
     return { status };
