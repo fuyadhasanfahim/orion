@@ -46,6 +46,7 @@ export function StaffMemberActions({ member, manage }: { member: StaffListItem; 
         queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: EMPLOYEES_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ["permissions"] }),
         queryClient.invalidateQueries({ queryKey: ["payroll"] }),
         queryClient.invalidateQueries({ queryKey: ["attendance"] }),
       ]);

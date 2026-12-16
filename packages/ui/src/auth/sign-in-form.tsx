@@ -13,6 +13,7 @@ import { PasswordInput } from "../ui/password-input";
 import { FormField } from "../ui/form-field";
 import { Checkbox } from "../ui/checkbox";
 import { Alert } from "../ui/alert";
+import { toast } from "../ui/toast";
 import { signIn } from "@orion/shared/auth/client";
 import { api } from "@orion/shared/api/client";
 import type { InvitationType } from "@orion/shared/invitation-types";
@@ -30,11 +31,13 @@ export function SignInForm({
   invitationType = null,
   destination = "/dashboard",
   emailPlaceholder = "you@hotel.com",
+  accountError,
 }: {
   token?: string | null;
   invitationType?: InvitationType | null;
   destination?: string;
   emailPlaceholder?: string;
+  accountError?: string;
 }) {
   const router = useRouter();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
@@ -48,6 +51,10 @@ export function SignInForm({
     defaultValues: { email: "", password: "", rememberMe: true },
   });
 
+  React.useEffect(() => {
+    if (accountError) toast.error(accountError, { id: "sign-in-account-error" });
+  }, [accountError]);
+
   async function onSubmit(values: FormValues) {
     setSubmitError(null);
     const { error } = await signIn.email(values);
@@ -60,6 +67,11 @@ export function SignInForm({
       // succeeded, so a failure here shouldn't block the user.
       if (token && invitationType && invitationType !== "PLATFORM_OWNER") {
         await api.post(`/api/invitations/${encodeURIComponent(token)}/accept`).catch(() => undefined);
+      }
+      // Remount the form if a retry comes back to the same account error.
+      if (accountError) {
+        window.location.assign(destination);
+        return;
       }
       router.push(destination);
       router.refresh();

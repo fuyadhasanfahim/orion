@@ -14,7 +14,7 @@ export default async function RolesAccessPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-foreground">Roles and permissions</h1>
-        <p className="text-sm text-muted-foreground">Manage role permissions and exceptions for individual staff members.</p>
+        <p className="text-sm text-muted-foreground">Manage access for each role or individual staff member.</p>
       </div>
       <PermissionsPanel />
     </div>

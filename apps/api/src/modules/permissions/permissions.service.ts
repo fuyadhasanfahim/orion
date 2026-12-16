@@ -5,6 +5,10 @@ import {
     EDITABLE_ROLES,
     PERMISSIONS,
     PERMISSION_KEYS,
+    PREREQUISITE_KEYS,
+    isPermission,
+    permissionPrerequisites,
+    prerequisitesToRestore,
     resolvePermissions,
     roleDefault,
     type Permission,
@@ -15,6 +19,7 @@ export interface PermissionCatalogEntry {
     group: string;
     label: string;
     description: string;
+    defaultRoles: readonly TenantRole[];
     requires: Permission[];
 }
 
@@ -25,6 +30,7 @@ export interface RolePermissions {
     memberCount: number;
     // What the role effectively gets, and whether that's the shipped default.
     permissions: Record<Permission, { granted: boolean; isDefault: boolean }>;
+    overrides: Partial<Record<Permission, boolean>>;
 }
 
 export interface PermissionsOverview {
@@ -46,7 +52,8 @@ const catalog: PermissionCatalogEntry[] = PERMISSIONS.map((p) => ({
     group: p.group,
     label: p.label,
     description: p.description,
-    requires: [...(("requires" in p ? p.requires : []) as readonly Permission[])],
+    defaultRoles: p.defaultRoles,
+    requires: [...permissionPrerequisites(p.key)],
 }));
 
 function memberCount(organizationId: string, role: TenantRole) {
@@ -68,6 +75,7 @@ function describeRole(
         role,
         editable: role !== "OWNER",
         memberCount,
+        overrides: Object.fromEntries([...overrides].filter(([key]) => isPermission(key))),
         permissions: Object.fromEntries(
             PERMISSION_KEYS.map((key) => [
                 key,
@@ -103,21 +111,32 @@ export async function getPermissionsOverview(organizationId: string): Promise<Pe
     };
 }
 
-// Stores only what differs from the shipped default, so "reset" is simply
-// "no rows" and future catalog changes keep sensible defaults.
+// Explicit prerequisite denials also need a row when the default is off.
+// Otherwise a related grant would turn that prerequisite back on.
 export async function updateRolePermissions(
     organizationId: string,
     role: (typeof EDITABLE_ROLES)[number],
-    desired: Partial<Record<Permission, boolean>>,
+    desired: Partial<Record<Permission, boolean | null>>,
 ): Promise<RolePermissions> {
+    const restore = new Set(prerequisitesToRestore(desired));
     await prisma.$transaction(async (tx) => {
         for (const key of PERMISSION_KEYS) {
             const want = desired[key];
-            if (want === undefined) continue;
+            if (want === undefined) {
+                if (restore.has(key)) {
+                    await tx.rolePermission.deleteMany({
+                        where: { organizationId, role, permission: key, granted: false },
+                    });
+                }
+                continue;
+            }
             const where = {
                 organizationId_role_permission: { organizationId, role, permission: key },
             };
-            if (want === roleDefault(role, key)) {
+            if (
+                want === null ||
+                (want === roleDefault(role, key) && (want || !PREREQUISITE_KEYS.has(key)))
+            ) {
                 await tx.rolePermission.deleteMany({
                     where: { organizationId, role, permission: key },
                 });
@@ -191,9 +210,17 @@ export async function updateMemberPermissions(
     if (membership.role === "OWNER") {
         throw new AppError(409, "The owner always has every permission.");
     }
+    const restore = new Set(prerequisitesToRestore(overrides));
     await prisma.$transaction(async (tx) => {
         for (const key of PERMISSION_KEYS) {
-            if (!(key in overrides)) continue;
+            if (!(key in overrides)) {
+                if (restore.has(key)) {
+                    await tx.memberPermission.deleteMany({
+                        where: { membershipId: membership.id, permission: key, granted: false },
+                    });
+                }
+                continue;
+            }
             const value = overrides[key];
             if (value === null || value === undefined) {
                 await tx.memberPermission.deleteMany({

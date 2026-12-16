@@ -11,14 +11,17 @@ export const metadata: Metadata = { title: "Sign in — Orion Admin" };
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ setup?: string }>;
+  searchParams: Promise<{ setup?: string; reason?: string }>;
 }) {
-  const { setup } = await searchParams;
+  const { setup, reason } = await searchParams;
   const session = await getServerSession();
   if (session?.user.platformRole === "SUPER_ADMIN") {
     if (session.user.adminPasswordChangeRequired) redirect("/complete-setup");
     if (!session.session.adminBootstrapSession) redirect("/admin");
   }
+  const accountError = reason === "admin-required" && session?.user.platformRole === "USER"
+    ? "No Admin account found for this email. Please try again."
+    : undefined;
 
   return (
     <div>
@@ -28,12 +31,7 @@ export default async function SignInPage({
           <Alert variant="success">Password changed. Sign in with your new password.</Alert>
         </div>
       )}
-      {session?.user.platformRole === "USER" && (
-        <div className="mb-5">
-          <Alert variant="destructive">Use an Admin account to access this app.</Alert>
-        </div>
-      )}
-      <SignInForm destination="/admin" emailPlaceholder="you@orion.com" />
+      <SignInForm destination="/admin" emailPlaceholder="you@orion.com" accountError={accountError} />
       <p className="mt-6 text-center text-sm text-muted-foreground">
         <a href={merchantUrl("/sign-in")} className="font-medium text-accent hover:underline">
           Merchant sign in

@@ -12,6 +12,21 @@ export const PERMISSIONS = [
         label: "Manage reservations",
         description: "Create and edit bookings, check guests in and out, cancel, mark no-show.",
         defaultRoles: ["ADMIN", "MANAGER", "RECEPTIONIST"],
+        requires: ["rooms.view"],
+    },
+    {
+        key: "rooms.view",
+        group: "Rooms",
+        label: "View rooms",
+        description: "See rooms, room types, and housekeeping status.",
+        defaultRoles: [
+            "ADMIN",
+            "MANAGER",
+            "RECEPTIONIST",
+            "HOUSEKEEPER",
+            "ACCOUNTANT",
+            "MAINTENANCE",
+        ],
     },
     {
         key: "rooms.manage",
@@ -19,6 +34,7 @@ export const PERMISSIONS = [
         label: "Manage room inventory",
         description: "Add, edit and delete rooms and room types; schedule maintenance blocks.",
         defaultRoles: ["ADMIN", "MANAGER"],
+        requires: ["rooms.view"],
     },
     {
         key: "rooms.status",
@@ -26,13 +42,16 @@ export const PERMISSIONS = [
         label: "Update room status",
         description: "Mark rooms dirty, cleaning, inspected, clean or out of service.",
         defaultRoles: ["ADMIN", "MANAGER"],
+        requires: ["rooms.view"],
     },
     {
         key: "rates.manage",
         group: "Rooms",
         label: "Manage rate plans",
-        description: "Seasonal, weekend and corporate prices on top of each room type's base price.",
+        description:
+            "Seasonal, weekend and corporate prices on top of each room type's base price.",
         defaultRoles: ["ADMIN", "MANAGER"],
+        requires: ["rooms.view"],
     },
     {
         key: "tasks.manage",
@@ -41,6 +60,7 @@ export const PERMISSIONS = [
         description:
             "Assign, edit and cancel repair and housekeeping tasks. Anyone can report a task; the assignee updates their own.",
         defaultRoles: ["ADMIN", "MANAGER", "RECEPTIONIST"],
+        requires: ["rooms.view"],
     },
     {
         key: "billing.view",
@@ -169,7 +189,7 @@ export type Permission = (typeof PERMISSIONS)[number]["key"];
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key) as Permission[];
 
 // Read-only permissions — what Super Admin platform view gets.
-const VIEW_PERMISSIONS: Permission[] = ["billing.view", "reports.view"];
+const VIEW_PERMISSIONS: Permission[] = ["rooms.view", "billing.view", "reports.view"];
 
 // Roles whose permissions a hotel can edit. OWNER always has everything and
 // is never editable, so nobody can lock the hotel out of its own settings.
@@ -194,10 +214,37 @@ export function roleDefault(role: TenantRole, permission: Permission): boolean {
 
 export type Overrides = ReadonlyMap<string, boolean>;
 
+function collectPrerequisites(key: Permission, found = new Set<Permission>()) {
+    const entry = PERMISSIONS.find((permission) => permission.key === key);
+    if (entry && "requires" in entry) {
+        for (const prerequisite of entry.requires) {
+            if (found.has(prerequisite)) continue;
+            found.add(prerequisite);
+            collectPrerequisites(prerequisite, found);
+        }
+    }
+    return found;
+}
+
+const prerequisites = new Map(PERMISSION_KEYS.map((key) => [key, [...collectPrerequisites(key)]]));
+
+export function permissionPrerequisites(key: Permission): readonly Permission[] {
+    return prerequisites.get(key)!;
+}
+
+export const PREREQUISITE_KEYS = new Set([...prerequisites.values()].flat());
+
+export function prerequisitesToRestore(changes: Partial<Record<Permission, boolean | null>>) {
+    const keys = PERMISSION_KEYS.flatMap((key) =>
+        changes[key] === true ? permissionPrerequisites(key) : [],
+    );
+    return [...new Set(keys)].filter((key) => !(key in changes));
+}
+
 /**
- * Effective permissions for one member: member override → role override →
- * role default, then drop anything whose prerequisite isn't granted (e.g.
- * "billing.manage" without "billing.view" would be unusable).
+ * Each grant includes its prerequisites. An explicit denial blocks inherited
+ * access. A staff grant can include prerequisites denied at the role level,
+ * while a denial for that same staff member still takes precedence.
  */
 export function resolvePermissions(
     role: TenantRole,
@@ -205,17 +252,21 @@ export function resolvePermissions(
     memberOverrides: Overrides = new Map(),
 ): Permission[] {
     if (role === "OWNER") return [...PERMISSION_KEYS];
-    const granted = new Set(
-        PERMISSION_KEYS.filter(
-            (key) => memberOverrides.get(key) ?? roleOverrides.get(key) ?? roleDefault(role, key),
-        ),
-    );
-    return PERMISSION_KEYS.filter((key) => {
-        const entry = PERMISSIONS.find((p) => p.key === key) as { requires?: readonly string[] };
-        return (
-            granted.has(key) && (entry.requires ?? []).every((r) => granted.has(r as Permission))
+    const granted = new Set<Permission>();
+    for (const key of PERMISSION_KEYS) {
+        const memberGrant = memberOverrides.get(key);
+        if (!(memberGrant ?? roleOverrides.get(key) ?? roleDefault(role, key))) continue;
+        const required = permissionPrerequisites(key);
+        const blocked = required.some(
+            (dependency) =>
+                (memberOverrides.get(dependency) ??
+                    (memberGrant === true ? undefined : roleOverrides.get(dependency))) === false,
         );
-    });
+        if (blocked) continue;
+        granted.add(key);
+        for (const dependency of required) granted.add(dependency);
+    }
+    return PERMISSION_KEYS.filter((key) => granted.has(key));
 }
 
 export function platformViewPermissions(): Permission[] {

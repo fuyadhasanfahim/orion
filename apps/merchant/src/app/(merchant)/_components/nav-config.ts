@@ -36,8 +36,8 @@ export const NAV_ITEMS: MerchantNavGroup[] = [
     label: "Room operations",
     icon: BedDouble,
     children: [
-      { label: "Rooms", href: "/rooms", icon: BedDouble },
-      { label: "Housekeeping", href: "/housekeeping", icon: Sparkles },
+      { label: "Rooms", href: "/rooms", icon: BedDouble, permission: "rooms.view" },
+      { label: "Housekeeping", href: "/housekeeping", icon: Sparkles, permission: "rooms.view" },
       { label: "Maintenance", href: "/tasks", icon: Wrench },
     ],
   },

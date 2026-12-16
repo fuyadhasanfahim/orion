@@ -69,6 +69,7 @@ export function TaskFormDialog({
   onOpenChange,
   task,
   canManage,
+  canViewRooms,
   userId,
 }: {
   open: boolean;
@@ -76,6 +77,7 @@ export function TaskFormDialog({
   /** null = report a new task. */
   task: Task | null;
   canManage: boolean;
+  canViewRooms: boolean;
   userId: string;
 }) {
   const queryClient = useQueryClient();
@@ -91,9 +93,9 @@ export function TaskFormDialog({
   const { data: roomsData } = useQuery({
     queryKey: ROOMS_QUERY_KEY,
     queryFn: () => api.get<{ rooms: RoomListItem[] }>("/api/rooms"),
-    enabled: open,
+    enabled: open && canViewRooms,
   });
-  const rooms = roomsData?.rooms ?? [];
+  const rooms = canViewRooms ? roomsData?.rooms ?? [] : [];
   const { data: assigneeData } = useQuery({
     queryKey: [...TASKS_QUERY_KEY, "assignees"],
     queryFn: () => api.get<{ assignees: Assignee[] }>("/api/tasks/assignees"),
@@ -201,7 +203,7 @@ export function TaskFormDialog({
               <Textarea rows={2} {...register("description")} />
             </FormField>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Controller
+              {canViewRooms && <Controller
                 control={control}
                 name="roomId"
                 render={({ field, fieldState }) => (
@@ -228,7 +230,7 @@ export function TaskFormDialog({
                     />
                   </FormField>
                 )}
-              />
+              />}
               <Controller
                 control={control}
                 name="assigneeId"

@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import { adminUrl } from "@orion/shared/app-urls";
 import { getServerSession } from "@/lib/auth/session";
 import { getTenantContext } from "@/lib/tenant/context";
 import { TenantSidebar } from "./_components/tenant-sidebar";
@@ -18,12 +17,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Organization from the database. No membership means this account hasn't
   // set up (or been invited to) a hotel yet.
   //
-  // A Super Admin has no membership by design — for them, a null tenant
-  // means no organization is currently selected for viewing, so they belong
-  // back at the organization picker, not the hotel-owner onboarding flow.
+  // A Super Admin needs a selected organization to view the Merchant dashboard.
   const tenant = await getTenantContext();
   if (!tenant) {
-    redirect(session.user.platformRole === "SUPER_ADMIN" ? adminUrl("/admin") : "/onboarding");
+    redirect(session.user.platformRole === "SUPER_ADMIN" ? "/sign-in?reason=merchant-required" : "/onboarding");
   }
   // A new hotel's owner finishes setup first (rooms, staff); staff and
   // hotels that already went through it go straight in.

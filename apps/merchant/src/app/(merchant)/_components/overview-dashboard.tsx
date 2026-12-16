@@ -79,6 +79,7 @@ export function OverviewDashboard({
   access: TenantContext["access"];
 }) {
   const today = todayBusinessDate();
+  const canViewRooms = can(access, "rooms.view");
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -117,15 +118,15 @@ export function OverviewDashboard({
 
       <FrontDeskStatCards />
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:col-span-2">
+      <div className={cn("grid grid-cols-1 gap-4", canViewRooms && "xl:grid-cols-3")}>
+        <div className={cn("grid grid-cols-1 gap-4 md:grid-cols-2", canViewRooms && "xl:col-span-2")}>
           <TodayList kind="arrivals" today={today} />
           <TodayList kind="departures" today={today} />
         </div>
-        <OccupancyCard />
+        {canViewRooms && <OccupancyCard />}
       </div>
 
-      <RoomBoard />
+      {canViewRooms && <RoomBoard />}
 
       {(can(access, "billing.view") || can(access, "reports.view")) && (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">

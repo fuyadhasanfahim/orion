@@ -7,6 +7,7 @@ import { requireSession } from "../../middlewares/require-session.js";
 import {
     requireTenantContext,
     requireReservationMutationAccess,
+    requireRoomRead,
     type TenantScopedRequest,
 } from "../../middlewares/require-tenant-context.js";
 import {
@@ -61,6 +62,7 @@ export class ReservationController extends ScopedController {
     }
 
     @Get("calendar")
+    @UseRequestGuards(requireRoomRead)
     async calendar(@Req() req: Request) {
         const { organizationId } = (req as TenantScopedRequest).tenant;
         const query = calendarQuerySchema.parse(req.query);

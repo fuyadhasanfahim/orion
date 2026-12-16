@@ -39,6 +39,12 @@ export async function proxy(request: NextRequest) {
     const session = await fetchServerSession(request.cookies.toString());
     if (!session) return NextResponse.next();
 
+    // Let the account-access message render after the dashboard sends an admin back.
+    if (pathname === "/sign-in" && request.nextUrl.searchParams.get("reason") === "merchant-required"
+      && session.user.platformRole === "SUPER_ADMIN") {
+      return NextResponse.next();
+    }
+
     const url = request.nextUrl.clone();
     // Already signed in and invited to (another) hotel: accept it as this
     // account rather than being bounced to the dashboard.

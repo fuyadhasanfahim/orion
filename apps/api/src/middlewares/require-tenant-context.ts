@@ -136,6 +136,10 @@ export function requireOwner(req: Request): void {
 }
 
 // Named gates used across the route files.
+export const requireRoomRead = requirePermission(
+    "rooms.view",
+    "Your role does not allow viewing rooms",
+);
 export const requireTenantMutationAccess = requirePermission(
     "rooms.manage",
     "Your role does not allow managing room inventory",

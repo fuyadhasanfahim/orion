@@ -7,6 +7,7 @@ import { requireRoomCapacity } from "../../middlewares/require-plan.js";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
     requireTenantContext,
+    requireRoomRead,
     requireTenantMutationAccess,
     requireRoomStatusAccess,
     type TenantScopedRequest,
@@ -33,7 +34,7 @@ import {
 import { logActivity } from "../../lib/activity.js";
 
 @Controller("api/rooms")
-@UseRequestGuards(requireSession, requireTenantContext)
+@UseRequestGuards(requireSession, requireTenantContext, requireRoomRead)
 export class RoomController extends ScopedController {
     @Get()
     async listRooms(@Req() req: Request) {

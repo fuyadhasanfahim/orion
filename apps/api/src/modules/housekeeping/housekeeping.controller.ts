@@ -6,13 +6,14 @@ import { ScopedController } from "../../core/scoped.controller.js";
 import { requireSession } from "../../middlewares/require-session.js";
 import {
     requireTenantContext,
+    requireRoomRead,
     type TenantScopedRequest,
 } from "../../middlewares/require-tenant-context.js";
 import { listHousekeepingRoomsQuerySchema } from "./housekeeping.schema.js";
 import { listHousekeepingRoomsPage } from "./housekeeping.service.js";
 
 @Controller("api/housekeeping")
-@UseRequestGuards(requireSession, requireTenantContext)
+@UseRequestGuards(requireSession, requireTenantContext, requireRoomRead)
 export class HousekeepingController extends ScopedController {
     // Read-only module: status mutation reuses the existing
     // PATCH /api/rooms/:id/status endpoint in RoomController rather than a

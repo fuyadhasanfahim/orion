@@ -15,7 +15,8 @@ import { can } from "@/lib/tenant/access";
 
 export function ReservationsPageClient({ access }: { access: TenantContext["access"] }) {
   const { params, setParams } = useUrlFilters();
-  const view = params.get("view") === "calendar" ? "calendar" : "list";
+  const canViewRooms = can(access, "rooms.view");
+  const view = canViewRooms && params.get("view") === "calendar" ? "calendar" : "list";
   const [creation, setCreation] = React.useState<{
     prefill?: React.ComponentProps<typeof ReservationFormDialog>["prefill"];
   } | null>(null);
@@ -41,10 +42,12 @@ export function ReservationsPageClient({ access }: { access: TenantContext["acce
       </div>
 
       <Tabs value={view} onValueChange={(next) => setParams({ view: next === "calendar" ? next : null })}>
-        <TabsList aria-label="Reservation view">
-          <TabsTrigger value="list">List</TabsTrigger>
-          <TabsTrigger value="calendar">Calendar</TabsTrigger>
-        </TabsList>
+        {canViewRooms && (
+          <TabsList aria-label="Reservation view">
+            <TabsTrigger value="list">List</TabsTrigger>
+            <TabsTrigger value="calendar">Calendar</TabsTrigger>
+          </TabsList>
+        )}
         <TabsContent value="list" className="mt-4 space-y-6">
           <FrontDeskStatCards />
           <ReservationsTable access={access} />

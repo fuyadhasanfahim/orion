@@ -16,6 +16,7 @@ export function hasTenantRole(
 // enforces the same key on every request.
 export type Permission =
   | "reservations.manage"
+  | "rooms.view"
   | "rooms.manage"
   | "rooms.status"
   | "rates.manage"

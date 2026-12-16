@@ -61,26 +61,12 @@ async function main() {
     }
 
     try {
-        // --- 1. Defaults reproduce the original hardcoded role gates. ---
+        // --- 1. Defaults preserve the standard access for each role. ---
         const expected: Record<TenantRole, Permission[]> = {
-            OWNER: [
-                "reservations.manage",
-                "rooms.manage",
-                "rooms.status",
-                "rates.manage",
-                "tasks.manage",
-                "billing.view",
-                "billing.manage",
-                "billing.void",
-                "billing.discount",
-                "billing.discount_override",
-                "reports.view",
-                "staff.invite",
-                "staff.manage",
-                "settings.manage",
-            ],
+            OWNER: PERMISSION_KEYS,
             ADMIN: [
                 "reservations.manage",
+                "rooms.view",
                 "rooms.manage",
                 "rooms.status",
                 "rates.manage",
@@ -94,9 +80,11 @@ async function main() {
                 "staff.invite",
                 "staff.manage",
                 "settings.manage",
+                "accounting.view",
             ],
             MANAGER: [
                 "reservations.manage",
+                "rooms.view",
                 "rooms.manage",
                 "rooms.status",
                 "rates.manage",
@@ -107,15 +95,28 @@ async function main() {
                 "billing.discount",
                 "reports.view",
             ],
-            RECEPTIONIST: ["reservations.manage", "tasks.manage", "billing.view", "billing.manage"],
-            HOUSEKEEPER: [],
-            ACCOUNTANT: ["billing.view", "billing.manage", "billing.void", "reports.view"],
-            MAINTENANCE: [],
+            RECEPTIONIST: [
+                "reservations.manage",
+                "rooms.view",
+                "tasks.manage",
+                "billing.view",
+                "billing.manage",
+            ],
+            HOUSEKEEPER: ["rooms.view"],
+            ACCOUNTANT: [
+                "rooms.view",
+                "billing.view",
+                "billing.manage",
+                "billing.void",
+                "reports.view",
+                "accounting.view",
+            ],
+            MAINTENANCE: ["rooms.view"],
         };
         for (const [role, perms] of Object.entries(expected)) {
             assert.deepEqual(resolvePermissions(role as TenantRole), perms, `${role} defaults`);
         }
-        console.log("✓ role defaults match the original role gates");
+        console.log("✓ role defaults preserve standard access");
 
         const owner = await member("OWNER", "Owner");
         const rec = await member("RECEPTIONIST", "Rec");
@@ -168,6 +169,42 @@ async function main() {
         );
         assert.deepEqual(rec2Perms.overrides, { "reservations.manage": true });
         console.log("✓ member overrides beat role overrides; prerequisites cascade; null clears");
+
+        await updateRolePermissions(org.id, "HOUSEKEEPER", { "rooms.view": false });
+        await updateMemberPermissions(org.id, hk.user.id, { "rooms.view": false });
+        const staffGrant = await updateMemberPermissions(org.id, hk.user.id, {
+            "reservations.manage": true,
+        });
+        assert.ok(staffGrant.effective.includes("rooms.view"));
+        assert.ok(staffGrant.effective.includes("reservations.manage"));
+        assert.ok(!staffGrant.fromRole.includes("rooms.view"));
+        assert.deepEqual(staffGrant.overrides, { "reservations.manage": true });
+        const clearedStaffGrant = await updateMemberPermissions(org.id, hk.user.id, {
+            "reservations.manage": null,
+        });
+        assert.ok(!clearedStaffGrant.effective.includes("rooms.view"));
+        const roleGrant = await updateRolePermissions(org.id, "HOUSEKEEPER", {
+            "reservations.manage": true,
+        });
+        assert.ok(roleGrant.permissions["rooms.view"].granted);
+        assert.ok(roleGrant.permissions["reservations.manage"].granted);
+        assert.equal(roleGrant.overrides["rooms.view"], undefined);
+        const roleDeny = await updateRolePermissions(org.id, "HOUSEKEEPER", {
+            "rooms.view": false,
+        });
+        assert.ok(!roleDeny.permissions["rooms.view"].granted);
+        assert.ok(!roleDeny.permissions["reservations.manage"].granted);
+        const roleRestore = await updateRolePermissions(org.id, "HOUSEKEEPER", {
+            "rooms.view": null,
+            "reservations.manage": null,
+            "reports.view": true,
+        });
+        assert.ok(roleRestore.permissions["rooms.view"].granted);
+        assert.ok(!roleRestore.permissions["reservations.manage"].granted);
+        assert.ok(roleRestore.permissions["reports.view"].granted);
+        assert.equal(roleRestore.overrides["rooms.view"], undefined);
+        assert.equal(roleRestore.overrides["reservations.manage"], undefined);
+        console.log("✓ reservation grants restore room access at role and staff level");
 
         // --- 4. Tenant context carries the resolved permissions. ---
         const ctx = await getTenantContext({

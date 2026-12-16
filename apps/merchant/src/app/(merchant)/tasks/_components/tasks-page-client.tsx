@@ -239,6 +239,7 @@ export function TasksPageClient({ access, userId }: { access: TenantContext["acc
         open={form.open}
         task={form.task}
         canManage={canManage}
+        canViewRooms={can(access, "rooms.view")}
         userId={userId}
         onOpenChange={(open) => setForm((prev) => ({ ...prev, open }))}
       />
