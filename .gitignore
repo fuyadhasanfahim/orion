@@ -6,6 +6,7 @@ dist/
 build/
 out/
 .next/
+/graphify-out/
 
 # Logs
 *.log
@@ -21,6 +22,7 @@ pnpm-debug.log*
 
 # TypeScript
 *.tsbuildinfo
+next-env.d.ts
 
 # Editor
 .vscode/
